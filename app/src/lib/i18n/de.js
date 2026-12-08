@@ -210,7 +210,7 @@ export default {
 		none: 'Noch keine Sicherung.',
 		cid: 'Kennung',
 		leaves:
-			'Was hinausgeht: die versiegelte Datei an Alephs IPFS-Host (Aleph sieht ihre Größe und die IP-Adresse dieses Geräts, nicht den Inhalt), die STORE-Nachricht mit der Adresse dieses Schlüssels, der des Kontos und der Kennung der Datei an die Aleph-API. Zum Anzeigen fragt die Seite dort Freigabe und Guthaben des Kontos ab.'
+			'Was hinausgeht: die versiegelte Datei an die Aleph-API (Aleph sieht ihre Größe und die IP-Adresse dieses Geräts, nicht den Inhalt), zusammen mit der STORE-Nachricht mit der Adresse dieses Schlüssels, der des Kontos, der Kennung und der Größe der Datei. Zum Anzeigen fragt die Seite dort Freigabe und Guthaben des Kontos ab.'
 	},
 	invoice: {
 		app: {

@@ -8,7 +8,13 @@
 //
 // A fake Aleph on 127.0.0.1 for the backup spec. Every address, key and amount
 // in it is made up.
-//   POST /api/v0/add       multipart `file` → one JSON line { Name, Hash, Size }
+//   POST /api/v0/ipfs/add_file   multipart `file` and `metadata` ({ message,
+//       sync }, the signed STORE for that file): the file is kept under its
+//       UnixFS CID (as Aleph's node makes it), which the STORE has to name,
+//       and the STORE is judged as below → { hash }, 200 when it is
+//       `processed`, 202 otherwise; no `metadata`, or a STORE for another
+//       CID → 422. Since about 2026-11-04 this is the one way a file is kept:
+//       there is no `/api/v0/add` here (orbitdb-storage-bridge 0.28.0).
 //   GET  /ipfs/<id>        the bytes as they were added
 //   POST /api/v0/messages  { message, sync }:
 //     - a STORE whose item_hash is the sha-256 of its content, naming a file
@@ -35,31 +41,12 @@ import { createHash } from 'node:crypto';
 
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
+import { unixfsCid } from '@le-space/orbitdb-storage-bridge/backends/aleph-upload';
 
 import { toChecksumAddress } from '../src/lib/aleph-signer.js';
 
 /** Credits a day of keeping costs, per MiB: 107.80… for 2 MiB, as Aleph asked on 2026-10-03. */
 export const FAKE_CREDITS_PER_MIB_DAY = 107.80493418375659 / 2;
-
-const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-/** @param {Uint8Array} bytes */
-function base58(bytes) {
-	let n = BigInt(`0x${Buffer.from(bytes).toString('hex')}`);
-	let out = '';
-	while (n > 0n) {
-		out = ALPHABET[Number(n % 58n)] + out;
-		n /= 58n;
-	}
-	for (const b of bytes) {
-		if (b !== 0) break;
-		out = `1${out}`;
-	}
-	return out;
-}
-
-/** A CIDv0-shaped id for bytes (sha-256 multihash, base58), as Aleph's IPFS host answers. @param {Uint8Array} bytes */
-const cidOf = (bytes) =>
-	base58(new Uint8Array([0x12, 0x20, ...createHash('sha256').update(bytes).digest()]));
 
 /** The address that signed a personal_sign message, or null. @param {string} signature @param {string} message */
 function signerOf(signature, message) {
@@ -96,7 +83,7 @@ export async function startFakeAleph() {
 	const grants = new Map();
 	/** The STORE messages taken. */
 	const stores =
-		/** @type {{ sender: string, owner: string, cid: string, channel: string, time: number, itemHash: string, payment: string | null, status: string, errorCode?: number, details?: unknown }[]} */ ([]);
+		/** @type {{ sender: string, owner: string, cid: string, channel: string, time: number, itemHash: string, payment: string | null, size?: number, status: string, errorCode?: number, details?: unknown }[]} */ ([]);
 	/** The AGGREGATE messages taken, by item hash. @type {Map<string, string>} */
 	const aggregates = new Map();
 
@@ -109,6 +96,79 @@ export async function startFakeAleph() {
 				(!g.channels?.length || g.channels.includes(channel)) &&
 				(!g.chain || g.chain === 'ETH')
 		);
+
+	/**
+	 * Judge a STORE message and record it; null when it is not one this fake
+	 * takes (malformed, or naming a file that was not added).
+	 *
+	 * @param {any} m
+	 * @returns {string | null} the status it got
+	 */
+	const takeStore = (m) => {
+		/** @type {any} */
+		let content;
+		try {
+			content = JSON.parse(m?.item_content);
+		} catch {
+			return null;
+		}
+		const hashOk =
+			m.item_hash === createHash('sha256').update(String(m.item_content)).digest('hex');
+		const signatureOk =
+			signerOf(String(m.signature ?? ''), [m.chain, m.sender, m.type, m.item_hash].join('\n')) ===
+			toChecksumAddress(String(m.sender));
+		const ok =
+			hashOk &&
+			m.chain === 'ETH' &&
+			m.type === 'STORE' &&
+			m.item_type === 'inline' &&
+			typeof m.channel === 'string' &&
+			typeof m.time === 'number' &&
+			content?.item_type === 'ipfs' &&
+			typeof content?.address === 'string' &&
+			added.has(content?.item_hash) &&
+			(content.payment === undefined || ['credit', 'hold'].includes(content.payment?.type));
+		if (!ok) return null;
+		const payment = content.payment?.type ?? null;
+		/** @type {{ status: string, errorCode?: number, details?: unknown }} */
+		let verdict = { status: 'processed' };
+		if (!signatureOk) verdict = { status: 'pending' };
+		else if (content.address !== m.sender && !allowed(content.address, m.sender, m.channel)) {
+			verdict = { status: 'rejected', errorCode: 3, details: { errors: ['not authorized'] } };
+		} else if (payment === 'credit') {
+			// The paying account is the owner, never the sender (measured 2026-10-03).
+			const have = credits.get(toChecksumAddress(content.address)) ?? 0;
+			const mib = /** @type {Uint8Array} */ (added.get(content.item_hash)).length / 1048576;
+			const required = mib * FAKE_CREDITS_PER_MIB_DAY;
+			if (have < required) {
+				verdict = {
+					status: 'rejected',
+					errorCode: 6,
+					details: {
+						errors: [
+							{
+								account_credits: String(have),
+								min_runtime_days: 1,
+								required_credits: required.toFixed(18)
+							}
+						]
+					}
+				};
+			}
+		}
+		stores.push({
+			sender: m.sender,
+			owner: content.address,
+			cid: content.item_hash,
+			channel: m.channel,
+			time: content.time,
+			itemHash: m.item_hash,
+			payment,
+			...(Number.isInteger(content.size) ? { size: content.size } : {}),
+			...verdict
+		});
+		return verdict.status;
+	};
 
 	const server = http.createServer(async (req, res) => {
 		const url = new URL(String(req.url), 'http://x');
@@ -129,7 +189,7 @@ export async function startFakeAleph() {
 			return res.end(Buffer.from(bytes));
 		}
 
-		if (req.method === 'POST' && url.pathname === '/api/v0/add') {
+		if (req.method === 'POST' && url.pathname === '/api/v0/ipfs/add_file') {
 			const form = await new Request('http://x', {
 				method: 'POST',
 				headers: { 'content-type': String(req.headers['content-type'] ?? '') },
@@ -139,14 +199,26 @@ export async function startFakeAleph() {
 				.formData()
 				.catch(() => null);
 			const file = form?.get('file');
-			if (!file || typeof file === 'string') return reply(400, { Message: 'no file' });
+			const metadata = form?.get('metadata');
+			if (!file || typeof file === 'string') return reply(422, { error: 'no file' });
+			if (typeof metadata !== 'string') return reply(422, { error: 'no signed STORE' });
 			const bytes = new Uint8Array(await file.arrayBuffer());
-			const hash = cidOf(bytes);
+			const hash = await unixfsCid(bytes);
+			/** @type {any} */
+			let m;
+			try {
+				m = JSON.parse(metadata).message;
+				if (JSON.parse(m?.item_content)?.item_hash !== hash) throw new Error('other CID');
+			} catch {
+				return reply(422, { error: 'not a STORE for this file' });
+			}
 			added.set(hash, bytes);
-			res.writeHead(200, { 'Content-Type': 'application/json', ...CORS });
-			return res.end(
-				`${JSON.stringify({ Name: file.name, Hash: hash, Size: String(bytes.length) })}\n`
-			);
+			const verdict = takeStore(m);
+			if (!verdict) {
+				added.delete(hash);
+				return reply(422, { error: 'not a STORE this fake takes' });
+			}
+			return reply(verdict === 'processed' ? 200 : 202, { hash });
 		}
 
 		if (req.method === 'POST' && url.pathname === '/api/v0/messages') {
@@ -188,56 +260,9 @@ export async function startFakeAleph() {
 				return answer(status);
 			}
 
-			const ok =
-				hashOk &&
-				m.chain === 'ETH' &&
-				m.type === 'STORE' &&
-				m.item_type === 'inline' &&
-				typeof m.channel === 'string' &&
-				typeof m.time === 'number' &&
-				content?.item_type === 'ipfs' &&
-				typeof content?.address === 'string' &&
-				added.has(content?.item_hash) &&
-				(content.payment === undefined || ['credit', 'hold'].includes(content.payment?.type));
-			if (!ok) return reply(422, { error: 'not a STORE this fake takes' });
-			const payment = content.payment?.type ?? null;
-			/** @type {{ status: string, errorCode?: number, details?: unknown }} */
-			let verdict = { status: 'processed' };
-			if (!signatureOk) verdict = { status: 'pending' };
-			else if (content.address !== m.sender && !allowed(content.address, m.sender, m.channel)) {
-				verdict = { status: 'rejected', errorCode: 3, details: { errors: ['not authorized'] } };
-			} else if (payment === 'credit') {
-				// The paying account is the owner, never the sender (measured 2026-10-03).
-				const have = credits.get(toChecksumAddress(content.address)) ?? 0;
-				const mib = /** @type {Uint8Array} */ (added.get(content.item_hash)).length / 1048576;
-				const required = mib * FAKE_CREDITS_PER_MIB_DAY;
-				if (have < required) {
-					verdict = {
-						status: 'rejected',
-						errorCode: 6,
-						details: {
-							errors: [
-								{
-									account_credits: String(have),
-									min_runtime_days: 1,
-									required_credits: required.toFixed(18)
-								}
-							]
-						}
-					};
-				}
-			}
-			stores.push({
-				sender: m.sender,
-				owner: content.address,
-				cid: content.item_hash,
-				channel: m.channel,
-				time: content.time,
-				itemHash: m.item_hash,
-				payment,
-				...verdict
-			});
-			return answer(verdict.status);
+			const verdict = takeStore(m);
+			if (!verdict) return reply(422, { error: 'not a STORE this fake takes' });
+			return answer(verdict);
 		}
 
 		const message = /^\/api\/v0\/messages\/([0-9a-f]{64})$/.exec(url.pathname);
@@ -288,6 +313,7 @@ export async function startFakeAleph() {
 						item_type: 'ipfs',
 						item_hash: s.cid,
 						...(s.payment ? { payment: { type: s.payment } } : {}),
+						...(s.size !== undefined ? { size: s.size } : {}),
 						time: s.time
 					}
 				})),

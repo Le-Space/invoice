@@ -10,18 +10,18 @@
 //   - behind it, the three collections block by block (`bundleDatabases`),
 //     sealed with the vault's `backupKey` (AES-GCM).
 //
-// The browser uploads it to Aleph's IPFS host, which needs no key, and signs
-// the STORE message that has Aleph keep it, with the vault's `alephKey`, for
-// the paying account (`owner`) and paid in credits. That account is belege's
+// The browser signs the STORE message that has Aleph keep it, with the vault's
+// `alephKey`, for the paying account (`owner`) and paid in credits, and uploads
+// the file with that message beside it to the Aleph API's `add_file`. That account is belege's
 // bridge account. It lets this key send STORE on INVOICE-BACKUP once
 // (`pnpm setup:aleph -- --authorize <address> --channel INVOICE-BACKUP`,
 // Le-Space/belege#263), and Aleph charges it, never this key (measured
 // 2026-10-03, NiKrause/orbitdb-storage-bridge#147). The bridge does not have to
 // run for a backup.
 //
-// What leaves: the sealed file to Aleph's IPFS host (Aleph sees its size and
-// this device's IP address, not what is in it); the STORE message with this
-// key's address, the account's and the file's id to the Aleph API; and, to
+// What leaves: the sealed file to the Aleph API (Aleph sees its size and this
+// device's IP address, not what is in it), with the STORE message naming this
+// key's address, the account's, the file's id and its size; and, to
 // show the state, reads of the account's grants and credits there.
 //
 // The storage bridge and the curve code are loaded only here, when a backup is
@@ -354,24 +354,38 @@ export async function keepBackup({
 		import('./aleph-signer.js')
 	]);
 	const withFetch = f ? { fetch: f } : {};
-
-	onStep?.('uploading');
-	const handle = await createAlephBackend({
-		ingestUrl: endpoints.ingestUrl,
-		gateways: endpoints.gateways,
-		...withFetch
-	}).putBlob(bytes, { name, contentType: 'application/octet-stream' });
-
-	onStep?.('keeping');
 	const sender = alephAddressOf(alephKey);
-	const sent = await createAlephPin({
+	const pin = createAlephPin({
 		sender,
 		owner,
 		sign: async (_address, message) => alephSign(alephKey, message),
 		apiHost: endpoints.apiHost,
 		channel: BACKUP_CHANNEL,
 		...withFetch
-	})(handle.id);
+	});
+
+	// The file and its signed STORE go up in one call, to the API's `add_file`.
+	// Since about 2026-11-04 Aleph no longer keeps a file whose STORE follows
+	// separately after an upload to its IPFS host: that STORE fails with "File
+	// not found" (orbitdb-storage-bridge 0.28.0).
+	onStep?.('uploading');
+	/** @type {{ id: string, itemHash?: string, status?: string }} */
+	const handle = await createAlephBackend({
+		ingestUrl: endpoints.ingestUrl,
+		apiHost: endpoints.apiHost,
+		gateways: endpoints.gateways,
+		pin,
+		...withFetch
+	}).putBlob(bytes, { name, contentType: 'application/octet-stream' });
+
+	onStep?.('keeping');
+	// A backend that uploaded without the STORE leaves it to be sent here.
+	const sent = handle.itemHash
+		? { itemHash: handle.itemHash, status: handle.status ?? 'pending' }
+		: // The bridge's types omit `size`, which its STORE carries (aleph-pin.js).
+			await /** @type {(cid: string, meta: { size: number }) => Promise<{ itemHash: string, status: string }>} */ (
+				pin
+			)(handle.id, { size: bytes.length });
 	/** @type {any} */
 	const final =
 		sent.status === 'pending'
