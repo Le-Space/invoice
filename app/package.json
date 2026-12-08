@@ -51,7 +51,7 @@
 		"@helia/libp2p": "1.0.6",
 		"@ipld/dag-cbor": "10.0.2",
 		"@le-space/invoice": "workspace:*",
-		"@le-space/orbitdb-identity-provider-webauthn-did": "0.10.0",
+		"@le-space/orbitdb-identity-provider-webauthn-did": "0.12.2",
 		"@le-space/orbitdb-storage-bridge": "0.17.0",
 		"@le-space/ucep": "0.2.0-draft.4",
 		"@libp2p/circuit-relay-v2": "4.2.17",
@@ -69,7 +69,7 @@
 		"blockstore-level": "4.0.1",
 		"datastore-core": "^11.0.0",
 		"datastore-level": "13.0.1",
-		"helia": "7.1.0",
+		"helia": "7.1.16",
 		"libp2p": "3.5.1",
 		"multiformats": "14.0.5",
 		"uqr": "0.1.3"
