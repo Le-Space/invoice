@@ -6,11 +6,13 @@
 // App-wide state: who is signed in, and the records the pages show.
 import {
 	createPasskeyCredential,
+	makePasskey,
+	passkeyAccountName,
 	loadStoredPasskeyCredential,
 	readPrfOutput,
 	restorePasskeyCredential
 } from './passkey-identity.js';
-import { WebAuthnDIDProvider, slotIdFor } from '@le-space/orbitdb-identity-provider-webauthn-did';
+import { slotIdFor } from '@le-space/orbitdb-identity-provider-webauthn-did';
 import {
 	addBooksSlot,
 	booksHereFor,
@@ -259,10 +261,7 @@ export async function addKey(label) {
 	app.keysError = null;
 	try {
 		const name = label.trim() || t('keys.defaultLabel');
-		const credential = await WebAuthnDIDProvider.createCredential({
-			userId: `invoice-${crypto.randomUUID()}`,
-			displayName: name
-		});
+		const credential = await makePasskey({ userId: passkeyAccountName(name), displayName: name });
 		const prfOutput = await readPrfOutput(credential);
 		session.vault = await addBooksSlot(session.vault, {
 			prfOutput,
@@ -529,14 +528,18 @@ export function createPasskey(label) {
 	const name = label.trim() || 'Le Space Rechnungen';
 	return run(() => {
 		keepDefaultAside();
-		return createPasskeyCredential({ userId: `invoice-${crypto.randomUUID()}`, displayName: name });
+		return createPasskeyCredential({ userId: passkeyAccountName(name), displayName: name });
 	}, t('onboarding.createFailed'));
 }
 
-export function restorePasskey() {
+/**
+ * @param {{ ownSite?: boolean }} [options] `ownSite`: a passkey made on this site
+ *   before the app used Belege's (relying-party.js)
+ */
+export function restorePasskey({ ownSite = false } = {}) {
 	return run(async () => {
 		keepDefaultAside();
-		const credential = await restorePasskeyCredential();
+		const credential = await restorePasskeyCredential({ ownSite });
 		if (!credential) return null;
 		// An empty device looks for a backup before it makes new books
 		// (Le-Space/invoice#28): unlocking a passkey this browser has no books for

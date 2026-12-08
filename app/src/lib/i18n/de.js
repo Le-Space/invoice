@@ -104,6 +104,11 @@ export default {
 		create: 'Passkey anlegen',
 		restoreHeading: 'Schon einen Passkey?',
 		restore: 'Mit vorhandenem Passkey wiederherstellen',
+		shared:
+			'Du kannst den Passkey nehmen, mit dem du Le Space Belege ({rp}) öffnest. Die Rechnungs-App leitet daraus eigene Schlüssel ab und kann deine Belege-Bücher damit nicht öffnen.',
+		sharedUnsupported:
+			'Dieser Browser kann Passkeys von {rp} hier nicht nutzen (das können Chrome, Edge und Safari, Firefox noch nicht). Die Rechnungs-App legt deshalb einen eigenen Passkey für diese Seite an.',
+		restoreOwn: 'Passkey, der vor dem Umstieg auf Belege-Passkeys hier angelegt wurde',
 		busy: 'Bitte den Passkey bestätigen …',
 		createFailed: 'Der Passkey konnte nicht angelegt werden.',
 		restoreFailed: 'Auf diesem Gerät wurde kein Passkey für die Rechnungs-App gefunden.',

@@ -18,9 +18,20 @@
 //      carry the public key) and the signing key from the PRF output, so a
 //      device that has never seen this passkey can still be it.
 //
-// The passkey is bound to the page origin (rpId). A credential created on
-// localhost cannot be used on the deployed app or an IPFS gateway.
+// A passkey belongs to a relying party (rpId): this site's hostname, or –
+// built with VITE_PASSKEY_RP_ID – Belege's, through WebAuthn related origins
+// (relying-party.js, Le-Space/invoice#81). Every request asks with this app's
+// own PRF input, whichever it is. A credential created on localhost cannot be
+// used on the deployed app or an IPFS gateway.
 import { withRestoredSigningKey } from './restored-signing-key.js';
+import {
+	appPrfInput,
+	ownRpId,
+	refusedRelyingParty,
+	rememberRpId,
+	rpIdForNewPasskey,
+	rpIdOf
+} from './relying-party.js';
 import {
 	WebAuthnDIDProvider,
 	storeWebAuthnCredential,
@@ -60,13 +71,57 @@ export class OtherPasskeyError extends Error {
 }
 
 /**
- * Register a brand-new passkey.
+ * What the passkey picker shows as the account: the app's name and the label,
+ * so a passkey made here can be told from Belege's in Belege's picker too.
+ *
+ * @param {string} label
+ */
+export const passkeyAccountName = (label) => `Le Space Rechnungen – ${label}`;
+
+/**
+ * Ask under the relying party chosen for this request, and once more under
+ * this site's when the browser refuses that one before asking anyone.
+ *
+ * @template T
+ * @param {string} rpId
+ * @param {(rpId: string) => Promise<T>} ask
+ * @returns {Promise<{ result: T, rpId: string }>}
+ */
+async function underRelyingParty(rpId, ask) {
+	try {
+		return { result: await ask(rpId), rpId };
+	} catch (error) {
+		if (rpId === ownRpId() || !refusedRelyingParty(error)) throw error;
+		console.warn(`the relying party ${rpId} was refused; asking under this site's:`, error);
+		return { result: await ask(ownRpId()), rpId: ownRpId() };
+	}
+}
+
+/**
+ * Make a passkey: under the configured relying party where the browser allows
+ * it, else this site's; with this app's PRF input either way. Not stored.
+ *
+ * @param {{ userId: string, displayName: string }} options
+ * @returns {Promise<any>} the WebAuthn credential for the identity provider
+ */
+export async function makePasskey({ userId, displayName }) {
+	const prfInput = await appPrfInput();
+	const { result: credential, rpId } = await underRelyingParty(
+		await rpIdForNewPasskey(),
+		(domain) => WebAuthnDIDProvider.createCredential({ userId, displayName, domain, prfInput })
+	);
+	rememberRpId(credential, rpId);
+	return credential;
+}
+
+/**
+ * Register a brand-new passkey, and keep it as this browser's.
  *
  * @param {{ userId: string, displayName: string }} options
  * @returns {Promise<any>} the WebAuthn credential for the identity provider
  */
 export async function createPasskeyCredential({ userId, displayName }) {
-	const credential = await WebAuthnDIDProvider.createCredential({ userId, displayName });
+	const credential = await makePasskey({ userId, displayName });
 	storeWebAuthnCredential(credential, CREDENTIAL_STORAGE_KEY);
 	return credential;
 }
@@ -121,13 +176,22 @@ export function loadStoredPasskeyCredential() {
  * Recover a passkey identity on a device that has nothing stored: two
  * touches, and no fallback when the authenticator cannot evaluate PRF.
  *
- * @param {{ onTouch?: (step: { touch: number, of: number }) => void }} [options]
+ * Asks under the configured relying party where the browser allows it (the
+ * passkeys a person uses in Belege), else under this site's; `ownSite` asks
+ * under this site's: for a passkey made here before the app used Belege's.
+ *
+ * @param {{ onTouch?: (step: { touch: number, of: number }) => void, ownSite?: boolean }} [options]
  * @returns {Promise<any | null>} the credential, or null when nothing was found
  */
-export async function restorePasskeyCredential({ onTouch } = {}) {
+export async function restorePasskeyCredential({ onTouch, ownSite = false } = {}) {
 	let restored;
+	let rpId;
 	try {
-		restored = await restoreIdentityFromAuthenticator({ onTouch });
+		const prfInput = await appPrfInput();
+		({ result: restored, rpId } = await underRelyingParty(
+			ownSite ? ownRpId() : await rpIdForNewPasskey(),
+			(party) => restoreIdentityFromAuthenticator({ onTouch, rpId: party, prfInput })
+		));
 	} catch (error) {
 		if (/** @type {any} */ (error)?.name === 'PrfUnavailableError') throw new PrfUnavailableError();
 		console.warn('the authenticator could not answer for an identity:', error);
@@ -135,6 +199,7 @@ export async function restorePasskeyCredential({ onTouch } = {}) {
 	}
 
 	const credential = credentialFromRestored(restored);
+	rememberRpId(credential, rpId);
 	storeWebAuthnCredential(credential, CREDENTIAL_STORAGE_KEY);
 	return credential;
 }
@@ -142,9 +207,9 @@ export async function restorePasskeyCredential({ onTouch } = {}) {
 /**
  * The passkey's PRF output: one touch.
  *
- * Asked with the same PRF input the identity provider uses (the credential's
- * own, else the fixed per-origin one), so the provider's signing key can be
- * derived from the same answer and OrbitDB does not have to ask again.
+ * Asked under the passkey's relying party (`rpIdOf`), with the PRF input it
+ * was registered with, else this app's own (`appPrfInput`) – never the
+ * relying party's, which may be Belege's.
  *
  * The request names this credential, and another passkey's answer is refused:
  * its PRF output looks as right as the asked one's, and a vault slot sealed
@@ -164,7 +229,12 @@ export async function readPrfOutput(credential) {
 	// refusal; only an authenticator that answers without PRF becomes
 	// PrfUnavailableError.
 	try {
-		return await askPrfOutput(credential);
+		return await askPrfOutput(credential, {
+			rpId: rpIdOf(credential),
+			// The input it was registered with; this app's own for one that
+			// carries none. Never the relying party's: that may be Belege's.
+			...(credential?.prfInput ? {} : { prfInput: await appPrfInput() })
+		});
 	} catch (error) {
 		if (error instanceof NoPrfOutputError) throw new PrfUnavailableError();
 		if (error instanceof WebAuthnAuthenticationError) throw new OtherPasskeyError();

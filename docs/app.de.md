@@ -41,6 +41,15 @@ Ein Passkey öffnet die App. Seine PRF-Antwort öffnet den Tresor der Bücher, u
 
 Die Bücher unterschreiben als diese Identität, und sie ist die Wurzel der Zugriffssteuerung jeder Sammlung. Darum schreibt jeder Passkey mit einem Fach im Tresor als die Bücher; die DID des Passkeys steht in jedem Datensatz als `author`. Bücher von vorher sind einmal in Datenbanken umgezogen, deren Wurzel diese Identität ist; die alten bleiben, nur lesbar.
 
+## Ein Passkey für Belege und diese App
+
+Der Release-Build legt Passkeys unter der Relying Party von Belege an, `belege.le-space.de`, und fragt sie dort (`VITE_PASSKEY_RP_ID`, `app/src/lib/relying-party.js`). Belege nennt in `/.well-known/webauthn` den Origin `https://rechnung.le-space.de`, also lässt der Browser diese App die Passkeys benutzen (WebAuthn Related Origin Requests). Man braucht dann einen Passkey für beide Apps.
+
+- **Eigene Schlüssel.** Geteilt ist der Passkey, nicht die Schlüssel. Jede Anfrage dieser App fragt die PRF mit ihrer eigenen Eingabe, derselben wie immer (`prfInputForRelyingParty('rechnung.le-space.de')`). Ihre Antwort hat mit der, die Belege bekommt, nichts zu tun: Diese App kann die Bücher von Belege nicht öffnen und Belege diese nicht (`app/src/lib/relying-party.spec.js`, `app/src/lib/passkey-relying-party.spec.js`, `app/e2e/related-origins.spec.js`).
+- **Passkeys, die hier schon angelegt wurden,** gehen weiter. Jeder gespeicherte Passkey behält seine Relying Party; einer von vorher hat keine, also ist es die dieser Seite. Auf einem Gerät ohne alles stellt „Passkey, der vor dem Umstieg auf Belege-Passkeys hier angelegt wurde“ so einen unter der Relying Party dieser Seite wieder her, mit denselben Büchern.
+- **Browser.** Chrome und Edge ab 128 und Safari ab 18 können Related Origins. Wo der Browser sagt, dass er es nicht kann (`PublicKeyCredential.getClientCapabilities()`; heute Firefox), oder es nicht sagt, ist ein neuer Passkey einer dieser Seite, und der erste Bildschirm sagt das. Lehnt der Browser die Relying Party von Belege ab, bevor er jemanden fragt, legt die App den Passkey unter der dieser Seite an.
+- **Vertrauen.** Die PRF eines Passkeys antwortet jedem Origin, den seine Relying Party nennt, auf jede Eingabe. Getrennte Eingaben halten ehrlichen Code der beiden Apps auseinander; einen genannten Origin halten sie nicht fern. Jedem Origin in der Datei von Belege werden die Passkeys beider Apps anvertraut, und die Datei kommt mit dem Release von Belege ([deploy.de.md](deploy.de.md#related-origins)).
+
 ## Ein zweiter Schlüssel
 
 Unter Einstellungen → Schlüssel bekommt ein zweiter Passkey ein eigenes Fach, etwa ein YubiKey. Ein Schlüssel lässt sich entfernen, aber nie der letzte und nie der, mit dem gerade entsperrt ist; auch einer, den dieser Browser nicht hinterlegt hat, wie meist ein verlorener. Ein entfernter Schlüssel öffnet in diesem Browser nichts mehr.

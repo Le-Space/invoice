@@ -41,6 +41,15 @@ A passkey opens the app. Its PRF answer opens the books' vault, which holds:
 
 The books sign as that identity, and it is the root of every collection's access controller. So any passkey with a slot in the vault writes as the books; the passkey's DID is kept as each record's `author`. Books made before moved once to databases rooted at it; the old ones stay, read-only.
 
+## One passkey for Belege and this app
+
+The release build makes and asks passkeys under Belege's relying party, `belege.le-space.de` (`VITE_PASSKEY_RP_ID`, `app/src/lib/relying-party.js`). Belege's `/.well-known/webauthn` names `https://rechnung.le-space.de`, so the browser lets this app use those passkeys (WebAuthn Related Origin Requests). A person then needs one passkey for both apps.
+
+- **Own keys.** The passkey is shared, the keys are not. Every request of this app asks the PRF with its own input, the one it always used (`prfInputForRelyingParty('rechnung.le-space.de')`). Its answer has nothing to do with the one Belege gets, so this app cannot open Belege's books, and Belege cannot open these (`app/src/lib/relying-party.spec.js`, `app/src/lib/passkey-relying-party.spec.js`, `app/e2e/related-origins.spec.js`).
+- **Passkeys made here before** keep working. Each stored passkey keeps its relying party; one kept before has none, so it is this site's. On a device that has nothing, „Passkey, der vor dem Umstieg auf Belege-Passkeys hier angelegt wurde“ restores one of them under this site's relying party, with the same books.
+- **Browsers.** Chrome and Edge from 128 and Safari from 18 support related origins. Where the browser says it does not (`PublicKeyCredential.getClientCapabilities()`; Firefox today), or does not say, a new passkey is this site's own, and the first screen says so. If the browser refuses Belege's relying party before it asks anyone, the app makes the passkey under this site's instead.
+- **Trust.** The PRF of a passkey answers any origin its relying party lists, for any input. Separate inputs keep honest code of the two apps apart; they do not keep a listed origin out. Every origin in Belege's file is trusted with the passkeys of both apps, and that file is published with Belege's release ([deploy.md](deploy.md#related-origins)).
+
 ## A second key
 
 Under Einstellungen → Schlüssel, a second passkey — a YubiKey, say — gets a slot of its own. A key can be removed, but never the last one and never the one in use; a key this browser does not keep, as a lost one usually is, can be removed too. A removed key opens nothing in this browser any more.

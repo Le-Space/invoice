@@ -76,6 +76,12 @@ record; it is the CID on the release that is live:
 dig +short TXT _dnslink.rechnung.le-space.de   # "dnslink=/ipfs/<cid>"
 ```
 
+## Related origins
+
+The release build is made with `VITE_PASSKEY_RP_ID=belege.le-space.de` (`deploy.yml`, which also checks that the name is in the build). The browser then fetches `https://belege.le-space.de/.well-known/webauthn` and lets this site use Belege's passkeys only if that file names `https://rechnung.le-space.de`. The file is part of Belege's build and deploy (Le-Space/belege#1100), so it is published, and checked, with Belege's release: release Belege with the file before a release of this app that asks for it. Until then, new passkeys fall back to this site's own.
+
+Whoever can change what `belege.le-space.de` serves decides which origins may use the passkeys of both apps, so Belege's chain from commit to domain is part of this one. The file lists only this origin. Local IPFS gateway origins (`*.localhost`) were tried and are not listed on purpose.
+
 ## DNS (Cloudflare, once)
 
 | Type  | Name                | Value                                                  | Proxy    |

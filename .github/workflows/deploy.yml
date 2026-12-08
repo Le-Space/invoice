@@ -118,9 +118,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # A production build: no test hooks – checked on the very directory that
       # is published.
+      # Passkeys under Belege's relying party (Le-Space/invoice#81): its
+      # /.well-known/webauthn names this site. The PRF input stays this site's.
       - run: pnpm app:build
+        env:
+          VITE_PASSKEY_RP_ID: belege.le-space.de
       - name: No test hook in what is published
         run: node scripts/check-production-build.mjs app/build
+      - name: The build asks passkeys under Belege's relying party
+        run: grep -rqF 'belege.le-space.de' app/build/_app
       # The tool that signs the publish: from its own lockfile (deploy/), apart
       # from the app's dependencies, and without running any install script.
       - name: Install the deploy tool from its lockfile

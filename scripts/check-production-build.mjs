@@ -40,6 +40,12 @@ export const FORBIDDEN = [
 		// published build it would send the backup wherever localStorage says.
 		name: 'the fake Aleph switch (invoice.e2e.alephUrl)',
 		pattern: /invoice\.e2e\.alephUrl/g
+	},
+	{
+		// The relying party a spec sets (lib/relying-party.js): in a published
+		// build, a page script could move new passkeys to another relying party.
+		name: 'the relying party override (invoice.e2e.rpId)',
+		pattern: /invoice\.e2e\.rpId/g
 	}
 ];
 
