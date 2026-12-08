@@ -7,6 +7,10 @@
 // fail when it changes. See AGENTS.md, "The books stay off the network".
 import { describe, expect, it } from 'vitest';
 import { multiaddr } from '@multiformats/multiaddr';
+import { createHeliaLight } from 'helia';
+import { withLibp2p } from '@helia/libp2p';
+import { withBitswap } from '@helia/bitswap';
+import * as dagCbor from '@ipld/dag-cbor';
 import {
 	createEphemeralPeerKey,
 	createOfflineLibp2p,
@@ -32,6 +36,27 @@ describe('the node under OrbitDB', () => {
 				libp2p.dial(multiaddr('/ip4/127.0.0.1/tcp/4001/ws'), { signal: AbortSignal.timeout(2000) })
 			).rejects.toThrow();
 		} finally {
+			await libp2p.stop();
+		}
+	});
+
+	it('is the very node Helia runs on, put together as node.js does it', async () => {
+		// Not only the source: a change in how @helia/libp2p takes the node
+		// (2.x builds one of its own from defaults when handed one) shows here.
+		const libp2p = await createOfflineLibp2p();
+		const helia = await withBitswap(
+			withLibp2p(createHeliaLight({ codecs: [dagCbor] }), libp2p)
+		).start();
+		try {
+			expect(helia.libp2p).toBe(libp2p);
+			expect(helia.libp2p.getMultiaddrs()).toEqual([]);
+			await expect(
+				helia.libp2p.dial(multiaddr('/ip4/127.0.0.1/tcp/4001/ws'), {
+					signal: AbortSignal.timeout(2000)
+				})
+			).rejects.toThrow();
+		} finally {
+			await helia.stop();
 			await libp2p.stop();
 		}
 	});
