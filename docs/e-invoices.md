@@ -1,17 +1,19 @@
-# E-invoices: XRechnung
+# E-invoices: XRechnung and ZUGFeRD
 
 _Deutsch: [e-invoices.de.md](e-invoices.de.md)_
 
-An invoice can go out as an **XRechnung**, beside its PDF:
+An invoice can go out in one of two e-invoice formats. Both carry the same XML: UN/CEFACT CII (D16B), EN 16931.
 
-- the format is UN/CEFACT CII (D16B), CIUS XRechnung 3.0, EN 16931;
-- in CI, every made-up fixture goes through the **KoSIT validator** with the XRechnung configuration;
-- in the app, the mandatory fields are checked before the invoice is issued.
+- **XRechnung**, beside its PDF. The CIUS is XRechnung 3.0.
+- **ZUGFeRD / Factur-X**: one PDF/A-3b with the XML embedded as `factur-x.xml`. A person reads the page, and the recipient's bookkeeping reads the XML. The profile is EN 16931, or XRECHNUNG for a public body.
 
-What is not here yet:
+How they are checked:
 
-- ZUGFeRD / Factur-X, the PDF with the XML embedded ([#54](https://github.com/Le-Space/invoice/issues/54));
-- sending by Peppol or to public portals.
+- in CI, every made-up fixture goes through the **KoSIT validator**;
+- every ZUGFeRD PDF also goes through **veraPDF** (PDF/A-3B);
+- in the app, the mandatory fields are checked before the invoice is issued. The check is the same for both formats.
+
+What is not here yet: sending by Peppol or to public portals.
 
 ## In the app
 
@@ -21,13 +23,17 @@ What is not here yet:
 
    The phone, the e-mail, the VAT id or tax number and the IBAN are the ones above. Post code and city are taken from a "12345 Musterstadt" line of the address where there is one.
 
-2. **A draft → Rechnungsformat → "PDF und XRechnung":**
+2. **A draft → Rechnungsformat → "PDF und XRechnung"** or **"ZUGFeRD (PDF mit XML darin)"**:
    - the customer's buyer reference (BT-10). XRechnung wants it on every invoice; for a public body it is the Leitweg-ID.
    - an e-mail address for invoices (BT-49);
    - post code, city and country.
 3. **Until it is all there**, the draft lists what is missing, and "Ausstellen" stays off.
-4. **An issued invoice** offers "XRechnung herunterladen" beside the PDF.
-5. **A paired app** such as Belege can fetch the XML over UCEP with `get-xml` and keep it as the original ([connections.md](connections.md)).
+4. **An issued invoice:**
+   - an XRechnung offers "XRechnung herunterladen" beside the PDF;
+   - a ZUGFeRD invoice offers one file, "ZUGFeRD-PDF herunterladen".
+5. **A paired app** such as Belege fetches the invoice over UCEP ([connections.md](connections.md)) and keeps it as the original:
+   - an XRechnung with `get-xml`;
+   - a ZUGFeRD invoice with `get-pdf`, as the hybrid PDF.
 
 **The address stays the free text the PDF prints.** Post code, city and country are kept beside it, and the check refuses a post code or city that the free text does not name. So the PDF and the XML cannot name two places.
 
@@ -48,6 +54,8 @@ KoSIT is the reference: it is the check a recipient's portal runs. It needs Java
 | BR-CL-04                       | A currency with an ISO 4217 code: EUR, USD, CHF, GBP. A crypto invoice has no XRechnung.                                     |
 | BR-27                          | No negative price. A discount is a line with a negative quantity.                                                            |
 
+### XRechnung
+
 `scripts/kosit.sh` runs KoSIT over the fixtures in `scripts/xrechnung-fixtures.js`:
 
 - 19 %, 7 % with a discount line, and 0 %;
@@ -62,6 +70,28 @@ It downloads the validator (1.6.3) and the configuration (release 2026-08-31, XR
 pnpm xrechnung:validate
 ```
 
+### ZUGFeRD
+
+`scripts/zugferd.sh` draws the fixtures in `scripts/zugferd-fixtures.js` as ZUGFeRD PDFs:
+
+- 19 %;
+- reverse charge;
+- a Storno;
+- a public body with its Leitweg-ID, which makes the profile XRECHNUNG.
+
+Then it checks each one twice:
+
+1. **veraPDF** (1.30.3, pinned by SHA-256) checks the PDF against PDF/A-3B.
+2. **KoSIT** checks the XML read back out of the PDF:
+   - the XRECHNUNG profile with the XRechnung configuration;
+   - the EN 16931 profile with the CII schema and the CEN Schematron of the same configuration (`scripts/kosit-en16931.xml`). The XRechnung configuration has no scenario of its own for plain EN 16931.
+
+Any rule that fails fails the build. A spec reads the embedded XML back and compares its totals with the ones the PDF prints. Locally, with Java 11 or later:
+
+```bash
+pnpm zugferd:validate
+```
+
 ## How the XML is made
 
 `src/core/xrechnung.js` writes the XML from the issued record. It uses the same `computeTotals` as the PDF, and a spec reads the totals back.
@@ -71,3 +101,20 @@ pnpm xrechnung:validate
 - **Payment:** a euro invoice is paid by SEPA credit transfer (58), another currency by credit transfer (30), both to the IBAN.
 - **Another currency:** it states its VAT in euros too (BT-6, BT-111), at the rate on the invoice.
 - **Units:** they go out as UN/ECE Recommendation 20 codes: Stück H87, Stunde HUR, Tag DAY, Monat MON, Pauschale LS. A unit typed by hand that is not known goes out as C62 ("one").
+
+## How the ZUGFeRD PDF is made
+
+`src/core/facturx.js` turns the drawn invoice into a PDF/A-3b. Every other invoice stays the plain PDF it was, byte for byte.
+
+- **The XML** is `xrechnungXml` with one change: a business gets the EN 16931 guideline (BT-24 `urn:cen.eu:en16931:2017`). A public body gets the XRechnung guideline. The app recognises a public body by the Leitweg-ID in the buyer reference. An XRechnung is EN 16931 with more rules, so the XML passes both.
+- **The associated file:** the XML is embedded as `factur-x.xml`, with `AFRelationship /Alternative` and the MIME type `text/xml`. It is listed in `/AF` on the catalogue and in the EmbeddedFiles name tree.
+- **XMP:**
+  - `pdfaid` part 3, conformance B;
+  - the Factur-X extension schema, with `fx:DocumentType` INVOICE, `fx:DocumentFileName` factur-x.xml, `fx:Version` 1.0 and `fx:ConformanceLevel`. A Storno is an INVOICE too; the XML's type code 381 says that it is a credit note.
+  - the same title, producer, creator and dates as the document information dictionary.
+- **Colours:** the output intent is sRGB. The profile is `sRGB-v2-micro.icc` from [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), CC0 1.0, inlined in `src/core/srgb-icc.js`.
+- **Fonts:** DejaVu Sans, embedded. The Helvetica fallback of the plain PDF is refused, since PDF/A wants every font in the file.
+- **Same bytes every time:** the dates are the moment the invoice was issued, and the file identifier comes from the XML. So the SHA-256 and the CID that UCEP's `get-pdf` names for it hold.
+- **No encryption.**
+
+A draft is drawn as a plain PDF. Only an issued invoice has its XML.

@@ -21,6 +21,7 @@ Eine App wird per Einladung gekoppelt (ein Link oder ein QR-Code) oder mit einem
 - **XRechnung** (seit 0.4.0): `get-xml` liefert das XML einer ausgestellten Rechnung, deren Kunde eine XRechnung bekommt ([e-invoices.de.md](e-invoices.de.md)), und `list-issued` nennt zu jeder Rechnung ihre Dateien (`"formats": ["pdf", "xrechnung"]`). So kann eine Buchhaltungs-App wie Belege das XML als Original behalten.
   - `invoice:issued:read` öffnet es, so wie die PDFs. Das XML enthält außerdem die E-Mail-Adresse und die Käuferreferenz des Kunden, die das PDF nicht druckt.
   - Es kommt auch über den Relay: Eine XRechnung unter 44 KiB passt in die 64 KiB, die eine Antwort über den Relay wiegen darf. Ein PDF kommt nur über eine direkte Verbindung.
+- **ZUGFeRD** (seit 0.5.0): Für einen Kunden, der ZUGFeRD bekommt, liefert `get-pdf` das Hybrid, ein PDF/A-3b mit dem XML als `factur-x.xml` darin ([e-invoices.de.md](e-invoices.de.md)). `list-issued` nennt es `"formats": ["pdf", "zugferd"]`. `get-xml` bleibt der XRechnung vorbehalten: Das XML einer ZUGFeRD-Rechnung steckt in ihrem PDF, und dieses PDF ist das Original.
 
 ## Was der Relay sieht
 

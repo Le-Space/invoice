@@ -182,8 +182,9 @@ export function xrechnungFileName(invoice) {
 }
 
 /**
- * Whether `xrechnungXml` makes an XRechnung of this record: an issued invoice
- * whose customer gets one, with nothing the check refuses. An invoice issued
+ * Whether this record has an XRechnung beside its PDF: an issued invoice whose
+ * customer gets one, with nothing the check refuses. A ZUGFeRD invoice carries
+ * its XML inside the PDF instead (`hasZugferd` in `facturx.js`). An invoice issued
  * before the app knew XRechnung has none; it stays the PDF it was.
  *
  * @param {any} record
@@ -193,7 +194,7 @@ export function hasXRechnung(record) {
 	return (
 		invoice?.state === 'issued' &&
 		Boolean(invoice.number) &&
-		wantsXRechnung(invoice) &&
+		invoice.customer?.eInvoice === 'xrechnung' &&
 		xrechnungProblems(invoice).length === 0
 	);
 }
@@ -201,10 +202,15 @@ export function hasXRechnung(record) {
 /**
  * The XRechnung of an issued invoice, as a UTF-8 XML string.
  *
+ * `guideline` is BT-24. A Factur-X of a business declares EN 16931 instead of
+ * XRechnung (`facturx.js`); the rest of the XML is the same, and an XRechnung
+ * is EN 16931 with more rules, so it passes both.
+ *
  * @param {any} record an issued invoice
+ * @param {{ guideline?: string }} [options]
  * @returns {string}
  */
-export function xrechnungXml(record) {
+export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 	const invoice = upgradeInvoice(record);
 	if (invoice?.state !== 'issued' || !invoice.number) {
 		throw new Error('Only an issued invoice has an XRechnung.');
@@ -355,7 +361,7 @@ export function xrechnungXml(record) {
 			group('ram:BusinessProcessSpecifiedDocumentContextParameter', [
 				el('ram:ID', XRECHNUNG_PROCESS)
 			]),
-			group('ram:GuidelineSpecifiedDocumentContextParameter', [el('ram:ID', XRECHNUNG_GUIDELINE)])
+			group('ram:GuidelineSpecifiedDocumentContextParameter', [el('ram:ID', guideline)])
 		]),
 		group('rsm:ExchangedDocument', [
 			el('ram:ID', invoice.number),

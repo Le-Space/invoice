@@ -11,15 +11,15 @@
 
 /**
  * Which files an invoice goes out as, by its e-invoice format (the
- * customer's `eInvoice`). A ZUGFeRD invoice will go out as its hybrid PDF
- * alone, the XML inside it: `zugferd: ['pdf']`, with the page's `pdf` maker
- * building the hybrid.
+ * customer's `eInvoice`). A ZUGFeRD invoice goes out as its hybrid PDF
+ * alone, the XML inside it: the page's `pdf` maker builds the hybrid.
  *
  * @type {Readonly<Record<string, readonly SharedPart[]>>}
  */
 export const SHARED_PARTS = Object.freeze({
 	pdf: /** @type {readonly SharedPart[]} */ (Object.freeze(['pdf'])),
-	xrechnung: /** @type {readonly SharedPart[]} */ (Object.freeze(['pdf', 'xml']))
+	xrechnung: /** @type {readonly SharedPart[]} */ (Object.freeze(['pdf', 'xml'])),
+	zugferd: /** @type {readonly SharedPart[]} */ (Object.freeze(['pdf']))
 });
 
 /**

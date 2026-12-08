@@ -66,8 +66,9 @@ export const INVOICE_PREFIX = 'invoice/';
  * business migrating from another program brings one, a one-off customer has
  * none, and the document prints it only where it is there.
  *
- * `eInvoice` is the format the customer gets: `pdf`, or `xrechnung` for the
- * PDF and an XRechnung beside it. An XRechnung needs what the PDF does not:
+ * `eInvoice` is the format the customer gets: `pdf`, `xrechnung` for the
+ * PDF and an XRechnung beside it, or `zugferd` for a ZUGFeRD / Factur-X PDF
+ * with the same XML embedded. Either XML needs what the PDF does not:
  * the buyer reference (BT-10, a Leitweg-ID for a public body), an e-mail
  * address (BT-49), and the post code, city and country (ISO 3166-1) on their
  * own, beside the address block the PDF prints (`xrechnung-rules.js`).
@@ -76,7 +77,7 @@ export const INVOICE_PREFIX = 'invoice/';
  *   name: string, address: string, vatId?: string, number?: string,
  *   email?: string, buyerReference?: string,
  *   postcode?: string, city?: string, country?: string,
- *   eInvoice?: 'pdf' | 'xrechnung'
+ *   eInvoice?: 'pdf' | 'xrechnung' | 'zugferd'
  * }} Recipient
  */
 /**

@@ -28,5 +28,6 @@ The app is built on these modules ([app.md](app.md)).
 | `duplicates.js`                      | One number on two invoices is reported, not renumbered                                                              |
 | `xrechnung-rules.js`                 | What an XRechnung needs, checked before issuing: the BR-DE mandatory set, both electronic addresses, ISO currency   |
 | `xrechnung.js`                       | An issued invoice as XRechnung (UN/CEFACT CII, XRechnung 3.0); a Storno as credit note 381                          |
+| `facturx.js`, `srgb-icc.js`          | The PDF as ZUGFeRD / Factur-X: PDF/A-3b, XMP, sRGB output intent, the CII embedded as `factur-x.xml`                |
 
 `src/i18n/` – the German and English words of the printed invoice.

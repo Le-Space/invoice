@@ -16,6 +16,7 @@
 	import { formatDay } from '@le-space/invoice/document';
 	import { RATE_SOURCES, cryptoLine, cryptoSubtotals } from '@le-space/invoice/crypto-lines';
 	import { documentLabels } from '@le-space/invoice/labels';
+	import { hasZugferd } from '@le-space/invoice/facturx';
 	import { invoiceFileName, invoicePdfBytes } from '@le-space/invoice/pdf';
 	import { isEigenbeleg } from '@le-space/invoice/eigenbeleg';
 	import {
@@ -81,6 +82,8 @@
 	let payment = $derived(issued && !eigenbeleg ? paymentOf(stored, today()) : null);
 	/** An issued invoice to a customer who gets an XRechnung, and has what it needs. */
 	let xml = $derived(issued && !eigenbeleg && hasXRechnung(stored));
+	/** An issued invoice whose PDF is a ZUGFeRD / Factur-X, with the XML inside. */
+	let zugferd = $derived(issued && !eigenbeleg && hasZugferd(stored));
 	/** The payments another app reported, as stored (they change while the invoice does not). */
 	let payments = $derived(/** @type {any[]} */ (stored?.payments ?? []));
 
@@ -170,7 +173,7 @@
 	/** @param {string} format */
 	function changeFormat(format) {
 		draft.customer.eInvoice = format;
-		if (format === 'xrechnung') fillPostal();
+		if (format === 'xrechnung' || format === 'zugferd') fillPostal();
 	}
 
 	/**
@@ -456,7 +459,8 @@
 				class={primary}
 				disabled={busy}
 				onclick={downloadPdf}
-				data-testid="download-pdf">{t('invoice.app.editor.pdf')}</button
+				data-testid="download-pdf"
+				>{t(zugferd ? 'invoice.app.editor.zugferd' : 'invoice.app.editor.pdf')}</button
 			>
 			{#if xml}
 				<button

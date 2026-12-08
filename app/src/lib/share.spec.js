@@ -29,6 +29,10 @@ describe('sharedParts', () => {
 		]);
 	});
 
+	test('a ZUGFeRD customer gets the hybrid PDF alone, the XML inside it', () => {
+		expect(sharedParts({ customer: { eInvoice: 'zugferd' } }, { hasXml: false })).toEqual(['pdf']);
+	});
+
 	test('no XML where the invoice cannot have one, as the downloads', () => {
 		expect(sharedParts({ customer: { eInvoice: 'xrechnung' } }, { hasXml: false })).toEqual([
 			'pdf'

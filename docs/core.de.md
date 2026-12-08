@@ -28,5 +28,6 @@ Die App baut auf diesen Modulen auf ([app.de.md](app.de.md)).
 | `duplicates.js`                      | Eine Nummer auf zwei Rechnungen wird gemeldet, nicht umnummeriert                                                     |
 | `xrechnung-rules.js`                 | Was eine XRechnung braucht, vor dem Ausstellen geprüft: BR-DE-Pflichtangaben, elektronische Adressen                  |
 | `xrechnung.js`                       | Eine ausgestellte Rechnung als XRechnung (UN/CEFACT CII, XRechnung 3.0); ein Storno als Credit Note 381               |
+| `facturx.js`, `srgb-icc.js`          | Das PDF als ZUGFeRD / Factur-X: PDF/A-3b, XMP, sRGB-Output-Intent, das CII als `factur-x.xml` eingebettet             |
 
 `src/i18n/` – die deutschen und englischen Wörter der gedruckten Rechnung.

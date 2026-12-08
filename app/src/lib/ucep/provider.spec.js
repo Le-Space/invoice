@@ -12,6 +12,7 @@ import { t } from '../i18n/index.js';
 import { cancellationFor, emptyDraft, emptyLine, issue } from '@le-space/invoice/records';
 import { emptyIssuer } from '@le-space/invoice/settings';
 import { xrechnungXml } from '@le-space/invoice/xrechnung';
+import { facturxXml, readFacturXml } from '@le-space/invoice/facturx';
 import {
 	INLINE_XML_LIMIT,
 	SCOPES,
@@ -358,9 +359,11 @@ function issued(
 		gross,
 		customer = 'Beispiel Kunde GmbH',
 		xrechnung = false,
+		zugferd = false,
 		lines = 1
 	}
 ) {
+	const eInvoice = zugferd || xrechnung;
 	const draft = {
 		...emptyDraft({
 			taxMode: 'standard',
@@ -368,7 +371,8 @@ function issued(
 			customer: {
 				name: customer,
 				address: 'Beispielweg 2\n54321 Beispielstadt',
-				...(xrechnung ? XRECHNUNG.customer : {})
+				...(eInvoice ? XRECHNUNG.customer : {}),
+				...(zugferd ? { eInvoice: 'zugferd' } : {})
 			}
 		}),
 		// 100.00 net + 19 % = 119.00 a line; `gross` scales it.
@@ -382,7 +386,7 @@ function issued(
 	};
 	const record = issue(draft, {
 		number,
-		issuer: xrechnung
+		issuer: eInvoice
 			? XRECHNUNG.issuer
 			: { name: 'Wolkenfabrik Hosting UG', address: 'Musterstraße 1\n12345 Musterstadt' },
 		issuedBy: 'did:key:z6MkInvoiceProviderSpec',
@@ -497,6 +501,10 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 		ids.xrechnung = await put(
 			issued({ number: 'RE-2026-0006', issueDate: '2026-09-20', gross: 100, xrechnung: true })
 		);
+		// Since 0.5.0: one to a customer who gets ZUGFeRD.
+		ids.zugferd = await put(
+			issued({ number: 'RE-2026-0007', issueDate: '2026-09-21', gross: 100, zugferd: true })
+		);
 		ids.draft = await put(withoutId(emptyDraft({ issueDate: '2026-09-05' })));
 		ids.eigenbeleg = (
 			await books.call(providerId, 'invoice', 'create-eigenbeleg', args)
@@ -516,7 +524,8 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 			'RE-2026-0003',
 			'RE-2026-0004',
 			'RE-2026-0005',
-			'RE-2026-0006'
+			'RE-2026-0006',
+			'RE-2026-0007'
 		]);
 		const ids_ = all.invoices.map((/** @type {any} */ i) => i.documentId);
 		expect(ids_).not.toContain(ids.draft);
@@ -551,6 +560,10 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 			number: 'RE-2026-0006',
 			formats: ['pdf', 'xrechnung']
 		});
+		expect(all.invoices[6]).toMatchObject({
+			number: 'RE-2026-0007',
+			formats: ['pdf', 'zugferd']
+		});
 
 		// Two at a time, from the cursor.
 		const first = await reader.call(providerId, 'invoice', 'list-issued', { limit: 2 });
@@ -567,14 +580,19 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 			'RE-2026-0003',
 			'RE-2026-0004'
 		]);
-		const last = await reader.call(providerId, 'invoice', 'list-issued', {
+		const third = await reader.call(providerId, 'invoice', 'list-issued', {
 			limit: 2,
 			cursor: second.next
 		});
-		expect(last.invoices.map((/** @type {any} */ i) => i.number)).toEqual([
+		expect(third.invoices.map((/** @type {any} */ i) => i.number)).toEqual([
 			'RE-2026-0005',
 			'RE-2026-0006'
 		]);
+		const last = await reader.call(providerId, 'invoice', 'list-issued', {
+			limit: 2,
+			cursor: third.next
+		});
+		expect(last.invoices.map((/** @type {any} */ i) => i.number)).toEqual(['RE-2026-0007']);
 		expect(last.next).toBeNull();
 
 		// From an issue date on.
@@ -583,7 +601,8 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 			'RE-2026-0003',
 			'RE-2026-0004',
 			'RE-2026-0005',
-			'RE-2026-0006'
+			'RE-2026-0006',
+			'RE-2026-0007'
 		]);
 
 		for (const bad of [
@@ -646,6 +665,19 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 				consumer.call(providerId, 'invoice', 'get-xml', { documentId: ids.xrechnung })
 			).rejects.toMatchObject({ code: 'SCOPE_MISSING' });
 		}
+	});
+
+	it('hands over the ZUGFeRD PDF of an invoice whose customer gets one, with its XML inside (0.5.0)', async () => {
+		const pdf = await reader.call(providerId, 'invoice', 'get-pdf', { documentId: ids.zugferd });
+		const bytes = Uint8Array.from(atob(pdf.base64), (c) => c.charCodeAt(0));
+		const record = await store.invoices.get(ids.zugferd);
+		expect(await readFacturXml(bytes)).toBe(facturxXml(record));
+		const again = await books.call(providerId, 'invoice', 'get-pdf', { documentId: ids.zugferd });
+		expect(again.sha256).toBe(pdf.sha256);
+		// The XML is inside the PDF; there is no XRechnung beside it.
+		await expect(
+			reader.call(providerId, 'invoice', 'get-xml', { documentId: ids.zugferd })
+		).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS', message: /no XRechnung/ });
 	});
 
 	it('refuses an issued invoice’s PDF without invoice:issued:read', async () => {

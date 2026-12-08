@@ -1,8 +1,8 @@
 // The invoice extension of UCEP, served by this app (Le-Space/ucep-spec,
-// extensions/invoice.md, 0.4.0): a paired app — Belege — asks for a
+// extensions/invoice.md, 0.5.0): a paired app — Belege — asks for a
 // self-issued receipt (Eigenbeleg), learns its state and fetches its PDF; and
-// it reads the issued invoices, fetches their PDFs and XRechnungen, and
-// reports which of them were paid.
+// it reads the issued invoices, fetches their PDFs (a ZUGFeRD one with its XML
+// inside) and XRechnungen, and reports which of them were paid.
 //
 // Every command but `help` needs a grant. `invoice:document:read` only reads
 // the documents made under the same grant; `invoice:issued:read` reads every
@@ -28,6 +28,7 @@ import {
 	upgradeInvoice
 } from '@le-space/invoice/records';
 import { documentLabels } from '@le-space/invoice/labels';
+import { hasZugferd } from '@le-space/invoice/facturx';
 import { invoicePdfBytes } from '@le-space/invoice/pdf';
 import { hasXRechnung, xrechnungXml } from '@le-space/invoice/xrechnung';
 import {
@@ -96,7 +97,7 @@ export function invoiceManifest(t) {
 	return {
 		id: 'invoice',
 		name: t('ucep.manifest.name'),
-		version: '0.4.0',
+		version: '0.5.0',
 		description: t('ucep.manifest.description'),
 		author: 'Le-Space',
 		scopes: Object.entries(SCOPE_TEXT).map(([name, key]) => ({ name, description: t(key) }))
@@ -117,7 +118,8 @@ export async function eigenbelegFile(record, t) {
 
 /**
  * The PDF of an issued invoice, the same bytes the app downloads: drawn from
- * the record as it was issued, dated with the moment it was issued.
+ * the record as it was issued, dated with the moment it was issued. For a
+ * customer who gets ZUGFeRD it is the Factur-X, with the XML embedded.
  *
  * @param {any} record
  * @param {(key: string) => string} t
@@ -280,8 +282,13 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 			issuedOn: invoice.issueDate,
 			...(due ? { dueOn: due } : {}),
 			customer: { name: invoice.customer?.name ?? '', ...(vatId ? { vatId } : {}) },
-			// Since 0.4.0: what `get-pdf` and `get-xml` hand over for it.
-			formats: hasXRechnung(invoice) ? ['pdf', 'xrechnung'] : ['pdf'],
+			// Since 0.4.0: what `get-pdf` and `get-xml` hand over for it. Since
+			// 0.5.0 `zugferd`: the PDF of `get-pdf` is a ZUGFeRD / Factur-X, the XML inside it.
+			formats: hasXRechnung(invoice)
+				? ['pdf', 'xrechnung']
+				: hasZugferd(invoice)
+					? ['pdf', 'zugferd']
+					: ['pdf'],
 			total: money(total, unit),
 			// Since 0.3.0: the net and the VAT breakdown as the invoice prints them (BG-23),
 			// so the bookkeeping app has the output VAT without reading the PDF.
