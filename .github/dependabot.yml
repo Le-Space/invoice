@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # TypeScript 7 (the native compiler) has no classic JavaScript API: svelte-kit sync fails
+      # reading ts.sys, and svelte-check accepts TypeScript ^5 || ^6 only. Remove once
+      # svelte-check and @sveltejs/kit both take 7 (#61).
+      - dependency-name: typescript
+        versions: ['>=7']
   - package-ecosystem: github-actions
     directory: /
     schedule:
