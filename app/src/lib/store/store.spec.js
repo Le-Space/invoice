@@ -168,9 +168,10 @@ describe('store (real OrbitDB + Helia, sealed)', () => {
 		expect(text).not.toContain('Settings-Marker-4a7e');
 	});
 
-	it('guards the upstream bug: stock Documents leaves the same data readable', async () => {
-		// When this starts failing, @orbitdb/core forwards `encryption` for
-		// documents again and sealed-documents.js can go.
+	it('upstream is fixed: stock Documents seals the same data too', async () => {
+		// @orbitdb/core up to 4.0.2 dropped `encryption` for documents and wrote
+		// them in plaintext; 4.0.3 forwards it. sealed-documents.js stays until
+		// it is replaced on purpose; this keeps a relapse from going unnoticed.
 		const db = await orbitdb.open('upstream-documents-check', {
 			type: 'documents',
 			Database: Documents({ indexBy: 'id' }),
@@ -180,7 +181,8 @@ describe('store (real OrbitDB + Helia, sealed)', () => {
 		const marker = 'Upstream-Plaintext-Check-51c2';
 		await db.put({ id: 'x', counterparty: marker });
 
-		expect(await blockstoreText()).toContain(marker);
+		expect((await db.get('x'))?.value?.counterparty).toBe(marker);
+		expect(await blockstoreText()).not.toContain(marker);
 		await db.close();
 	});
 
