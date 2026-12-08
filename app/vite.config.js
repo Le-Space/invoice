@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { cspDirectives } from './csp.js';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 
 const isVitest = Boolean(process.env.VITEST);
@@ -96,7 +97,12 @@ export default defineConfig({
 		// 56647d5. Changed: no shared brand assets folder; an SPA fallback page,
 		// because every route renders in the browser only (the data lives in
 		// IndexedDB).
-		sveltekit({ adapter: adapter({ fallback: 'index.html' }) }),
+		sveltekit({
+			adapter: adapter({ fallback: 'index.html' }),
+			// The Content-Security-Policy of every page, as a meta tag with the
+			// hash of SvelteKit's start script (csp.js, after Le-Space/belege).
+			csp: { mode: 'hash', directives: /** @type {any} */ (cspDirectives()) }
+		}),
 		// libp2p, Helia and the identity provider still reach for Node's
 		// `Buffer`, `process` and friends in a browser. Node has them already.
 		...(isVitest

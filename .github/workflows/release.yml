@@ -1,0 +1,135 @@
+# Release Le Space Rechnungen – from a button.
+#
+# Ported from Le-Space/invoice (.github/workflows/release.yml) at a4a37f7 and
+# published here under the MIT license by its author. Changed: the names; the
+# first release takes `-f version=0.1.0` (no tag exists yet).
+#
+#   gh workflow run release.yml -R Le-Space/invoice                   # the next patch: 0.2.0 → 0.2.1
+#   gh workflow run release.yml -R Le-Space/invoice -f bump=minor     # 0.2.1 → 0.3.0
+#   gh workflow run release.yml -R Le-Space/invoice -f version=1.0.0  # exactly this one
+#
+# Without a version, it counts up from the highest vX.Y.Z tag (patch unless
+# `bump` says minor or major).
+# Runs the CI gates on main, writes the version into package.json and app/package.json,
+# turns "## [Unreleased]" in CHANGELOG.md into "## [x.y.z] – date", commits, tags vX.Y.Z and
+# pushes both, creates the GitHub release with that CHANGELOG section as its notes, and then
+# publishes the tag to Aleph and points rechnung.le-space.de at it (deploy.yml).
+# A version that fails its tests never gets a tag.
+name: Release
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 1.0.0 (empty = count up from the last tag)
+        required: false
+        type: string
+        default: ''
+      bump:
+        description: Without a version, which part to count up
+        required: false
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  tag:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the version commit, the tag and the release
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Commit the version and tag it
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          # The inputs reach the shell as environment variables, never pasted into the script.
+          if [ -z "$VERSION" ]; then
+            git fetch --quiet --tags origin
+            LAST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+            LAST=${LAST#v}
+            [ -n "$LAST" ] || LAST=0.0.0
+            IFS=. read -r MAJOR MINOR PATCH <<< "$LAST"
+            case "$BUMP" in
+              major) VERSION="$((MAJOR + 1)).0.0" ;;
+              minor) VERSION="$MAJOR.$((MINOR + 1)).0" ;;
+              *) VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+            esac
+            echo "Counting up from v$LAST ($BUMP): $VERSION"
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Not a version: $VERSION"; exit 1
+          fi
+          TAG="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG exists already"; exit 1
+          fi
+          grep -q '^## \[Unreleased\]' CHANGELOG.md || { echo "::error::CHANGELOG.md has no [Unreleased] section"; exit 1; }
+          node -e '
+            const fs = require("fs");
+            for (const f of ["package.json", "app/package.json"]) {
+              const text = fs.readFileSync(f, "utf8");
+              const p = JSON.parse(text);
+              p.version = process.env.VERSION;
+              // Keep the indentation each file has (app/ uses tabs, the root two spaces):
+              // prettier checks it, and a whole-file reformat collides with every change.
+              const indent = /^\{\n(\s+)"/.exec(text)?.[1] ?? "  ";
+              fs.writeFileSync(f, JSON.stringify(p, null, indent) + "\n");
+            }
+            const today = new Date().toISOString().slice(0, 10);
+            const log = fs.readFileSync("CHANGELOG.md", "utf8").replace(
+              /^## \[Unreleased\]/m,
+              `## [Unreleased]\n\n## [${process.env.VERSION}] – ${today}`
+            );
+            fs.writeFileSync("CHANGELOG.md", log);
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json app/package.json CHANGELOG.md
+          git commit -m "release: $TAG"
+          git tag -a "$TAG" -m "Le Space Rechnungen $TAG"
+          # Fails if main moved while the tests ran – then run it again.
+          git push origin HEAD:main "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The notes are this version's CHANGELOG section.
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          gh release create "$TAG" --title "Le Space Rechnungen $TAG" --notes-file notes.md --verify-tag
+
+  deploy:
+    needs: tag
+    permissions:
+      contents: write # deploy.yml notes the CID on the release
+    uses: ./.github/workflows/deploy.yml
+    with:
+      link_domain: true
+      ref: ${{ needs.tag.outputs.tag }}
+    secrets:
+      ALEPH_PRIVATE_KEY: ${{ secrets.ALEPH_PRIVATE_KEY }}

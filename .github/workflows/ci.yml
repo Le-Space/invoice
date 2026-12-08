@@ -8,6 +8,10 @@ name: CI
 # back out of them by KoSIT (scripts/zugferd.sh). app: the PWA under app/ — lint,
 # types, unit specs (a real OrbitDB and Helia in Node), the build, and the
 # browser specs with a virtual passkey.
+#
+# release.yml and deploy.yml call this workflow (workflow_call) before anything
+# is tagged or published. Every action is pinned to a commit, with its version
+# beside it (scripts/workflow-pins.test.mjs, run in core).
 
 permissions:
   contents: read
@@ -17,9 +21,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
+# The calling workflow's name in the group: a release's tests on main must not
+# cancel, or be cancelled by, the push run of the same commit.
 concurrency:
-  group: ci-${{ github.head_ref || github.sha }}
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -27,9 +34,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
           cache: pnpm
@@ -39,26 +46,28 @@ jobs:
         run: pnpm lint
       - name: Test
         run: pnpm test
+      - name: Workflows (actions pinned, deploy chain)
+        run: node --test scripts/workflow-pins.test.mjs
 
   xrechnung:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
           cache: pnpm
       # The validator is Java (11 or later).
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
       - name: Install
         run: pnpm install --frozen-lockfile
       # Pinned by version and SHA-256 in scripts/kosit.sh, so the key changes with them.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .kosit
           key: kosit-${{ hashFiles('scripts/kosit.sh') }}
@@ -66,7 +75,7 @@ jobs:
         run: pnpm xrechnung:validate
       - name: Keep the reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kosit-reports
           path: .kosit/run/
@@ -76,25 +85,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
           cache: pnpm
       # veraPDF and the KoSIT validator are Java (11 or later).
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
       - name: Install
         run: pnpm install --frozen-lockfile
       # Both pinned by version and SHA-256 in the scripts, so the keys change with them.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .kosit
           key: kosit-${{ hashFiles('scripts/kosit.sh') }}
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .verapdf
           key: verapdf-${{ hashFiles('scripts/zugferd.sh') }}
@@ -102,7 +111,7 @@ jobs:
         run: pnpm zugferd:validate
       - name: Keep the reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zugferd-reports
           path: .verapdf/run/
@@ -115,13 +124,13 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The Playwright image runs as root; git refuses a checkout owned by
       # someone else without it.
       - name: Let git read the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
           cache: pnpm
@@ -139,7 +148,7 @@ jobs:
         run: pnpm app:e2e
       - name: Keep the evidence
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: app/test-results/

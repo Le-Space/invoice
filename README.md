@@ -44,6 +44,7 @@ Not yet: offers, sync between one's own devices, sending by Peppol. See [docs/ro
 | Backup and restore                                | [docs/backup.md](docs/backup.md)           | [docs/backup.de.md](docs/backup.de.md)           |
 | Connections: the UCEP invoice extension           | [docs/connections.md](docs/connections.md) | [docs/connections.de.md](docs/connections.de.md) |
 | What comes next                                   | [docs/roadmap.md](docs/roadmap.md)         | [docs/roadmap.de.md](docs/roadmap.de.md)         |
+| Deploy: rechnung.le-space.de on Aleph             | [docs/deploy.md](docs/deploy.md)           | [docs/deploy.de.md](docs/deploy.de.md)           |
 
 Working on this repository, for people and AI agents alike: [AGENTS.md](AGENTS.md). Never put real invoice data into the repository or onto GitHub.
 
