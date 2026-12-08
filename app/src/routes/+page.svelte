@@ -1,5 +1,6 @@
 <script>
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { CHAIN_TEMPLATES } from '@le-space/invoice/chain-templates';
 	import { invoiceTotals, moneyUnit } from '@le-space/invoice/records';
 	import { formatMoney } from '@le-space/invoice/money';
@@ -39,7 +40,7 @@
 		busy = true;
 		try {
 			const draft = await createDraft(store, app.settings, { templateId: templateId || null });
-			await goto(`/rechnung/${draft.id}`);
+			await goto(resolve('/rechnung/[id]', { id: draft.id }));
 		} finally {
 			busy = false;
 		}
@@ -95,7 +96,9 @@
 							data-testid="invoice-row"
 						>
 							<td class="px-3 py-2">
-								<a class="font-medium text-link hover:underline" href={`/rechnung/${invoice.id}`}
+								<a
+									class="font-medium text-link hover:underline"
+									href={resolve('/rechnung/[id]', { id: invoice.id })}
 									>{invoice.number || stateLabel(invoice)}</a
 								>
 								{#if invoice.number}
