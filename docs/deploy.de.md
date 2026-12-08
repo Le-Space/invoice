@@ -23,7 +23,8 @@ gh workflow run release.yml -R Le-Space/invoice -f bump=minor      # 0.1.3 → 0
 `release.yml` lässt `ci.yml` laufen, schreibt die Version in `package.json` und
 `app/package.json`, macht aus „## [Unreleased]“ in `CHANGELOG.md` die Version mit Datum,
 committet, taggt `vX.Y.Z`, pusht beides, legt das GitHub-Release mit diesem Abschnitt als
-Notizen an und ruft `deploy.yml` auf. Eine Version, deren Tests scheitern, bekommt keinen
+Notizen an und startet `deploy.yml` auf dem Tag (die Umgebung `production` lässt nur Tags
+`v*.*.*` veröffentlichen; ein Lauf von `main` aus wird abgelehnt). Eine Version, deren Tests scheitern, bekommt keinen
 Tag.
 
 Der Footer zeigt das Release neben dem Stand und verlinkt sein GitHub-Release: `v0.1.0`

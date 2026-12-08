@@ -28,26 +28,15 @@ on:
   release:
     types: [published]
   # By hand: choose a release tag under "Use workflow from". A branch is refused.
+  # release.yml starts it the same way, on the tag it just pushed (`--ref vX.Y.Z`):
+  # a release made with GITHUB_TOKEN does not fire the `release` event, and a run
+  # on the tag is what the environment `production` allows (tags v*.*.* only).
   workflow_dispatch:
     inputs:
       link_domain:
         description: Point rechnung.le-space.de at this build (off for a test publish)
         type: boolean
         default: false
-  # release.yml calls this after it created the release: a release made with
-  # GITHUB_TOKEN does not fire the `release` event for other workflows.
-  workflow_call:
-    inputs:
-      link_domain:
-        type: boolean
-        default: true
-      ref:
-        description: The tag to build
-        type: string
-        required: true
-    secrets:
-      ALEPH_PRIVATE_KEY:
-        required: true
 
 concurrency:
   group: deploy
@@ -70,17 +59,13 @@ jobs:
         id: tag
         env:
           EVENT: ${{ github.event_name }}
-          GIVEN: ${{ inputs.ref }}
           RELEASED: ${{ github.event.release.tag_name }}
           REF: ${{ github.ref }}
         run: |
           set -eo pipefail
-          # Called by release.yml, the tag is handed in – and the event is the
-          # caller's, so it is not asked first. A published release names its tag.
-          # By hand, the tag is what the run was started from.
-          if [ -n "$GIVEN" ]; then
-            tag="$GIVEN"
-          elif [ "$EVENT" = release ]; then
+          # A published release names its tag. Started by hand or by release.yml,
+          # the tag is what the run was started from.
+          if [ "$EVENT" = release ]; then
             tag="$RELEASED"
           else
             tag="${REF#refs/tags/}"

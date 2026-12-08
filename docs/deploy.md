@@ -22,7 +22,8 @@ gh workflow run release.yml -R Le-Space/invoice -f bump=minor      # 0.1.3 → 0
 `release.yml` runs `ci.yml`, writes the version into `package.json` and
 `app/package.json`, turns "## [Unreleased]" in `CHANGELOG.md` into the version and its
 date, commits, tags `vX.Y.Z`, pushes both, creates the GitHub release with that section
-as its notes, and calls `deploy.yml`. A version that fails its tests never gets a tag.
+as its notes, and starts `deploy.yml` on the tag (the environment `production` lets only
+tags `v*.*.*` deploy; a run started from `main` is refused). A version that fails its tests never gets a tag.
 
 The footer shows the release next to the build stamp and links to its GitHub release:
 `v0.1.0` for a build of the tag (what `rechnung.le-space.de` serves), `v0.1.0+3` for a
