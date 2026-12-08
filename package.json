@@ -1,6 +1,6 @@
 {
 	"name": "@le-space/invoice",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"description": "Invoices that live in your own peer-to-peer store: records, numbering, templates, PDF and payment codes.",
 	"license": "MIT",

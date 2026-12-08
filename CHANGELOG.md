@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-12-08
+
 - One passkey for Belege and this app: new passkeys are made under `belege.le-space.de` where the browser supports related origins (Chrome/Edge 128+, Safari 18+), with this app's own PRF input, so neither app can open the other's books. Passkeys made here before keep working; Firefox makes passkeys of this site.
 - A release starts the deploy on its tag, so the environment `production` (tags `v*.*.*` only) lets it publish without a run by hand.
 
