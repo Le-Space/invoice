@@ -17,6 +17,7 @@
 	} from './session.svelte.js';
 	import { hasStoredPasskeyCredential } from './passkey-identity.js';
 	import { listStoredPasskeys } from './stored-passkeys.js';
+	import { configuredRpId, supportsRelatedOrigins, usesSharedRpId } from './relying-party.js';
 	import { t } from './i18n/index.js';
 
 	const hasStoredPasskey = hasStoredPasskeyCredential();
@@ -26,6 +27,11 @@
 	let label = $state('');
 	let owner = $state('');
 	let busy = $derived(app.status === 'starting');
+	// Built to use Belege's passkeys (relying-party.js): say so, and whether
+	// this browser can. A passkey made on this site before still opens.
+	const shared = usesSharedRpId();
+	let related = $state(/** @type {boolean | null} */ (null));
+	if (shared) supportsRelatedOrigins().then((yes) => (related = yes));
 
 	const primary =
 		'w-full rounded-md bg-coral-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-coral-800 disabled:cursor-not-allowed disabled:opacity-50';
@@ -102,11 +108,27 @@
 			type="button"
 			class={secondary}
 			disabled={busy}
-			onclick={restorePasskey}
+			onclick={() => restorePasskey()}
 			data-testid="passkey-restore"
 		>
 			{t('onboarding.restore')}
 		</button>
+		{#if shared}
+			<p class="text-xs leading-relaxed text-faint" data-testid="passkey-shared-hint">
+				{related === false
+					? t('onboarding.sharedUnsupported', { rp: configuredRpId() })
+					: t('onboarding.shared', { rp: configuredRpId() })}
+			</p>
+			<button
+				type="button"
+				class="w-full text-left text-xs text-text underline hover:text-heading disabled:opacity-50"
+				disabled={busy}
+				onclick={() => restorePasskey({ ownSite: true })}
+				data-testid="passkey-restore-own"
+			>
+				{t('onboarding.restoreOwn')}
+			</button>
+		{/if}
 	</div>
 
 	<div class="mt-6 space-y-2 border-t border-border pt-4" data-testid="restore-backup">

@@ -79,6 +79,12 @@ DNSLink-Eintrag; es ist die CID des Releases, das live ist:
 dig +short TXT _dnslink.rechnung.le-space.de   # "dnslink=/ipfs/<cid>"
 ```
 
+## Related Origins
+
+Der Release-Build entsteht mit `VITE_PASSKEY_RP_ID=belege.le-space.de` (`deploy.yml`, das auch prüft, dass der Name im Build steht). Der Browser holt dann `https://belege.le-space.de/.well-known/webauthn` und lässt diese Seite die Passkeys von Belege nur benutzen, wenn die Datei `https://rechnung.le-space.de` nennt. Die Datei gehört zu Build und Deploy von Belege (Le-Space/belege#1100), wird also mit dem Release von Belege veröffentlicht und geprüft: Belege mit der Datei zuerst releasen, dann ein Release dieser App, das danach fragt. Bis dahin fallen neue Passkeys auf die eigenen dieser Seite zurück.
+
+Wer ändern kann, was `belege.le-space.de` ausliefert, entscheidet, welche Origins die Passkeys beider Apps benutzen dürfen; der Weg von Belege vom Commit zur Domain gehört also zu diesem. Die Datei nennt nur diesen Origin. Lokale IPFS-Gateway-Origins (`*.localhost`) wurden ausprobiert und stehen absichtlich nicht drin.
+
 ## DNS (Cloudflare, einmal)
 
 | Typ   | Name                | Wert                                                   | Proxy    |

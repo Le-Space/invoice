@@ -16,6 +16,7 @@ import {
 	loadWebAuthnCredential,
 	storeWebAuthnCredential
 } from '@le-space/orbitdb-identity-provider-webauthn-did';
+import { forgetRpId } from './relying-party.js';
 
 /** Where the first passkey has always been kept (passkey-identity.js). */
 export const DEFAULT_PASSKEY_KEY = 'invoice.webauthnCredential';
@@ -154,6 +155,7 @@ export function forgetPasskey(credentialId) {
 	const all = listStoredPasskeys();
 	const gone = all.find((p) => p.credentialId === credentialId);
 	if (!gone) return;
+	forgetRpId(credentialId);
 	if (gone.isDefault) {
 		const next = all.find((p) => !p.isDefault);
 		if (next) makeDefaultPasskey(next.credentialId);
