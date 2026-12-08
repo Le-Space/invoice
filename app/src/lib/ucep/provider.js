@@ -44,13 +44,17 @@ import { updatePayments } from '../invoices.js';
 import { collectionKeyValue } from './store.js';
 import { SCOPES, SCOPE_TEXT } from './scopes.js';
 
-/** A PDF goes inline only below this, and only on a direct connection (spec: get-pdf). */
+// "Limited" is what UCEP calls a connection (`isLimited`, ucep 0.2.0-draft.5):
+// relayed with a data limit below RELAY_BUDGET (32 MiB). A relayed connection
+// limited only in time, or allowed 32 MiB or more, counts as direct.
+
+/** A PDF goes inline only below this, and only on a connection that is not limited (spec: get-pdf). */
 export const INLINE_PDF_LIMIT = 700 * 1024;
 
 /**
- * An XRechnung goes inline below these (spec: get-xml): on a relayed
+ * An XRechnung goes inline below these (spec: get-xml): on a limited
  * connection while the answer stays within its 64 KiB, base64 being a third
- * longer; on a direct one as a PDF does.
+ * longer; on any other as a PDF does.
  */
 export const INLINE_XML_LIMIT = { limited: 44 * 1024, direct: INLINE_PDF_LIMIT };
 
@@ -59,8 +63,8 @@ export const LIST_LIMIT = 200;
 const LIST_DEFAULT = 100;
 
 /**
- * What a `list-issued` answer may weigh: below the relayed limit of 64 KiB, or
- * of 1 MiB on a direct connection, with room for the envelope. A page that
+ * What a `list-issued` answer may weigh: below 64 KiB on a limited connection,
+ * or 1 MiB on any other, with room for the envelope. A page that
  * would weigh more is cut short and says `next`.
  */
 const LIST_BYTES = { limited: 60 * 1024, direct: 1000 * 1024 };
