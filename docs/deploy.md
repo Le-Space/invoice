@@ -82,17 +82,19 @@ dig +short TXT _dnslink.rechnung.le-space.de   # "dnslink=/ipfs/<cid>"
 | ----- | ------------------- | ------------------------------------------------------ | -------- |
 | CNAME | `rechnung`          | `ipfs.public.aleph.sh`                                 | DNS only |
 | CNAME | `_dnslink.rechnung` | `_dnslink.rechnung.le-space.de.static.public.aleph.sh` | DNS only |
-| TXT   | `_control.rechnung` | `0xD139E44669fD96C714F888B6b04Fe5D02D02B4fD`           | –        |
+| TXT   | `_control.rechnung` | `0x28129bdDa64310221480d4eF903446b0cdFD4BEb`           | –        |
 
 The `_control` address is the account that signs the publish, the same as for
-`belege.le-space.de` and the other le-space.de sites; it must match the secret below.
+`paperless.le-space.de` (not the account of `belege.le-space.de`); it must match the secret
+below. If they differ, the deploy turns green but Aleph never serves the domain: it only
+follows a domain entry from the account `_control` names.
 Aleph issues the certificate for the domain once the records are there, which can take
 up to two days (`https://api.dns.public.aleph.sh/domain/check`). Check:
 
 ```bash
 dig +short CNAME rechnung.le-space.de            # ipfs.public.aleph.sh.
 dig +short CNAME _dnslink.rechnung.le-space.de   # _dnslink.rechnung.le-space.de.static.public.aleph.sh.
-dig +short TXT _control.rechnung.le-space.de     # "0xD139E44669fD96C714F888B6b04Fe5D02D02B4fD"
+dig +short TXT _control.rechnung.le-space.de     # "0x28129bdDa64310221480d4eF903446b0cdFD4BEb"
 ```
 
 ## Secret (once)
