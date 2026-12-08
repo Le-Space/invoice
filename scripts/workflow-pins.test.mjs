@@ -116,7 +116,7 @@ test('both jobs that hold the key run in the environment `production`, after the
 	}
 	// Nothing else is checked out: not a branch, not what a caller passes as it is.
 	assert.ok(!/ref: \$\{\{ (inputs\.ref|github\.ref)/.test(deploy));
-	// The key is named in those two jobs only (and once where a caller hands it in).
+	// The key is named in those two jobs only.
 	assert.equal(deploy.match(/secrets\.ALEPH_PRIVATE_KEY/g)?.length, 2);
 });
 
@@ -130,7 +130,6 @@ function whichTag(/** @type {Record<string, string>} */ env) {
 		env: {
 			PATH: process.env.PATH ?? '',
 			GITHUB_OUTPUT: out,
-			GIVEN: '',
 			RELEASED: '',
 			REF: '',
 			...env
@@ -141,26 +140,19 @@ function whichTag(/** @type {Record<string, string>} */ env) {
 }
 
 test('a deploy takes a release tag and nothing else', () => {
-	// A published release; release.yml's call, whose event is whatever started
-	// release.yml (a run by hand, on main); a run of deploy.yml by hand from a tag.
+	// A published release; a run of deploy.yml on a tag, by hand or started by release.yml.
 	assert.deepEqual(whichTag({ EVENT: 'release', RELEASED: 'v1.2.3' }).output, 'tag=v1.2.3');
-	assert.deepEqual(
-		whichTag({ EVENT: 'workflow_dispatch', GIVEN: 'v0.43.0', REF: 'refs/heads/main' }).output,
-		'tag=v0.43.0'
-	);
 	assert.deepEqual(
 		whichTag({ EVENT: 'workflow_dispatch', REF: 'refs/tags/v0.43.0' }).output,
 		'tag=v0.43.0'
 	);
-	// By hand from a branch; a branch, a commit or anything with more in it handed in.
+	// From a branch (a reusable call from release.yml on main was one); a tag that is no release.
 	for (const env of [
 		{ EVENT: 'workflow_dispatch', REF: 'refs/heads/main' },
 		{ EVENT: 'workflow_dispatch', REF: 'refs/heads/v1.2.3' },
 		{ EVENT: 'workflow_dispatch', REF: 'refs/tags/nightly' },
-		{ EVENT: 'workflow_dispatch', GIVEN: 'main', REF: 'refs/tags/v1.2.3' },
-		{ EVENT: 'workflow_dispatch', GIVEN: '0123456789abcdef0123456789abcdef01234567' },
-		{ EVENT: 'workflow_dispatch', GIVEN: 'v1.2.3-rc.1' },
-		{ EVENT: 'workflow_dispatch', GIVEN: 'v1.2.3\nmain' },
+		{ EVENT: 'workflow_dispatch', REF: 'refs/tags/v1.2.3-rc.1' },
+		{ EVENT: 'workflow_dispatch', REF: 'refs/tags/v1.2.3\nmain' },
 		{ EVENT: 'push', REF: 'refs/heads/main' },
 		{ EVENT: 'release', RELEASED: 'nightly' }
 	]) {
