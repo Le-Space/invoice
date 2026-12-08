@@ -21,6 +21,7 @@ An app is paired by invitation (a link or a QR code) or by a six-digit code. A s
 - **XRechnung** (since 0.4.0): `get-xml` returns the XML of an issued invoice whose customer gets one ([e-invoices.md](e-invoices.md)), and `list-issued` names each invoice's files (`"formats": ["pdf", "xrechnung"]`). So a bookkeeping app such as Belege can keep the XML as the original.
   - `invoice:issued:read` opens it, as it opens the PDFs. The XML also carries the customer's e-mail address and buyer reference, which the PDF does not print.
   - It comes through the relay too: an XRechnung below 44 KiB fits the 64 KiB a relayed answer may weigh. A PDF comes only on a direct connection.
+- **ZUGFeRD** (since 0.5.0): for a customer who gets ZUGFeRD, `get-pdf` returns the hybrid, a PDF/A-3b with the XML embedded as `factur-x.xml` ([e-invoices.md](e-invoices.md)). `list-issued` names it `"formats": ["pdf", "zugferd"]`. `get-xml` stays for an XRechnung: the XML of a ZUGFeRD invoice is inside its PDF, and that PDF is the original.
 
 ## What the relay sees
 

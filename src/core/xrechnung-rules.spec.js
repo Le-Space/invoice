@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { FIXTURE_ISSUER, fixtures } from '../../scripts/xrechnung-fixtures.js';
 import { draftProblems, emptyDraft, emptyLine } from './records.js';
 import {
+	E_INVOICE_FORMATS,
 	addressAgrees,
 	isCountryCode,
 	isEmail,
 	postalFromAddress,
 	wantsXRechnung,
+	wantsZugferd,
 	xrechnungProblems
 } from './xrechnung-rules.js';
 
@@ -83,6 +85,14 @@ describe('what an XRechnung needs', () => {
 	it('is the format the customer gets', () => {
 		expect(wantsXRechnung(xrDraft())).toBe(true);
 		expect(wantsXRechnung(emptyDraft())).toBe(false);
+	});
+
+	it('is wanted for ZUGFeRD too, which embeds the same XML in the PDF', () => {
+		expect(E_INVOICE_FORMATS).toEqual(['pdf', 'xrechnung', 'zugferd']);
+		const draft = { ...xrDraft(), customer: { ...xrDraft().customer, eInvoice: 'zugferd' } };
+		expect(wantsXRechnung(draft)).toBe(true);
+		expect(wantsZugferd(draft)).toBe(true);
+		expect(wantsZugferd(xrDraft())).toBe(false);
 	});
 
 	it('names each missing field of the issuer', () => {

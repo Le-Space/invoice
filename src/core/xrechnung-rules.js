@@ -20,8 +20,12 @@
 import { currencyOf } from './currency.js';
 import { toUnits } from './money.js';
 
-/** The formats an invoice can be sent in, as chosen with its customer. */
-export const E_INVOICE_FORMATS = Object.freeze(['pdf', 'xrechnung']);
+/**
+ * The formats an invoice can be sent in, as chosen with its customer: the PDF
+ * alone, the PDF with an XRechnung beside it, or ZUGFeRD / Factur-X, the PDF
+ * with the same XML embedded in it.
+ */
+export const E_INVOICE_FORMATS = Object.freeze(['pdf', 'xrechnung', 'zugferd']);
 
 /**
  * ISO 3166-1 alpha-2, as the EN 16931 code list has it (BR-CL-14), taken from
@@ -121,13 +125,26 @@ export function addressAgrees(address, postcode, city) {
 }
 
 /**
- * Whether this invoice is to go out as an XRechnung: the format is chosen with
- * the customer, and a Storno keeps the customer of what it cancels.
+ * Whether this invoice carries an XRechnung's XML: on its own (`xrechnung`) or
+ * embedded in its PDF (`zugferd`). Both need the same data, so the same check
+ * runs before either is issued. The format is chosen with the customer, and a
+ * Storno keeps the customer of what it cancels.
  *
  * @param {{ customer?: { eInvoice?: string } } | null | undefined} invoice
  */
 export function wantsXRechnung(invoice) {
-	return invoice?.customer?.eInvoice === 'xrechnung';
+	const format = invoice?.customer?.eInvoice;
+	return format === 'xrechnung' || format === 'zugferd';
+}
+
+/**
+ * Whether this invoice's PDF is to be a ZUGFeRD / Factur-X, with the XML
+ * embedded.
+ *
+ * @param {{ customer?: { eInvoice?: string } } | null | undefined} invoice
+ */
+export function wantsZugferd(invoice) {
+	return invoice?.customer?.eInvoice === 'zugferd';
 }
 
 /**

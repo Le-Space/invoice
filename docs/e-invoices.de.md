@@ -1,17 +1,19 @@
-# E-Rechnungen: XRechnung
+# E-Rechnungen: XRechnung und ZUGFeRD
 
 _English: [e-invoices.md](e-invoices.md)_
 
-Eine Rechnung kann neben ihrem PDF als **XRechnung** hinausgehen:
+Eine Rechnung kann in einem von zwei E-Rechnungsformaten hinausgehen. Beide tragen dasselbe XML: UN/CEFACT CII (D16B), EN 16931.
 
-- das Format ist UN/CEFACT CII (D16B), CIUS XRechnung 3.0, EN 16931;
-- in der CI geht jede erfundene Testrechnung durch den **KoSIT-Validator** mit der XRechnung-Konfiguration;
-- in der App werden die Pflichtangaben vor dem Ausstellen geprüft.
+- **XRechnung**, neben ihrem PDF. Die CIUS ist XRechnung 3.0.
+- **ZUGFeRD / Factur-X**: ein PDF/A-3b mit dem XML als `factur-x.xml` darin. Ein Mensch liest die Seite, die Buchhaltung des Empfängers das XML. Das Profil ist EN 16931, bei einer Behörde XRECHNUNG.
 
-Was es noch nicht gibt:
+So wird geprüft:
 
-- ZUGFeRD / Factur-X, das PDF mit eingebettetem XML ([#54](https://github.com/Le-Space/invoice/issues/54));
-- der Versand über Peppol oder an Behördenportale.
+- in der CI geht jede erfundene Testrechnung durch den **KoSIT-Validator**;
+- jedes ZUGFeRD-PDF geht außerdem durch **veraPDF** (PDF/A-3B);
+- in der App werden die Pflichtangaben vor dem Ausstellen geprüft. Die Prüfung ist für beide Formate dieselbe.
+
+Was es noch nicht gibt: den Versand über Peppol oder an Behördenportale.
 
 ## In der App
 
@@ -21,13 +23,17 @@ Was es noch nicht gibt:
 
    Telefon, E-Mail, USt-IdNr. oder Steuernummer und IBAN sind die von oben. PLZ und Ort werden aus einer Zeile „12345 Musterstadt“ der Anschrift übernommen, wo es eine gibt.
 
-2. **Ein Entwurf → Rechnungsformat → „PDF und XRechnung“:**
+2. **Ein Entwurf → Rechnungsformat → „PDF und XRechnung“** oder **„ZUGFeRD (PDF mit XML darin)“**:
    - die Käuferreferenz des Kunden (BT-10). XRechnung verlangt sie auf jeder Rechnung; bei einer Behörde ist es die Leitweg-ID.
    - eine E-Mail-Adresse für Rechnungen (BT-49);
    - PLZ, Ort und Land.
 3. **Bis alles da ist**, nennt der Entwurf, was fehlt, und „Ausstellen“ bleibt aus.
-4. **Eine ausgestellte Rechnung** bietet neben dem PDF „XRechnung herunterladen“ an.
-5. **Eine gekoppelte App** wie Belege kann das XML über UCEP mit `get-xml` holen und als Original behalten ([connections.de.md](connections.de.md)).
+4. **Eine ausgestellte Rechnung:**
+   - eine XRechnung bietet neben dem PDF „XRechnung herunterladen“ an;
+   - eine ZUGFeRD-Rechnung bietet eine Datei an, „ZUGFeRD-PDF herunterladen“.
+5. **Eine gekoppelte App** wie Belege holt die Rechnung über UCEP ([connections.de.md](connections.de.md)) und behält sie als Original:
+   - eine XRechnung mit `get-xml`;
+   - eine ZUGFeRD-Rechnung mit `get-pdf`, als hybrides PDF.
 
 **Die Anschrift bleibt der Freitext, den das PDF druckt.** PLZ, Ort und Land stehen daneben, und die Prüfung lehnt eine PLZ oder einen Ort ab, die im Freitext nicht stehen. So können PDF und XML nicht zwei Orte nennen.
 
@@ -48,6 +54,8 @@ KoSIT ist die Referenz: Es ist die Prüfung, die das Portal eines Empfängers f�
 | BR-CL-04                       | Eine Währung mit ISO-4217-Code: EUR, USD, CHF, GBP. Eine Krypto-Rechnung hat keine XRechnung.                                              |
 | BR-27                          | Kein negativer Preis. Ein Nachlass ist eine Position mit negativer Menge.                                                                  |
 
+### XRechnung
+
 `scripts/kosit.sh` lässt KoSIT über die Testrechnungen in `scripts/xrechnung-fixtures.js` laufen:
 
 - 19 %, 7 % mit einem Nachlass und 0 %;
@@ -62,6 +70,28 @@ Das Skript lädt den Validator (1.6.3) und die Konfiguration (Release 2026-08-31
 pnpm xrechnung:validate
 ```
 
+### ZUGFeRD
+
+`scripts/zugferd.sh` zeichnet die Testrechnungen in `scripts/zugferd-fixtures.js` als ZUGFeRD-PDFs:
+
+- 19 %;
+- Reverse-Charge;
+- ein Storno;
+- eine Behörde mit Leitweg-ID, die das Profil XRECHNUNG macht.
+
+Dann prüft es jede zweimal:
+
+1. **veraPDF** (1.30.3, per SHA-256 festgelegt) prüft das PDF gegen PDF/A-3B.
+2. **KoSIT** prüft das XML, das aus dem PDF zurückgelesen wird:
+   - das Profil XRECHNUNG mit der XRechnung-Konfiguration;
+   - das Profil EN 16931 mit dem CII-Schema und dem CEN-Schematron derselben Konfiguration (`scripts/kosit-en16931.xml`). Die XRechnung-Konfiguration hat für reines EN 16931 kein eigenes Szenario.
+
+Jede verletzte Regel lässt den Build fehlschlagen. Ein Spec liest das eingebettete XML zurück und vergleicht seine Summen mit denen, die das PDF druckt. Lokal, mit Java 11 oder neuer:
+
+```bash
+pnpm zugferd:validate
+```
+
 ## Wie das XML entsteht
 
 `src/core/xrechnung.js` schreibt das XML aus dem ausgestellten Datensatz. Es nimmt dasselbe `computeTotals` wie das PDF, und ein Spec liest die Summen zurück.
@@ -71,3 +101,20 @@ pnpm xrechnung:validate
 - **Zahlung:** Eine Rechnung in Euro wird per SEPA-Überweisung (58) bezahlt, eine in anderer Währung per Überweisung (30), beide an die IBAN.
 - **Andere Währung:** Sie nennt ihre USt. auch in Euro (BT-6, BT-111), zum Kurs auf der Rechnung.
 - **Einheiten:** Sie gehen als Codes nach UN/ECE-Empfehlung 20 hinaus: Stück H87, Stunde HUR, Tag DAY, Monat MON, Pauschale LS. Eine von Hand getippte Einheit, die nicht bekannt ist, geht als C62 („Eins“) hinaus.
+
+## Wie das ZUGFeRD-PDF entsteht
+
+`src/core/facturx.js` macht aus der gezeichneten Rechnung ein PDF/A-3b. Jede andere Rechnung bleibt das einfache PDF, das sie war, Byte für Byte.
+
+- **Das XML** ist `xrechnungXml` mit einer Änderung: Ein Unternehmen bekommt die Guideline EN 16931 (BT-24 `urn:cen.eu:en16931:2017`). Eine Behörde bekommt die XRechnung-Guideline. Die App erkennt eine Behörde an der Leitweg-ID in der Käuferreferenz. Eine XRechnung ist EN 16931 mit mehr Regeln, also besteht das XML beides.
+- **Die zugeordnete Datei:** Das XML ist als `factur-x.xml` eingebettet, mit `AFRelationship /Alternative` und dem MIME-Typ `text/xml`. Es steht in `/AF` am Katalog und im Namensbaum EmbeddedFiles.
+- **XMP:**
+  - `pdfaid` Teil 3, Konformität B;
+  - das Factur-X-Erweiterungsschema, mit `fx:DocumentType` INVOICE, `fx:DocumentFileName` factur-x.xml, `fx:Version` 1.0 und `fx:ConformanceLevel`. Ein Storno ist auch eine INVOICE; der Typcode 381 im XML sagt, dass es eine Credit Note ist.
+  - Titel, Producer, Creator und Daten wie im Dokumentinfo-Verzeichnis.
+- **Farben:** Der Output-Intent ist sRGB. Das Profil ist `sRGB-v2-micro.icc` aus [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), CC0 1.0, eingebettet in `src/core/srgb-icc.js`.
+- **Schriften:** DejaVu Sans, eingebettet. Den Helvetica-Ersatz des einfachen PDFs lehnt es ab, denn PDF/A will jede Schrift in der Datei.
+- **Jedes Mal dieselben Bytes:** Die Daten sind der Moment der Ausstellung, und die Datei-ID kommt aus dem XML. So gelten SHA-256 und CID, die UCEPs `get-pdf` für sie nennt.
+- **Keine Verschlüsselung.**
+
+Ein Entwurf wird als einfaches PDF gezeichnet. Nur eine ausgestellte Rechnung hat ihr XML.

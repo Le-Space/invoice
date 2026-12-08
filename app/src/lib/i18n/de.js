@@ -60,7 +60,7 @@ export default {
 					'**Welches Relay:** Die App fragt api.aleph.im nach den aktuellen Adressen der Le-Space-Relays und nimmt nur Einträge der beiden Le-Space-Wallets an. Aleph sieht dabei die IP-Adresse dieses Geräts.',
 					'**Was das Relay sieht:** die IP-Adresse dieses Geräts und der gekoppelten App, beider Peer-IDs, wann sie verbunden sind und wie viele Bytes fließen. Nicht den Inhalt: Jede Verbindung ist Ende zu Ende verschlüsselt (Noise), und das Relay kann sich nicht als diese App ausgeben.',
 					'**Direkte Verbindung:** Damit das PDF direkt fließt, handeln die beiden Geräte WebRTC aus und fragen dafür öffentliche STUN-Server (Google, Twilio, Cloudflare, Mozilla) nach ihrer öffentlichen Adresse. Diese Server sehen die IP-Adresse, keine Inhalte.',
-					'**Was eine gekoppelte App bekommt:** nur, was ihre Rechte erlauben – Eigenbelege erstellen und die eigenen wieder lesen; mit „invoice:issued:read“ deine ausgestellten Rechnungen (Nummer, Kundenname, Beträge, Daten, PDF, bei einer XRechnung auch die XML-Datei mit E-Mail-Adresse und Käuferreferenz des Kunden), mit „invoice:payment:record“ Zahlungen dazu melden. Nie Entwürfe, deine Kundenliste oder die Eigenbelege anderer Apps. „Entkoppeln“ widerruft das sofort.',
+					'**Was eine gekoppelte App bekommt:** nur, was ihre Rechte erlauben – Eigenbelege erstellen und die eigenen wieder lesen; mit „invoice:issued:read“ deine ausgestellten Rechnungen (Nummer, Kundenname, Beträge, Daten, PDF, bei einer XRechnung oder einem ZUGFeRD-PDF auch die XML-Daten mit E-Mail-Adresse und Käuferreferenz des Kunden), mit „invoice:payment:record“ Zahlungen dazu melden. Nie Entwürfe, deine Kundenliste oder die Eigenbelege anderer Apps. „Entkoppeln“ widerruft das sofort.',
 					'**Deine Peer-ID** kommt aus deinem Passkey und bleibt gleich, damit gekoppelte Apps dich wiederfinden. Wer sie kennt, kann darüber Verbindungen dieser App wiedererkennen.'
 				]
 			},
@@ -252,10 +252,15 @@ export default {
 					'Ausstellen vergibt die Nummer und friert die Rechnung ein. Danach lässt sie sich nur noch stornieren.',
 				pdf: 'PDF herunterladen',
 				xml: 'XRechnung herunterladen',
+				zugferd: 'ZUGFeRD-PDF herunterladen',
 				eInvoice: 'Rechnungsformat',
-				eInvoiceFormats: { pdf: 'PDF', xrechnung: 'PDF und XRechnung' },
+				eInvoiceFormats: {
+					pdf: 'PDF',
+					xrechnung: 'PDF und XRechnung',
+					zugferd: 'ZUGFeRD (PDF mit XML darin)'
+				},
 				eInvoiceHint:
-					'Eine XRechnung braucht vom Kunden zusätzlich eine Käuferreferenz (bei einer Behörde die Leitweg-ID), eine E-Mail-Adresse für Rechnungen und PLZ, Ort und Land. Gedruckt wird weiter die Anschrift oben.',
+					'Eine XRechnung – auch die in einem ZUGFeRD-PDF – braucht vom Kunden zusätzlich eine Käuferreferenz (bei einer Behörde die Leitweg-ID), eine E-Mail-Adresse für Rechnungen und PLZ, Ort und Land. Gedruckt wird weiter die Anschrift oben.',
 				buyerReference: 'Käuferreferenz (bei Behörden: Leitweg-ID)',
 				customerEmail: 'E-Mail für Rechnungen',
 				postcode: 'PLZ',

@@ -17,6 +17,8 @@
  */
 
 import { documentModel } from './document.js';
+import { facturxProfile, facturxXml, makeFacturX } from './facturx.js';
+import { wantsZugferd } from './xrechnung-rules.js';
 
 const A4 = { width: 595.28, height: 841.89 };
 const MARGIN = { left: 56, right: 56, top: 48, bottom: 86 };
@@ -114,14 +116,22 @@ export function invoiceFileName(invoice) {
 /**
  * The invoice as PDF bytes.
  *
+ * An issued invoice whose customer gets ZUGFeRD comes out as a PDF/A-3b with
+ * its XML embedded (`facturx.js`); every other invoice as the plain PDF it
+ * always was, byte for byte.
+ *
  * @param {any} invoice an issued invoice
  * @param {Record<string, string>} labels
  * @param {{ locale?: string }} [options]
  * @returns {Promise<Uint8Array>}
  */
 export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}) {
-	const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+	const lib = await import('pdf-lib');
+	const { PDFDocument, StandardFonts, rgb } = lib;
 	const model = documentModel(invoice, labels, { locale });
+	// The XML first: an invoice that cannot be a Factur-X fails before anything is drawn.
+	// A draft is drawn as a plain PDF: only an issued invoice has its XML.
+	const facturx = wantsZugferd(invoice) && invoice?.state === 'issued' ? facturxOf(invoice) : null;
 
 	const pdf = await PDFDocument.create();
 	pdf.setTitle(`${model.title} ${model.number}`.trim());
@@ -135,6 +145,8 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		pdf.setModificationDate(issuedAt);
 	}
 	const { regular, bold, embedded } = await embedFonts(pdf, StandardFonts);
+	// PDF/A wants every font in the file; the Helvetica fallback is not.
+	if (facturx && !embedded) throw new Error('A ZUGFeRD PDF needs the embedded font.');
 	const ink = rgb(0.09, 0.09, 0.11);
 	const faint = rgb(0.45, 0.45, 0.48);
 	const rule = rgb(0.78, 0.78, 0.8);
@@ -588,7 +600,31 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		);
 	});
 
+	if (facturx) {
+		makeFacturX(pdf, lib, {
+			xml: facturx.xml,
+			profile: facturx.profile,
+			date: facturx.date,
+			title: `${model.title} ${model.number}`.trim()
+		});
+	}
 	return pdf.save();
+}
+
+/**
+ * The XML, profile and date of a ZUGFeRD invoice, or an error that says why
+ * it cannot be one.
+ *
+ * @param {any} invoice
+ */
+function facturxOf(invoice) {
+	const date = new Date(invoice?.issuedAt ?? '');
+	if (Number.isNaN(date.getTime())) throw new Error('Only an issued invoice is a ZUGFeRD PDF.');
+	return {
+		xml: facturxXml(invoice),
+		profile: facturxProfile(invoice),
+		date
+	};
 }
 
 /**

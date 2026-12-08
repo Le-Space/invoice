@@ -8,7 +8,20 @@
 # once into $KOSIT_CACHE (default .kosit/), pinned by version and SHA-256.
 #
 #   pnpm xrechnung:validate
+#
+# Given files, it checks those instead of the fixtures; `--en16931` checks
+# them against EN 16931 alone (scripts/kosit-en16931.xml: the CII schema and
+# the CEN Schematron of the same configuration), for the XML of a ZUGFeRD in
+# the EN 16931 profile. scripts/zugferd.sh does both.
+#
+#   scripts/kosit.sh [--en16931] [<file.xml> ...]
 set -euo pipefail
+
+scenarios_file=""
+if [ "${1:-}" = "--en16931" ]; then
+	scenarios_file="$(cd "$(dirname "$0")" && pwd)/kosit-en16931.xml"
+	shift
+fi
 
 VALIDATOR_VERSION=1.6.3
 VALIDATOR_SHA256=799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9
@@ -49,15 +62,20 @@ if [ ! -f "$config/scenarios.xml" ]; then
 	unzip -q "$cache/$CONFIG_FILE" -d "$config"
 fi
 
-out="$cache/run"
+out="${KOSIT_RUN:-$cache/run}"
 rm -rf "$out"
-node "$root/scripts/xrechnung-fixtures.js" "$out/fixtures"
+if [ "$#" -gt 0 ]; then
+	mkdir -p "$out/fixtures"
+	cp "$@" "$out/fixtures/"
+else
+	node "$root/scripts/xrechnung-fixtures.js" "$out/fixtures"
+fi
 
 # The validator writes one report per file, prints a table, and exits with
 # the number of files it rejects. Without </dev/null it also validates
 # whatever is on its standard input.
 status=0
-java -jar "$validator" -s "$config/scenarios.xml" -r "$config" -o "$out/reports" "$out"/fixtures/*.xml \
+java -jar "$validator" -s "${scenarios_file:-$config/scenarios.xml}" -r "$config" -o "$out/reports" "$out"/fixtures/*.xml \
 	</dev/null >"$out/validator.log" 2>&1 || status=$?
 cat "$out/validator.log"
 

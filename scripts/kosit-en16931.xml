@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  One scenario for the KoSIT validator: a CII invoice that declares EN 16931
+  alone (BT-24 urn:cen.eu:en16931:2017), as the XML of a ZUGFeRD / Factur-X in
+  the EN 16931 profile does. The XRechnung configuration has no scenario for
+  that, but it carries what one needs: the CII D16B schema and the CEN
+  Schematron. So this file uses its resources (`-r`) and leaves out only the
+  XRechnung rules, with the same custom levels as its CII scenario.
+
+  Used by scripts/kosit.sh with its en16931 option (see there).
+-->
+<scenarios xmlns="http://www.xoev.de/de/validator/framework/1/scenarios" frameworkVersion="1.0.0">
+  <name>EN 16931 (CII), for the ZUGFeRD / Factur-X EN 16931 profile</name>
+  <author>Le-Space invoice</author>
+  <date>2026-12-08</date>
+  <description>
+    <p>Checks a CII invoice against EN 16931: the UN/CEFACT CII D16B schema and the CEN Schematron, from the KoSIT XRechnung configuration.</p>
+  </description>
+  <scenario>
+    <name>EN16931 (CII)</name>
+    <description>
+      <p>UN/CEFACT CII D16B schema and the CEN Schematron rules for EN 16931.</p>
+    </description>
+    <namespace prefix="rsm">urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100</namespace>
+    <namespace prefix="ram">urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100</namespace>
+    <namespace prefix="rep">http://www.xoev.de/de/validator/varl/1</namespace>
+    <match>exists(/rsm:CrossIndustryInvoice[rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID/text() = 'urn:cen.eu:en16931:2017'])</match>
+    <validateWithXmlSchema>
+      <resource>
+        <name>XML Schema for UN/CEFACT XML (SCRDM - CII uncoupled)</name>
+        <location>resources/cii/16b/xsd/CrossIndustryInvoice_100pD16B.xsd</location>
+      </resource>
+    </validateWithXmlSchema>
+    <validateWithSchematron>
+      <resource>
+        <name>Schematron rules for EN16931 (CII)</name>
+        <location>resources/cii/16b/xsl/EN16931-CII-validation.xsl</location>
+      </resource>
+    </validateWithSchematron>
+    <createReport>
+      <resource>
+        <name>Validation report</name>
+        <location>resources/xrechnung-report.xsl</location>
+      </resource>
+      <customLevel level="warning">BR-CL-23</customLevel>
+      <customLevel level="warning">BR-CL-21</customLevel>
+      <customLevel level="information">CII-SR-475</customLevel>
+      <customLevel level="information">CII-SR-476</customLevel>
+    </createReport>
+    <acceptMatch>/rep:report/rep:assessment[1]/rep:accept[1]</acceptMatch>
+  </scenario>
+  <noScenarioReport>
+    <resource>
+      <name>Default Report</name>
+      <location>resources/default-report.xsl</location>
+    </resource>
+  </noScenarioReport>
+</scenarios>

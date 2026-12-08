@@ -15,6 +15,7 @@
 	"scripts": {
 		"test": "vitest --run",
 		"xrechnung:validate": "scripts/kosit.sh",
+		"zugferd:validate": "scripts/zugferd.sh",
 		"lint": "prettier --check .",
 		"format": "prettier --write .",
 		"app:dev": "pnpm --filter @le-space/invoice-app dev",
