@@ -1,6 +1,7 @@
 <script>
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { INVOICE_CURRENCIES } from '@le-space/invoice/currency';
 	import { CURRENCY_NETWORKS, NETWORKS } from '@le-space/invoice/networks';
 	import {
@@ -336,7 +337,7 @@
 		const store = currentStore();
 		if (!store) return;
 		const storno = await draftCancellation(store, $state.snapshot(stored));
-		await goto(`/rechnung/${storno.id}`);
+		await goto(resolve('/rechnung/[id]', { id: storno.id }));
 	}
 
 	const input = 'w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm';
@@ -347,7 +348,7 @@
 		'rounded-md border border-border bg-surface px-4 py-2 text-sm text-heading hover:bg-surface-2 disabled:opacity-50';
 </script>
 
-<a href="/" class="text-sm text-link hover:underline">{t('invoice.app.editor.back')}</a>
+<a href={resolve('/')} class="text-sm text-link hover:underline">{t('invoice.app.editor.back')}</a>
 
 {#if !draft}
 	<p class="mt-4 text-sm text-faint">…</p>

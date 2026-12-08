@@ -4,6 +4,7 @@
 	// passkey comes first; nothing is shown before the store is open.
 	import '../app.css';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import PasskeyOnboarding from '#lib/PasskeyOnboarding.svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { app, lock } from '#lib/session.svelte.js';
@@ -14,7 +15,7 @@
 	const shortDid = (did) => (did.length > 24 ? `${did.slice(0, 14)}…${did.slice(-6)}` : did);
 
 	let ready = $derived(app.status === 'ready');
-	const tabs = [
+	const tabs = /** @type {const} */ ([
 		{
 			href: '/',
 			key: 'app.nav.invoices',
@@ -30,7 +31,7 @@
 			key: 'app.nav.settings',
 			match: (/** @type {string} */ p) => p.startsWith('/einstellungen')
 		}
-	];
+	]);
 </script>
 
 <div class="mx-auto max-w-5xl px-4 pt-4 pb-10 sm:px-6 sm:pt-6">
@@ -68,7 +69,7 @@
 		<nav class="mb-4 flex gap-1 border-b border-border" aria-label={t('app.name')}>
 			{#each tabs as tab (tab.href)}
 				<a
-					href={tab.href}
+					href={resolve(tab.href)}
 					class="-mb-px border-b-2 px-3 py-2 text-sm font-medium {tab.match(page.url.pathname)
 						? 'border-coral text-heading'
 						: 'border-transparent text-faint hover:text-heading'}"
@@ -95,7 +96,7 @@
 				data-testid="one-key-hint"
 			>
 				<span>{t('keys.onlyOne')}</span>
-				<a href="/einstellungen#schluessel" class="font-medium underline"
+				<a href="{resolve('/einstellungen')}#schluessel" class="font-medium underline"
 					>{t('keys.onlyOneAction')}</a
 				>
 			</p>
