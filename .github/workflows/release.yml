@@ -13,7 +13,8 @@
 # Runs the CI gates on main, writes the version into package.json and app/package.json,
 # turns "## [Unreleased]" in CHANGELOG.md into "## [x.y.z] – date", commits, tags vX.Y.Z and
 # pushes both, creates the GitHub release with that CHANGELOG section as its notes, and then
-# publishes the tag to Aleph and points rechnung.le-space.de at it (deploy.yml).
+# starts deploy.yml on the tag, which publishes it to Aleph and points rechnung.le-space.de
+# at it (a run on the tag is what the environment `production` allows).
 # A version that fails its tests never gets a tag.
 name: Release
 
@@ -125,11 +126,19 @@ jobs:
 
   deploy:
     needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write # deploy.yml notes the CID on the release
-    uses: ./.github/workflows/deploy.yml
-    with:
-      link_domain: true
-      ref: ${{ needs.tag.outputs.tag }}
-    secrets:
-      ALEPH_PRIVATE_KEY: ${{ secrets.ALEPH_PRIVATE_KEY }}
+      actions: write # start deploy.yml
+    steps:
+      # On the tag, not from main: the environment `production` lets only tags
+      # v*.*.* deploy, and deploy.yml checks again that the tag is on main.
+      # GITHUB_TOKEN may start a workflow_dispatch run (unlike a `release` event).
+      - name: Start deploy.yml on the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          set -eo pipefail
+          gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$TAG" -f link_domain=true
+          echo "Deploy of $TAG started: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/deploy.yml" >> "$GITHUB_STEP_SUMMARY"
