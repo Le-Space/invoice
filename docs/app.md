@@ -8,7 +8,8 @@ _Deutsch: [app.de.md](app.de.md)_
   - a list and a draft editor (customer, dates, tax mode, currency and network, the euro rate for the VAT, lines);
   - issuing with the next number of this passkey's circle;
   - the PDF and a Storno;
-  - for a customer who gets one, an XRechnung beside the PDF ([e-invoices.md](e-invoices.md)).
+  - for a customer who gets one, an XRechnung beside the PDF ([e-invoices.md](e-invoices.md));
+  - sharing an issued invoice (below).
 
   A new invoice can start from a chain template (NYM, AKT, BTC, ETH, USDC on Base).
 
@@ -20,6 +21,14 @@ _Deutsch: [app.de.md](app.de.md)_
   - the default tax mode and payment terms;
   - the keys and the backup (below).
 - **Verbindungen:** apps paired over UCEP ([connections.md](connections.md)).
+
+## Sharing an invoice
+
+**Teilen** (Share) on an issued invoice hands its files to the device's share sheet (Web Share API): the PDF, and the XRechnung beside it for a customer who gets one, with the same bytes and names as the downloads. Title and text name the invoice number and the issuer, no amounts. The files come from the invoice's format, so a ZUGFeRD invoice will share its hybrid PDF alone.
+
+Where a browser cannot share files (Firefox on the desktop, some Chromium builds on Linux) the button reads **Per E-Mail senden** (Send by e-mail): it downloads the files and opens a mail in the user's own mail client, to the customer's invoice address (BT-49) if there is one, with the invoice number as subject. A `mailto:` link cannot carry attachments, so the page asks to attach the downloaded files.
+
+Nothing leaves the device this way except through the app the user picks in the share sheet, or their own mail client. The app sends nothing itself.
 
 ## Passkeys and the books' vault
 
