@@ -27,6 +27,9 @@
 	const moment = build ? describeMoment(build.when) : null;
 </script>
 
+<!-- Every link here leaves the app (le-space.de, GitHub, the legal pages): resolve() is for
+     the app's own routes, and the rule cannot see that a constant is an absolute URL. -->
+<!-- eslint-disable svelte/no-navigation-without-resolve -->
 <footer class="mt-10 border-t border-border pt-4 pb-2 text-xs text-faint" data-testid="app-footer">
 	<p class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
 		<span>{t('footer.madeWith')}</span>
@@ -141,3 +144,4 @@
 		>
 	</p>
 </footer>
+<!-- eslint-enable svelte/no-navigation-without-resolve -->
