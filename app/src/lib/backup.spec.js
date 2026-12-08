@@ -27,6 +27,7 @@ import {
 } from '@le-space/orbitdb-storage-bridge/app-backup';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
+import { unixfsCid } from '@le-space/orbitdb-storage-bridge/backends/aleph-upload';
 
 import { alephAddressOf, toChecksumAddress } from './aleph-signer.js';
 import {
@@ -296,13 +297,16 @@ describe('the backup file', () => {
 });
 
 /**
- * Aleph as measured on 2026-10-03, enough for one backup: the IPFS host, the
- * messages API with a STORE's status, the grants and the balance.
+ * Aleph as measured on 2026-10-03 and since 2026-11-04, enough for one backup:
+ * the API's `add_file` with the signed STORE beside the file, a STORE's status,
+ * the grants and the balance. No `/api/v0/add`: a file uploaded there and kept
+ * by a STORE sent after it is no longer kept.
  *
  * @param {{ credits: number, grants?: any[] }} account
  */
 function fakeAleph({ credits, grants = [] }) {
 	/** @type {any[]} */ const posted = [];
+	/** @type {Uint8Array[]} */ const files = [];
 	/** @type {Map<string, any>} */ const status = new Map();
 	const reply = (/** @type {number} */ code, /** @type {any} */ body) => ({
 		ok: code < 300,
@@ -312,10 +316,11 @@ function fakeAleph({ credits, grants = [] }) {
 	});
 	const fetchImpl = async (/** @type {string} */ url, /** @type {any} */ init) => {
 		const { pathname } = new URL(url);
-		if (pathname === '/api/v0/add')
-			return reply(200, `${JSON.stringify({ Name: 'x', Hash: 'QmBackup1' })}\n`);
-		if (pathname === '/api/v0/messages' && init?.method === 'POST') {
-			const { message } = JSON.parse(init.body);
+		if (pathname === '/api/v0/ipfs/add_file' && init?.method === 'POST') {
+			const form = /** @type {FormData} */ (init.body);
+			const file = /** @type {Blob} */ (form.get('file'));
+			const { message } = JSON.parse(String(form.get('metadata')));
+			files.push(new Uint8Array(await file.arrayBuffer()));
 			posted.push(message);
 			const content = JSON.parse(message.item_content);
 			const required = 107.80493418375659 / 2; // a MiB-ish file, at the measured price
@@ -337,7 +342,7 @@ function fakeAleph({ credits, grants = [] }) {
 						};
 			status.set(message.item_hash, verdict);
 			expect(content.payment).toEqual({ type: 'credit' });
-			return reply(202, { message_status: 'pending' });
+			return reply(202, { hash: content.item_hash });
 		}
 		const hash = /^\/api\/v0\/messages\/([0-9a-f]{64})$/.exec(pathname)?.[1];
 		if (hash) return reply(200, status.get(hash));
@@ -349,7 +354,7 @@ function fakeAleph({ credits, grants = [] }) {
 		if (/\/balance$/.test(pathname)) return reply(200, { credit_balance: credits });
 		return reply(404, {});
 	};
-	return { fetchImpl, posted };
+	return { fetchImpl, posted, files };
 }
 
 describe('keeping it on Aleph', () => {
@@ -363,8 +368,9 @@ describe('keeping it on Aleph', () => {
 	it('signs the STORE with the vault’s Aleph key, for the paying account, paid in credits', async () => {
 		const aleph = fakeAleph({ credits: 1_000_000 });
 		const steps = /** @type {string[]} */ ([]);
+		const bytes = text('a sealed backup');
 		const kept = await keepBackup({
-			bytes: text('a sealed backup'),
+			bytes,
 			name: 'invoice-2026-10-04-0815.backup',
 			owner: OWNER,
 			alephKey: opened.values.alephKey,
@@ -373,19 +379,25 @@ describe('keeping it on Aleph', () => {
 			settle: { timeout: 10, interval: 1 },
 			onStep: (step) => steps.push(step)
 		});
+		const cid = await unixfsCid(bytes);
 		expect(kept).toMatchObject({
-			cid: 'QmBackup1',
+			cid,
 			status: 'processed',
 			sender: alephAddressOf(opened.values.alephKey)
 		});
 		expect(steps).toEqual(['uploading', 'keeping']);
 
+		// One call: the file, and beside it the STORE that names it.
+		expect(aleph.files).toEqual([bytes]);
+		expect(aleph.posted).toHaveLength(1);
 		const [message] = aleph.posted;
 		expect(message).toMatchObject({ type: 'STORE', channel: BACKUP_CHANNEL, sender: kept.sender });
+		expect(kept.itemHash).toBe(message.item_hash);
 		expect(JSON.parse(message.item_content)).toMatchObject({
 			address: OWNER,
-			item_hash: 'QmBackup1',
-			item_type: 'ipfs'
+			item_hash: cid,
+			item_type: 'ipfs',
+			size: bytes.length
 		});
 		// The signature is the sender's: recovered from what Aleph checks.
 		const payload = text(['ETH', message.sender, 'STORE', message.item_hash].join('\n'));
