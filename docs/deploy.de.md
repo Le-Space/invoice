@@ -1,0 +1,107 @@
+# Deploy: https://rechnung.le-space.de auf Aleph
+
+_English: [deploy.md](deploy.md)_
+
+Die App ist ein statischer Build (`app/build`), der auf Aleph IPFS veröffentlicht und
+unter `rechnung.le-space.de` ausgeliefert wird – so wie Le-Space/belege unter
+`belege.le-space.de`. `.github/workflows/deploy.yml` macht das für jedes veröffentlichte
+GitHub-Release (und von Hand von einem Release-Tag, wahlweise ohne die Domain umzustellen).
+Vorher läuft die ganze CI.
+
+**Die Domain bleibt, der Host darf wechseln.** Passkeys und die Bücher im Browser gehören
+zum Origin `https://rechnung.le-space.de`. Ein Umzug auf eine andere Domain ließe beides
+zurück; ein anderer Host für dieselbe Domain (heute Aleph) nicht.
+
+## Release
+
+```bash
+gh workflow run release.yml -R Le-Space/invoice -f version=0.1.0   # das erste
+gh workflow run release.yml -R Le-Space/invoice                    # danach: der nächste Patch
+gh workflow run release.yml -R Le-Space/invoice -f bump=minor      # 0.1.3 → 0.2.0
+```
+
+`release.yml` lässt `ci.yml` laufen, schreibt die Version in `package.json` und
+`app/package.json`, macht aus „## [Unreleased]“ in `CHANGELOG.md` die Version mit Datum,
+committet, taggt `vX.Y.Z`, pusht beides, legt das GitHub-Release mit diesem Abschnitt als
+Notizen an und ruft `deploy.yml` auf. Eine Version, deren Tests scheitern, bekommt keinen
+Tag.
+
+Der Footer zeigt das Release neben dem Stand und verlinkt sein GitHub-Release: `v0.1.0`
+für einen Build des Tags (was `rechnung.le-space.de` ausliefert), `v0.1.0+3` für einen
+Build drei Commits danach (lokale Entwicklung).
+
+## Per CID, über ein Subdomain-Gateway
+
+Die CID jedes Releases steht in seinem GitHub-Release („On IPFS“). Nichts ist
+vorgerendert: Jeder Pfad bekommt `index.html`, die SPA-Fallback-Seite, über den Catch-all
+der Domain. Ein Gateway, das jeder CID eine eigene Subdomain gibt
+(`https://<cid>.ipfs.inbrowser.link/`), liefert sie an der Wurzel aus; dort starten und in
+der App navigieren. Passkeys und Bücher bleiben beim Origin: Was auf
+`rechnung.le-space.de` eingerichtet ist, sieht man auf einem Gateway nicht.
+
+**Nicht über ein Pfad-Gateway** (`https://<gateway>/ipfs/<cid>/`): Dort ist der Origin der
+des Gateways, geteilt mit jeder CID darauf – Speicher und Passkeys eingeschlossen. Die App
+verweigert sich dort noch nicht, wie Belege es tut (dort `app/src/lib/shared-origin.js`);
+bis dahin keines benutzen.
+
+## Wer ändern kann, was die Domain ausliefert
+
+Wer ändern kann, was `rechnung.le-space.de` ausliefert, kann die Bücher lesen, die ein
+Browser dort entschlüsselt. Deshalb ist der Weg vom Commit zur Domain kurz, und jedes
+Glied ist gepinnt, gesperrt oder bewacht:
+
+| Glied                            | Was es hält                                                                                                                                                                                                                                                                              |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Was gebaut wird                  | Nur ein Release-Tag `vX.Y.Z`, der auf `main` liegt – beim Release und von Hand (den Tag unter „Use workflow from“ wählen; ein Branch wird abgelehnt). Der erste Job von `deploy.yml` prüft das.                                                                                          |
+| Dass es getestet ist             | `deploy.yml` lässt vor dem Veröffentlichen `ci.yml` laufen; der Build wird nach Test-Hooks durchsucht (`scripts/check-production-build.mjs`).                                                                                                                                            |
+| Was die Seite ausführen darf     | Eine Content-Security-Policy in jeder gebauten Seite (`app/csp.js`): kein Inline-Skript außer dem von SvelteKit per Hash, kein `eval`, kein Skript von fremden Hosts, kein Frame. `connect-src` bleibt offen für `https:` und `wss:`: Die Relays findet die App zur Laufzeit über Aleph. |
+| Die Actions der Workflows        | Jede per Commit benannt, die Version daneben. `scripts/workflow-pins.test.mjs` scheitert an einem Tag oder Branch; Dependabot schlägt einmal pro Woche neue Pins vor.                                                                                                                    |
+| Die Abhängigkeiten der App       | `pnpm install --frozen-lockfile` aus `pnpm-lock.yaml`.                                                                                                                                                                                                                                   |
+| Das Werkzeug, das veröffentlicht | `@le-space/node`, aus einem eigenen Lockfile (`deploy/`), frozen und ohne Install-Skripte installiert. Derselbe Test scheitert an einer Installation außerhalb eines Lockfiles.                                                                                                          |
+| Der Schlüssel, der signiert      | Das Secret `ALEPH_PRIVATE_KEY` im Environment `production`, gelesen nur von zwei Jobs (`publish`, `link-domain`).                                                                                                                                                                        |
+| Wer es starten darf              | Wer in Le-Space/invoice ein Release veröffentlichen oder einen Workflow starten darf, also Leute mit Schreibrecht. Mit einem Required Reviewer am Environment `production` gibt eine zweite Person jeden Deploy frei.                                                                    |
+| Die Domain                       | Die DNS-Einträge unten, in der Cloudflare-Zone von `le-space.de`; der `_control`-Eintrag nennt das eine Konto, dessen Veröffentlichung die Domain folgt.                                                                                                                                 |
+
+**Einstellungen, die keine Dateien sind.** Sie liegen in den Repository-Einstellungen auf
+GitHub und gehören zur Kette; prüfen mit `gh api`:
+
+- das Environment `production` mit dem Secret, möglichst mit Required Reviewer und
+  Deployments nur von Tags `v*.*.*`
+  (`gh api repos/Le-Space/invoice/environments/production`);
+- Branch-Schutz auf `main`: Pull Request und CI-Checks verlangt
+  (`gh api repos/Le-Space/invoice/branches/main/protection`).
+
+**Vergleichen, was ausgeliefert wird.** Was die Domain ausliefert, steht in ihrem
+DNSLink-Eintrag; es ist die CID des Releases, das live ist:
+
+```bash
+dig +short TXT _dnslink.rechnung.le-space.de   # "dnslink=/ipfs/<cid>"
+```
+
+## DNS (Cloudflare, einmal)
+
+| Typ   | Name                | Wert                                                   | Proxy    |
+| ----- | ------------------- | ------------------------------------------------------ | -------- |
+| CNAME | `rechnung`          | `ipfs.public.aleph.sh`                                 | DNS only |
+| CNAME | `_dnslink.rechnung` | `_dnslink.rechnung.le-space.de.static.public.aleph.sh` | DNS only |
+| TXT   | `_control.rechnung` | `0xD139E44669fD96C714F888B6b04Fe5D02D02B4fD`           | –        |
+
+Die `_control`-Adresse ist das Konto, das die Veröffentlichung signiert – dasselbe wie für
+`belege.le-space.de` und die anderen le-space.de-Seiten; sie muss zum Secret unten passen.
+Aleph stellt das Zertifikat aus, sobald die Einträge da sind; das kann bis zu zwei Tage
+dauern (`https://api.dns.public.aleph.sh/domain/check`). Prüfen:
+
+```bash
+dig +short CNAME rechnung.le-space.de            # ipfs.public.aleph.sh.
+dig +short CNAME _dnslink.rechnung.le-space.de   # _dnslink.rechnung.le-space.de.static.public.aleph.sh.
+dig +short TXT _control.rechnung.le-space.de     # "0xD139E44669fD96C714F888B6b04Fe5D02D02B4fD"
+```
+
+## Secret (einmal)
+
+`ALEPH_PRIVATE_KEY` im Environment `production` von Le-Space/invoice: der Schlüssel dieses
+Kontos. Setzt ein Maintainer, verdeckt abgefragt:
+
+```bash
+gh secret set ALEPH_PRIVATE_KEY --env production -R Le-Space/invoice
+```

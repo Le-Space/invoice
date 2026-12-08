@@ -1,3 +1,8 @@
+# The actions are pinned to commits (scripts/workflow-pins.test.mjs), so
+# somebody has to move the pins: Dependabot proposes the new commit with its
+# version, once a week, in one pull request. The deploy tool's lockfile
+# (deploy/) gets security updates only, as in Le-Space/belege: its version is
+# pinned on purpose.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,7 +15,17 @@ updates:
       # svelte-check and @sveltejs/kit both take 7 (#61).
       - dependency-name: typescript
         versions: ['>=7']
+  - package-ecosystem: npm
+    directory: /deploy
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

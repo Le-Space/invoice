@@ -1,0 +1,242 @@
+# Publish Le Space Rechnungen (app/) to Aleph IPFS and point
+# https://rechnung.le-space.de at it.
+#
+# Ported from Le-Space/belege (.github/workflows/deploy.yml) at a4a37f7 and
+# published here under the MIT license by its author; Belege modelled it on
+# Le-Space/ablage's deploy.yml (same tooling, same retention). Changed: the
+# names, the app's build (`pnpm app:build`), and the catch-all: this app has
+# no prerendered page, so the SPA fallback is index.html.
+# It runs for a published GitHub release, or by hand – never for a plain push:
+# whoever can change what this domain serves can read the books a browser
+# decrypts there, so only a tested, released state goes out. The chain, link
+# by link, is in docs/deploy.md ("Who can change what the domain serves"):
+#   - only a release tag (vX.Y.Z) that is on main is built, also by hand;
+#   - every action is pinned to a commit (scripts/workflow-pins.test.mjs);
+#   - the deploy tool comes from its own lockfile (deploy/);
+#   - both jobs that hold the key run in the environment `production`, where
+#     a required reviewer can be set.
+#
+# Needs the repository secret ALEPH_PRIVATE_KEY: the key of the account whose
+# address is in the TXT record _control.rechnung.le-space.de (the same account
+# as the other le-space.de sites). DNS: see docs/deploy.md.
+name: Deploy to Aleph
+
+permissions:
+  contents: read
+
+on:
+  release:
+    types: [published]
+  # By hand: choose a release tag under "Use workflow from". A branch is refused.
+  workflow_dispatch:
+    inputs:
+      link_domain:
+        description: Point rechnung.le-space.de at this build (off for a test publish)
+        type: boolean
+        default: false
+  # release.yml calls this after it created the release: a release made with
+  # GITHUB_TOKEN does not fire the `release` event for other workflows.
+  workflow_call:
+    inputs:
+      link_domain:
+        type: boolean
+        default: true
+      ref:
+        description: The tag to build
+        type: string
+        required: true
+    secrets:
+      ALEPH_PRIVATE_KEY:
+        required: true
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  SITE_DOMAIN: rechnung.le-space.de
+
+jobs:
+  # What is deployed: a release tag, and one that is on main. Not a branch, not
+  # a commit, not a tag put on something that never went through main.
+  tag:
+    name: A release tag on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Which tag
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          GIVEN: ${{ inputs.ref }}
+          RELEASED: ${{ github.event.release.tag_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -eo pipefail
+          # Called by release.yml, the tag is handed in – and the event is the
+          # caller's, so it is not asked first. A published release names its tag.
+          # By hand, the tag is what the run was started from.
+          if [ -n "$GIVEN" ]; then
+            tag="$GIVEN"
+          elif [ "$EVENT" = release ]; then
+            tag="$RELEASED"
+          else
+            tag="${REF#refs/tags/}"
+            if [ "$REF" = "$tag" ]; then
+              echo "::error::Run this from a release tag, not from $REF."
+              exit 1
+            fi
+          fi
+          # The whole value, not a line of it.
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Not a release tag: '$tag'."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+      - name: The tag is on main
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eo pipefail
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" origin/main; then
+            echo "::error::$TAG is not on main."
+            exit 1
+          fi
+
+  test:
+    needs: tag
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [tag, test]
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      cid: ${{ steps.publish.outputs.ipfs_cid }}
+      item_hash: ${{ steps.publish.outputs.item_hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # A production build: no test hooks – checked on the very directory that
+      # is published.
+      - run: pnpm app:build
+      - name: No test hook in what is published
+        run: node scripts/check-production-build.mjs app/build
+      # The tool that signs the publish: from its own lockfile (deploy/), apart
+      # from the app's dependencies, and without running any install script.
+      - name: Install the deploy tool from its lockfile
+        working-directory: deploy
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-scripts
+      - name: Publish to Aleph IPFS
+        id: publish
+        env:
+          DEPLOY_TOOL: ${{ github.workspace }}/deploy/node_modules/@le-space/node/index.js
+          ALEPH_VM_MODE: site-publish
+          ALEPH_SITE_DIRECTORY: ${{ github.workspace }}/app/build
+          ALEPH_SITE_PIN: 'true'
+          ALEPH_SITE_NAME: rechnung
+          ALEPH_SITE_RETENTION_KEEP_COUNT: '3'
+          ALEPH_SITE_CHANNEL: ALEPH-CLOUDSOLUTIONS
+          # Three API nodes for the CAR upload, each with its gateway, tried in
+          # this order (relay-button's default hosts since 0.12.3). On
+          # 2026-11-01 api2 answered every upload with 502 for hours while
+          # api.aleph.im took them; on 2026-11-13 both failed for hours
+          # because their IPFS backend was unreachable. api3.aleph.im is a
+          # core channel node with its own backend; @le-space/node accepts it
+          # again from 0.12.3. One host is one point of failure for the whole release.
+          ALEPH_SITE_ENDPOINT_PAIRS: '[{"ipfsGateway":"https://ipfs-2.aleph.im","apiHost":"https://api2.aleph.im"},{"ipfsGateway":"https://ipfs.aleph.cloud","apiHost":"https://api.aleph.im"},{"ipfsGateway":"https://ipfs-2.aleph.im","apiHost":"https://api3.aleph.im"}]'
+          # Wait up to 20 minutes for Aleph to process the STORE (default: 5).
+          # On 2026-09-24 two STOREs stayed pending for more than 20 minutes;
+          # every retry of this step uploads again and pays another STORE, so
+          # it waits long once instead of retrying a pending one.
+          ALEPH_SITE_ALEPH_MESSAGE_WAIT_ATTEMPTS: '240'
+          ALEPH_SITE_ALEPH_MESSAGE_WAIT_DELAY_MS: '5000'
+          ALEPH_PRIVATE_KEY: ${{ secrets.ALEPH_PRIVATE_KEY }}
+        run: |
+          # Retry only a failed upload; a STORE that stays pending is not
+          # helped by publishing it a second time.
+          for attempt in 1 2 3; do
+            if node --input-type=module -e "import(process.env.DEPLOY_TOOL).then((m) => m.runSiteMode())" 2> >(tee /tmp/publish-err.txt >&2); then
+              exit 0
+            fi
+            if grep -q 'stayed pending after the wait window' /tmp/publish-err.txt; then
+              echo "::error::Aleph did not process the STORE within 20 minutes. The files are on IPFS; run this workflow again later instead of re-uploading now."
+              exit 1
+            fi
+            # From @le-space/node 0.12.6 the check after a processed STORE asks
+            # every gateway and then fetches the site over libp2p (Helia). If
+            # even that fails, the files are pinned: uploading them again pays
+            # another STORE and does not help (2026-11-14: four STOREs for one
+            # release while one gateway hung).
+            if grep -q 'Site verification failed after the STORE was processed' /tmp/publish-err.txt; then
+              echo "::error::The STORE was processed, but neither a gateway nor libp2p served the site yet. Not uploading again; run this workflow again later."
+              exit 1
+            fi
+            echo "::warning::publish attempt $attempt failed, retrying in 30 s"
+            sleep 30
+          done
+          exit 1
+
+  link-domain:
+    needs: [tag, publish]
+    # A release moves the domain; a manual run only when asked.
+    if: github.event_name == 'release' || inputs.link_domain
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write # the CID goes onto the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+      - name: Install the deploy tool from its lockfile
+        working-directory: deploy
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-scripts
+      - name: Link the custom domain
+        env:
+          DEPLOY_TOOL: ${{ github.workspace }}/deploy/node_modules/@le-space/node/index.js
+          ALEPH_VM_MODE: site-domain-link
+          ALEPH_SITE_ITEM_HASH: ${{ needs.publish.outputs.item_hash }}
+          ALEPH_SITE_IPFS_CID: ${{ needs.publish.outputs.cid }}
+          ALEPH_SITE_DOMAIN: ${{ env.SITE_DOMAIN }}
+          # A single-page app: a path with no file of its own serves the SPA
+          # fallback (adapter-static in app/vite.config.js), which is
+          # index.html – nothing is prerendered.
+          ALEPH_SITE_DOMAIN_CATCH_ALL_PATH: /index.html
+          ALEPH_PRIVATE_KEY: ${{ secrets.ALEPH_PRIVATE_KEY }}
+        run: node --input-type=module -e "import(process.env.DEPLOY_TOOL).then((m) => m.runSiteMode())"
+      - name: Summary
+        run: |
+          echo "**Live:** https://${SITE_DOMAIN}" >> "$GITHUB_STEP_SUMMARY"
+          echo "CID: ${{ needs.publish.outputs.cid }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Note the CID on the release
+        # The run's summary dies with the run; the release is the record that
+        # stays.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          CID: ${{ needs.publish.outputs.cid }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body > notes.md
+          # The domain and a subdomain gateway only: a path gateway's origin is
+          # shared by every CID on it, and the app does not open there.
+          printf '\n\n**On IPFS:** `%s`\n\nhttps://%s · https://rechnung-le--space-de.ipns.inbrowser.link/\n' "$CID" "$SITE_DOMAIN" >> notes.md
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
