@@ -5,6 +5,7 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import AppFooter from '#lib/AppFooter.svelte';
 	import PasskeyOnboarding from '#lib/PasskeyOnboarding.svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { app, lock } from '#lib/session.svelte.js';
@@ -105,4 +106,6 @@
 			{@render children()}
 		</main>
 	{/if}
+	<!-- Before the passkey too: the imprint is one click away on every screen. -->
+	<AppFooter />
 </div>
