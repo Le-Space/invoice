@@ -15,6 +15,8 @@
 	// Then what is deployed: the release, the commit and its instant, in the
 	// reader's locale, clock and zone, UTC on hover (the Le-Space time and date
 	// convention). Imprint and privacy policy of Le Space UG, as in Belege.
+	// Every link leaves the app: `rel="external"`, so neither SvelteKit's router
+	// nor the lint rule that wants resolve() (for the app's own routes) takes it.
 	import { builtFrom, releaseName, SOURCE_URL } from './build-info.js';
 	import { t } from './i18n/index.js';
 	import { IMPRINT_URL, PRIVACY_URL } from './legal.js';
@@ -27,16 +29,13 @@
 	const moment = build ? describeMoment(build.when) : null;
 </script>
 
-<!-- Every link here leaves the app (le-space.de, GitHub, the legal pages): resolve() is for
-     the app's own routes, and the rule cannot see that a constant is an absolute URL. -->
-<!-- eslint-disable svelte/no-navigation-without-resolve -->
 <footer class="mt-10 border-t border-border pt-4 pb-2 text-xs text-faint" data-testid="app-footer">
 	<p class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
 		<span>{t('footer.madeWith')}</span>
 		<a
 			href="https://le-space.de"
 			target="_blank"
-			rel="noopener noreferrer"
+			rel="external noopener noreferrer"
 			class="inline-flex items-center gap-1 text-text hover:text-heading"
 			data-testid="le-space-credit"
 		>
@@ -94,7 +93,7 @@
 			<a
 				href="{SOURCE_URL}/releases/tag/{release.split('+')[0]}"
 				target="_blank"
-				rel="noopener noreferrer"
+				rel="external noopener noreferrer"
 				class="underline hover:text-heading"
 				title={release.includes('+')
 					? t('footer.releaseAfter', {
@@ -113,7 +112,7 @@
 				<a
 					href="{SOURCE_URL}/commit/{build.commit}"
 					target="_blank"
-					rel="noopener noreferrer"
+					rel="external noopener noreferrer"
 					class="font-mono text-text underline hover:text-heading">{build.short}</a
 				></span
 			>
@@ -122,7 +121,7 @@
 		<a
 			href={SOURCE_URL}
 			target="_blank"
-			rel="noopener noreferrer"
+			rel="external noopener noreferrer"
 			class="text-text underline hover:text-heading"
 			data-testid="source-link">{t('footer.source')}</a
 		>
@@ -130,7 +129,7 @@
 		<a
 			href={PRIVACY_URL}
 			target="_blank"
-			rel="noopener noreferrer"
+			rel="external noopener noreferrer"
 			class="text-text underline hover:text-heading"
 			data-testid="privacy-link">{t('footer.privacyPolicy')}</a
 		>
@@ -138,10 +137,9 @@
 		<a
 			href={IMPRINT_URL}
 			target="_blank"
-			rel="noopener noreferrer"
+			rel="external noopener noreferrer"
 			class="text-text underline hover:text-heading"
 			data-testid="imprint-link">{t('footer.imprint')}</a
 		>
 	</p>
 </footer>
-<!-- eslint-enable svelte/no-navigation-without-resolve -->
