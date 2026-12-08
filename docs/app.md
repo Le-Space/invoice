@@ -8,7 +8,8 @@ _Deutsch: [app.de.md](app.de.md)_
   - a list and a draft editor (customer, dates, tax mode, currency and network, the euro rate for the VAT, lines);
   - issuing with the next number of this passkey's circle;
   - the PDF and a Storno;
-  - for a customer who gets one, an XRechnung beside the PDF ([e-invoices.md](e-invoices.md)).
+  - for a customer who gets one, an XRechnung beside the PDF ([e-invoices.md](e-invoices.md));
+  - sharing an issued invoice (below).
 
   A new invoice can start from a chain template (NYM, AKT, BTC, ETH, USDC on Base).
 
@@ -20,6 +21,14 @@ _Deutsch: [app.de.md](app.de.md)_
   - the default tax mode and payment terms;
   - the keys and the backup (below).
 - **Verbindungen:** apps paired over UCEP ([connections.md](connections.md)).
+
+## Sharing an invoice
+
+**Teilen** (Share) on an issued invoice hands its files to the device's share sheet (Web Share API): the PDF, and the XRechnung beside it for a customer who gets one, with the same bytes and names as the downloads. Title and text name the invoice number and the issuer, no amounts. The files come from the invoice's format, so a ZUGFeRD invoice will share its hybrid PDF alone.
+
+Where a browser cannot share files (Firefox on the desktop, some Chromium builds on Linux) the button reads **Per E-Mail senden** (Send by e-mail): it downloads the files and opens a mail in the user's own mail client, to the customer's invoice address (BT-49) if there is one, with the invoice number as subject. A `mailto:` link cannot carry attachments, so the page asks to attach the downloaded files.
+
+Nothing leaves the device this way except through the app the user picks in the share sheet, or their own mail client. The app sends nothing itself.
 
 ## Passkeys and the books' vault
 
@@ -35,6 +44,8 @@ The books sign as that identity, and it is the root of every collection's access
 ## A second key
 
 Under Einstellungen → Schlüssel, a second passkey — a YubiKey, say — gets a slot of its own. A key can be removed, but never the last one and never the one in use; a key this browser does not keep, as a lost one usually is, can be removed too. A removed key opens nothing in this browser any more.
+
+Every request for a passkey's PRF answer names that passkey, and an answer from another one is refused: nothing is opened or sealed with it. An authenticator that ignored the request's list could otherwise answer with another passkey of this site, and a new key's slot would open for that passkey only. The answer is checked from provider 0.12.2 on (`app/src/lib/passkey-identity.js`, `app/e2e/two-passkeys.spec.js`).
 
 Removing a key renews the vault: a new vault key, file key and backup key, with a slot for every key that stays. Every key that stays, other than the one in use, is asked once, and the paying account has to allow the new backup key ([backup.md](backup.md#removing-a-key)).
 
