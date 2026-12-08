@@ -8,7 +8,8 @@ _English: [app.md](app.md)_
   - eine Liste und ein Entwurfseditor (Kunde, Daten, Steuerart, Währung und Netz, der Eurokurs für die Umsatzsteuer, Positionen);
   - das Ausstellen mit der nächsten Nummer aus dem Kreis dieses Passkeys;
   - das PDF und eine Storno;
-  - für einen Kunden, der eine bekommt, eine XRechnung neben dem PDF oder ein ZUGFeRD-PDF mit dem XML darin ([e-invoices.de.md](e-invoices.de.md)).
+  - für einen Kunden, der eine bekommt, eine XRechnung neben dem PDF oder ein ZUGFeRD-PDF mit dem XML darin ([e-invoices.de.md](e-invoices.de.md));
+  - das Teilen einer ausgestellten Rechnung (unten).
 
   Eine neue Rechnung kann mit einer Chain-Vorlage beginnen (NYM, AKT, BTC, ETH, USDC auf Base).
 
@@ -20,6 +21,14 @@ _English: [app.md](app.md)_
   - die übliche Steuerart und die Zahlungsbedingungen;
   - die Schlüssel und die Sicherung (unten).
 - **Verbindungen:** über UCEP gekoppelte Apps ([connections.de.md](connections.de.md)).
+
+## Eine Rechnung teilen
+
+**Teilen** bei einer ausgestellten Rechnung gibt ihre Dateien an das Teilen-Menü des Geräts (Web Share API): das PDF und, für einen Kunden, der eine bekommt, die XRechnung daneben – dieselben Bytes und Namen wie beim Herunterladen. Titel und Text nennen die Rechnungsnummer und den Aussteller, keine Beträge. Welche Dateien es sind, folgt aus dem Format der Rechnung; eine ZUGFeRD-Rechnung wird ihr hybrides PDF allein teilen.
+
+Kann ein Browser keine Dateien teilen (Firefox auf dem Desktop, manche Chromium-Builds unter Linux), heißt der Knopf **Per E-Mail senden**: Er lädt die Dateien herunter und öffnet eine Mail im eigenen Mailprogramm, an die Rechnungs-E-Mail des Kunden (BT-49), wenn es eine gibt, mit der Rechnungsnummer als Betreff. Ein `mailto:`-Link kann keine Anhänge mitnehmen; die Seite bittet deshalb, die heruntergeladenen Dateien anzuhängen.
+
+So verlässt nichts das Gerät, außer über die App, die man im Teilen-Menü wählt, oder das eigene Mailprogramm. Die App selbst sendet nichts.
 
 ## Passkeys und der Tresor der Bücher
 

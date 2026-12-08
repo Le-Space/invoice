@@ -36,6 +36,7 @@
 	import { draftCancellation, issueDraft, paymentOf, saveDraft, today } from '#lib/invoices.js';
 	import { dueOn } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
+	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
 
 	let id = $derived(page.params.id);
 	let stored = $derived(app.invoices.find((invoice) => invoice.id === id) ?? null);
@@ -243,31 +244,95 @@
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
 
+	/** The PDF, as the download and the share sheet get it. */
+	async function pdfFile() {
+		const record = $state.snapshot(stored);
+		const bytes = eigenbeleg
+			? await eigenbelegPdfBytes(
+					record,
+					eigenbelegLabels((key) => t(key))
+				)
+			: await invoicePdfBytes(
+					upgradeInvoice(record),
+					documentLabels((key) => t(key))
+				);
+		return new File(
+			[/** @type {BlobPart} */ (bytes)],
+			eigenbeleg ? eigenbelegFileName(stored) : invoiceFileName(stored),
+			{ type: 'application/pdf' }
+		);
+	}
+
+	/** The XRechnung, as the download and the share sheet get it. */
+	function xmlFile() {
+		const record = upgradeInvoice($state.snapshot(stored));
+		return new File([xrechnungXml(record)], xrechnungFileName(stored), {
+			type: 'application/xml'
+		});
+	}
+
 	async function downloadPdf() {
 		busy = true;
 		try {
-			const record = $state.snapshot(stored);
-			const bytes = eigenbeleg
-				? await eigenbelegPdfBytes(
-						record,
-						eigenbelegLabels((key) => t(key))
-					)
-				: await invoicePdfBytes(
-						upgradeInvoice(record),
-						documentLabels((key) => t(key))
-					);
-			offer(
-				new Blob([/** @type {BlobPart} */ (bytes)], { type: 'application/pdf' }),
-				eigenbeleg ? eigenbelegFileName(stored) : invoiceFileName(stored)
-			);
+			const file = await pdfFile();
+			offer(file, file.name);
 		} finally {
 			busy = false;
 		}
 	}
 
 	function downloadXml() {
-		const record = upgradeInvoice($state.snapshot(stored));
-		offer(new Blob([xrechnungXml(record)], { type: 'application/xml' }), xrechnungFileName(stored));
+		const file = xmlFile();
+		offer(file, file.name);
+	}
+
+	/** Whether this browser hands files to a share sheet; else the button mails. */
+	const canShare = typeof navigator !== 'undefined' && canShareAnyFile(navigator);
+	/**
+	 * The files to share, made when the invoice opens: Safari lets
+	 * `navigator.share` run only close to the click, not after a PDF has been
+	 * built for a while.
+	 * @type {Promise<File[]> | null}
+	 */
+	let shareReady = $state.raw(null);
+	/** @type {string | null} */
+	let shareError = $state(null);
+	let mailed = $state(false);
+	$effect(() => {
+		if (!issued || eigenbeleg || !stored) {
+			shareReady = null;
+			return;
+		}
+		const parts = sharedParts(stored, { hasXml: xml });
+		const ready = buildFiles(parts, { pdf: pdfFile, xml: xmlFile });
+		ready.catch(() => {}); // shown when the button is pressed
+		shareReady = ready;
+	});
+
+	async function share() {
+		if (!shareReady) return;
+		shareError = null;
+		mailed = false;
+		const number = stored.number;
+		const issuer = stored.issuer?.name ?? '';
+		try {
+			const files = await shareReady;
+			const title = t('invoice.app.editor.shareTitle', { number });
+			const text = issuer ? t('invoice.app.editor.shareText', { number, issuer }) : title;
+			const outcome = await shareFiles(navigator, { files, title, text });
+			if (outcome !== 'fallback') return;
+			for (const file of files) offer(file, file.name);
+			mailed = true;
+			const mail = document.createElement('a');
+			mail.href = mailtoUrl({
+				to: stored.customer?.email ?? '',
+				subject: title,
+				body: t('invoice.app.editor.shareMailBody', { number, issuer })
+			});
+			mail.click();
+		} catch (e) {
+			shareError = e instanceof Error ? e.message : String(e);
+		}
 	}
 
 	async function cancelInvoice() {
@@ -406,6 +471,14 @@
 					data-testid="download-xml">{t('invoice.app.editor.xml')}</button
 				>
 			{/if}
+			<button
+				type="button"
+				class={secondary}
+				disabled={busy || !shareReady}
+				onclick={share}
+				data-testid="share-invoice"
+				>{canShare ? t('invoice.app.editor.share') : t('invoice.app.editor.shareByMail')}</button
+			>
 			{#if !stored.cancelledBy && !stored.cancels}
 				<button
 					type="button"
@@ -416,6 +489,12 @@
 				>
 			{/if}
 		</div>
+		{#if mailed}
+			<p class="text-sm text-faint" role="status" data-testid="share-mailed">
+				{t('invoice.app.editor.shareMailed')}
+			</p>
+		{/if}
+		{#if shareError}<p class="text-sm text-danger" role="alert">{shareError}</p>{/if}
 	</section>
 {:else}
 	<section class="mt-4 space-y-5" data-testid="draft-editor">

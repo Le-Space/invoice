@@ -253,6 +253,14 @@ export default {
 				pdf: 'PDF herunterladen',
 				xml: 'XRechnung herunterladen',
 				zugferd: 'ZUGFeRD-PDF herunterladen',
+				share: 'Teilen',
+				shareByMail: 'Per E-Mail senden',
+				shareTitle: 'Rechnung {number}',
+				shareText: 'Rechnung {number} von {issuer}',
+				shareMailBody:
+					'Guten Tag,\n\nanbei erhalten Sie die Rechnung {number} als Datei im Anhang.\n\nMit freundlichen Grüßen\n{issuer}',
+				shareMailed:
+					'Die Dateien sind heruntergeladen. Eine E-Mail kann sie nicht von selbst mitnehmen: bitte im Mailprogramm anhängen.',
 				eInvoice: 'Rechnungsformat',
 				eInvoiceFormats: {
 					pdf: 'PDF',
