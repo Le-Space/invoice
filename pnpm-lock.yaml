@@ -103,8 +103,8 @@ importers:
         specifier: 4.0.1
         version: 4.0.1
       datastore-core:
-        specifier: ^11.0.0
-        version: 11.0.4
+        specifier: ^12.0.1
+        version: 12.0.1
       datastore-level:
         specifier: 13.0.1
         version: 13.0.1
@@ -2180,9 +2180,6 @@ packages:
     resolution: {integrity: sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg==}
     engines: {node: '>=4'}
     hasBin: true
-
-  datastore-core@11.0.4:
-    resolution: {integrity: sha512-k755ayqP66Q8NuzvVKTZiaTgcTJU1/EMmQAQ0OtZNA13JX1pFw+aCu42Db6/Q7LuyJUcBtqAJdfOjM7zA8/8Lw==}
 
   datastore-core@12.0.1:
     resolution: {integrity: sha512-pfgIE5LG0Z5oyc6TxiLaF/0j4Gh1Yrs2+Ck/qssf9Oxw4s4YKC3zpqifuzThnKakAFWONr/vRv+66Koc0yJvyA==}
@@ -4896,7 +4893,7 @@ snapshots:
       '@helia/libp2p': 2.1.5(react-native@0.87.1(@babel/core@7.29.17)(react@19.3.0))
       '@helia/utils': 3.0.6
       '@libp2p/interface': 3.4.0
-      '@libp2p/logger': 6.2.16
+      '@libp2p/logger': 6.2.17
       '@libp2p/peer-collections': 7.0.32
       '@libp2p/peer-id': 6.0.18
       '@libp2p/utils': 7.4.7
@@ -5176,7 +5173,7 @@ snapshots:
       '@helia/interface': 7.1.2
       '@ipld/dag-pb': 4.2.0
       '@libp2p/interface': 3.4.0
-      '@libp2p/logger': 6.2.13
+      '@libp2p/logger': 6.2.17
       '@libp2p/utils': 7.4.7
       '@multiformats/murmur3': 2.2.8
       interface-blockstore: 7.0.1
@@ -5548,7 +5545,7 @@ snapshots:
       '@libp2p/crypto': 5.2.0
       '@libp2p/interface': 3.4.0
       '@libp2p/keychain': 6.1.7
-      '@libp2p/logger': 6.2.13
+      '@libp2p/logger': 6.2.17
       interface-datastore: 10.0.1
 
   '@libp2p/config@1.1.40':
@@ -6112,7 +6109,7 @@ snapshots:
       '@chainsafe/is-ip': 2.1.0
       '@chainsafe/netmask': 2.0.0
       '@libp2p/interface': 3.4.0
-      '@libp2p/logger': 6.2.13
+      '@libp2p/logger': 6.2.17
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
       '@sindresorhus/fnv1a': 3.1.0
@@ -6140,7 +6137,7 @@ snapshots:
       '@chainsafe/is-ip': 2.1.0
       '@chainsafe/netmask': 2.0.0
       '@libp2p/interface': 3.4.0
-      '@libp2p/logger': 6.2.16
+      '@libp2p/logger': 6.2.17
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
       '@sindresorhus/fnv1a': 3.1.0
@@ -6498,7 +6495,7 @@ snapshots:
     dependencies:
       '@peculiar/utils': 2.0.3
       asn1js: 3.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@peculiar/asn1-x509-attr@2.11.1':
     dependencies:
@@ -7342,7 +7339,7 @@ snapshots:
 
   blockstore-core@7.0.1:
     dependencies:
-      '@libp2p/logger': 6.2.16
+      '@libp2p/logger': 6.2.17
       abort-error: 1.0.2
       interface-blockstore: 7.0.1
       interface-store: 8.0.0
@@ -7694,22 +7691,9 @@ snapshots:
 
   cssesc@3.0.0: {}
 
-  datastore-core@11.0.4:
-    dependencies:
-      '@libp2p/logger': 6.2.13
-      interface-datastore: 9.0.3
-      interface-store: 7.0.2
-      it-drain: 3.0.12
-      it-filter: 3.1.6
-      it-map: 3.1.6
-      it-merge: 3.0.15
-      it-pipe: 3.0.1
-      it-sort: 3.0.11
-      it-take: 3.0.11
-
   datastore-core@12.0.1:
     dependencies:
-      '@libp2p/logger': 6.2.16
+      '@libp2p/logger': 6.2.17
       abort-error: 1.0.2
       interface-datastore: 10.0.1
       interface-store: 8.0.0
@@ -8773,7 +8757,7 @@ snapshots:
       '@libp2p/crypto': 5.2.0
       '@libp2p/interface': 3.4.0
       '@libp2p/interface-internal': 3.1.13
-      '@libp2p/logger': 6.2.13
+      '@libp2p/logger': 6.2.17
       '@libp2p/multistream-select': 7.0.28
       '@libp2p/peer-collections': 7.0.28
       '@libp2p/peer-id': 6.0.18
