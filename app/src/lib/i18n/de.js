@@ -8,6 +8,15 @@ export default {
 		nav: { invoices: 'Rechnungen', connections: 'Verbindungen', settings: 'Einstellungen' },
 		lock: 'Sperren'
 	},
+	footer: {
+		madeWith: 'Gebaut mit',
+		build: 'Stand',
+		releaseExact: 'Veröffentlichte Version – die Notizen stehen im Release auf GitHub.',
+		releaseAfter: '{count} Änderungen nach der Version {release}, noch nicht veröffentlicht.',
+		source: 'Quellcode',
+		privacyPolicy: 'Datenschutzerklärung',
+		imprint: 'Impressum'
+	},
 	ucep: {
 		manifest: {
 			name: 'Rechnungen',
