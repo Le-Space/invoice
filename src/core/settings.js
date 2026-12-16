@@ -74,6 +74,32 @@ export function emptyIssuer(values = {}) {
 }
 
 /**
+ * Where a euro invoice can also be paid in Bitcoin (Le-Space/invoice#88): the
+ * payout service a new invoice is registered with, and whether it is. Off by
+ * default; the bank transfer works either way.
+ *
+ * @typedef {{ bitcoin: boolean, origin: string }} PayoutSettings
+ */
+
+/** The payout service of Le Space, next to its credits. */
+export const DEFAULT_PAYOUT_ORIGIN = 'https://credits.le-space.de';
+
+/**
+ * The payout settings as they are kept: the switch on only when it is `true`,
+ * the service's address trimmed and without a trailing slash, the default
+ * where none is given. Whether the address is one the app talks to is the
+ * app's question (app/src/lib/payout.js), asked when it is used.
+ *
+ * @param {unknown} value
+ * @returns {PayoutSettings}
+ */
+export function normalisePayout(value) {
+	const payout = value && typeof value === 'object' ? /** @type {any} */ (value) : {};
+	const origin = typeof payout.origin === 'string' ? payout.origin.trim().replace(/\/+$/, '') : '';
+	return { bitcoin: payout.bitcoin === true, origin: origin || DEFAULT_PAYOUT_ORIGIN };
+}
+
+/**
  * @param {string} identityId
  * @returns {{
  *   issuer: Issuer,
@@ -83,7 +109,8 @@ export function emptyIssuer(values = {}) {
  *   template: string,
  *   units: string[],
  *   defaultUnit: string,
- *   cryptoUnit: string
+ *   cryptoUnit: string,
+ *   payout: PayoutSettings
  * }}
  */
 export function defaultInvoiceSettings(identityId) {
@@ -104,7 +131,8 @@ export function defaultInvoiceSettings(identityId) {
 		// line gets `defaultUnit`, a crypto line `cryptoUnit`.
 		units: [...DEFAULT_UNITS],
 		defaultUnit: 'Stück',
-		cryptoUnit: 'Pauschale'
+		cryptoUnit: 'Pauschale',
+		payout: normalisePayout(null)
 	};
 }
 
@@ -181,7 +209,8 @@ export function normaliseInvoiceSettings(stored, identityId) {
 				defaultUnit: unitAmong(value.defaultUnit, units, defaults.defaultUnit),
 				cryptoUnit: unitAmong(value.cryptoUnit, units, defaults.cryptoUnit)
 			};
-		})()
+		})(),
+		payout: normalisePayout(value.payout)
 	};
 }
 

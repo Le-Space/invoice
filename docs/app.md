@@ -20,6 +20,7 @@ _Deutsch: [app.de.md](app.de.md)_
   - the letter: a Markdown template with an opening and a closing, previewed with an example invoice. Placeholders nobody can fill and headings nobody knows are named; so are placeholders the settings leave empty. It downloads and loads as a file, and resets to a suggestion. An issued invoice keeps the text it went out with;
   - the contact person, post code, city and country an XRechnung or ZUGFeRD needs;
   - the crypto addresses, checked for their network;
+  - "Auch in Bitcoin zahlbar" and the payout service's address (below);
   - the units offered for lines;
   - the default tax mode and payment terms;
   - the keys and the backup (below).
@@ -32,6 +33,17 @@ _Deutsch: [app.de.md](app.de.md)_
 Where a browser cannot share files (Firefox on the desktop, some Chromium builds on Linux) the button reads **Per E-Mail senden** (Send by e-mail): it downloads the files and opens a mail in the user's own mail client, to the customer's invoice address (BT-49) if there is one, with the invoice number as subject. A `mailto:` link cannot carry attachments, so the page asks to attach the downloaded files.
 
 Nothing leaves the device this way except through the app the user picks in the share sheet, or their own mail client. The app sends nothing itself.
+
+## Paying a euro invoice in Bitcoin
+
+With **"Auch in Bitcoin zahlbar"** on (Einstellungen → Zahlung in Bitcoin), a euro invoice can also be paid in Bitcoin. The invoice stays in euros; the payment page, the receiving address and everything after it belong to a payout service next to credits.le-space.de (the default address, which the settings can change).
+
+- **Issuing** a euro invoice with an amount due and a due date (not a Storno) registers it with the service first. The app sends the number, the amount due in cents, the due date and a token it draws at random (16 bytes, base64url), nothing about the customer. The link the service answers with (`…/zahlen/<token>`) is frozen into the invoice with everything else.
+- **The PDF** gets a second QR code to the right of the GiroCode, and between them the sentence "Sie können auch in Bitcoin zahlen:" with the link, clickable. A draft's preview and PDF say that issuing adds the link. An invoice without a link, and every invoice issued before, prints byte for byte as it did.
+- **If the service cannot be reached or refuses**, the invoice is issued without the link and the page says why. The bank transfer always works.
+- **A Storno** of an invoice with a link closes its payment page, at the service the invoice was registered with. If the page was paid already, the page says that the refund goes out in euros; if the service was away, the cancelled invoice has a button to close it later.
+
+Every request is signed like the apps' requests to credits: EIP-191 `personal_sign` over `ls-credits/v1`, method, path, product `payout`, address and time in seconds, by the books' secp256k1 key from the vault (the key a backup is signed with). The settings show that key's address: the service's operator allows it. The signature does not cover the body, and the service takes one signature per address and second, so the app never sends two requests in the same second (`app/src/lib/payout.js`). Payments are reported as before: Belege sees the Bitcoin payment and reports it with `record-payment`.
 
 ## Passkeys and the books' vault
 

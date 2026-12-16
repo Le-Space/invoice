@@ -4,8 +4,10 @@
  *
  * The cases of `xrechnung-fixtures.js` that matter for the hybrid: 19 %,
  * reverse charge, a Storno, and a public body, whose Leitweg-ID makes the
- * profile XRECHNUNG instead of EN 16931. Every name, address, number and
- * account is invented.
+ * profile XRECHNUNG instead of EN 16931. And the 19 % case once more with a
+ * payment page in Bitcoin (Le-Space/invoice#88), whose clickable link has to
+ * leave the PDF a PDF/A-3B. Every name, address, number, account and link is
+ * invented.
  *
  * Writes `<name>.pdf` into `<directory>/pdf`, and the XML read back out of
  * each PDF into `<directory>/xml/<profile>/<name>.xml`, so KoSIT checks what
@@ -31,12 +33,29 @@ const ZUGFERD_CASES = [
 
 /** @returns {{ name: string, invoice: any }[]} */
 export function fixtures() {
-	return xrechnungFixtures()
+	const cases = xrechnungFixtures()
 		.filter(({ name }) => ZUGFERD_CASES.includes(name))
 		.map(({ name, invoice }) => ({
 			name,
 			invoice: { ...invoice, customer: { ...invoice.customer, eInvoice: 'zugferd' } }
 		}));
+	const standard = cases.find(({ name }) => name === '01-standard-19');
+	if (!standard) return cases;
+	const token = 'AAAAAAAAAAAAAAAAAAAAAA';
+	return [
+		...cases,
+		{
+			name: '08-standard-19-bitcoin-link',
+			invoice: {
+				...standard.invoice,
+				paymentPage: {
+					url: `https://pay.example.org/zahlen/${token}`,
+					token,
+					service: 'https://pay.example.org'
+				}
+			}
+		}
+	];
 }
 
 /** The printed invoice's words, from the core's German catalogue. */

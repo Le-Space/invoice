@@ -134,7 +134,15 @@
 				<p class="text-xs">{m.payCode.caption}</p>
 				<p class="text-xs break-all text-faint">{m.payCode.address}</p>
 			{/if}
-			{#if m.giro || m.payCode}
+			{#if m.payPage}
+				<p data-testid="preview-pay-page">{m.payPage.sentence}</p>
+				{#if m.payPage.url}
+					<p class="text-xs font-medium break-all">{m.payPage.url}</p>
+				{:else}
+					<p class="text-xs text-faint">{m.payPage.pending}</p>
+				{/if}
+			{/if}
+			{#if m.giro || m.payCode || m.payPage?.url}
 				<p class="text-xs text-faint">{t('invoice.app.editor.previewQr')}</p>
 			{/if}
 		</div>

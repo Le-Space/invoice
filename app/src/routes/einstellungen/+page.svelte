@@ -13,6 +13,7 @@
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
 	import { saveSettings } from '#lib/invoices.js';
+	import { payoutOrigin } from '#lib/payout.js';
 	import KeysSection from '#lib/KeysSection.svelte';
 	import BackupSection from '#lib/BackupSection.svelte';
 
@@ -71,6 +72,9 @@
 	/** @param {string} key @param {string} currency */
 	const invalid = (key, currency) =>
 		Boolean(form?.issuer.crypto[key]?.trim()) && !payToAddress(currency, form.issuer.crypto);
+
+	/** The payout service's address, flagged when the app would not talk to it. */
+	let payoutInvalid = $derived(Boolean(form?.payout?.origin) && !payoutOrigin(form.payout.origin));
 
 	let series = $derived(app.settings && app.did ? circleOf(app.settings, app.did)?.pattern : '');
 
@@ -305,6 +309,39 @@
 					{/if}
 				</label>
 			{/each}
+		</fieldset>
+
+		<fieldset class={box} data-testid="payout-settings">
+			<legend class={legend}>{t('invoice.app.settings.payout')}</legend>
+			<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.payoutHint')}</p>
+			<label class="flex items-center gap-2 text-sm sm:col-span-2"
+				><input
+					type="checkbox"
+					bind:checked={form.payout.bitcoin}
+					data-testid="payout-bitcoin"
+				/>{t('invoice.app.settings.payoutBitcoin')}</label
+			>
+			<label class="text-sm sm:col-span-2"
+				><span class={label}>{t('invoice.app.settings.payoutOrigin')}</span>
+				<input
+					class="{input} font-mono {payoutInvalid ? 'border-danger' : ''}"
+					bind:value={form.payout.origin}
+					spellcheck="false"
+					inputmode="url"
+					data-testid="payout-origin"
+				/>
+				{#if payoutInvalid}
+					<span class="text-xs text-danger" data-testid="payout-origin-invalid"
+						>{t('invoice.app.settings.payoutOriginInvalid')}</span
+					>
+				{/if}
+			</label>
+			{#if app.backup.address}
+				<p class="text-xs text-faint sm:col-span-2">
+					{t('invoice.app.settings.payoutAddress')}
+					<code class="break-all text-text" data-testid="payout-address">{app.backup.address}</code>
+				</p>
+			{/if}
 		</fieldset>
 
 		<fieldset class={box}>

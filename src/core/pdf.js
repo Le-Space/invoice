@@ -539,14 +539,19 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		y -= 6;
 	}
 
-	// How to pay, with the code that fills the transfer in.
-	room(110);
+	// How to pay, with the code that fills the transfer in. A payment page
+	// in Bitcoin (Le-Space/invoice#88) adds a sentence and a link to the text,
+	// which then needs more room.
+	room(model.payPage ? 170 : 110);
 	y -= 10;
 	// The GiroCode for euros, a wallet's code for a crypto currency: one or
 	// the other, in the same place.
 	const scan = model.giro ?? model.payCode;
 	const textLeft = scan ? 190 : MARGIN.left;
-	const textWidth = A4.width - MARGIN.right - textLeft;
+	// The payment page's code stands at the right edge, the text between the
+	// two codes. Without a payment page the text is as wide as it always was.
+	const pageCode = model.payPage?.url ? 96 : 0;
+	const textWidth = A4.width - MARGIN.right - textLeft - (pageCode ? pageCode + 16 : 0);
 	/** Where the QR code ends, so whatever follows starts below it. */
 	let giroBottom = null;
 	if (scan) {
@@ -558,6 +563,16 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		y = top - code - 11;
 		write(scan.caption, { x: MARGIN.left, size: SIZE.small, font: bold, color: faint });
 		giroBottom = y - 6;
+		y = resume;
+	}
+	if (model.payPage && pageCode) {
+		const top = y + 6;
+		const x = A4.width - MARGIN.right - pageCode;
+		await drawQrCode(page, model.payPage.url, { x, top, size: pageCode, ink });
+		const resume = y;
+		y = top - pageCode - 11;
+		write(model.payPage.caption, { x, size: SIZE.small, font: bold, color: faint });
+		giroBottom = giroBottom === null ? y - 6 : Math.min(giroBottom, y - 6);
 		y = resume;
 	}
 	for (const line of wrap(model.payment, regular, SIZE.body, textWidth)) {
@@ -576,6 +591,27 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		y -= 4;
 		for (const line of wrap(scan.hint, regular, SIZE.small, textWidth)) {
 			write(line, { x: textLeft, size: SIZE.small, color: faint });
+			y -= 12;
+		}
+	}
+
+	// The payment page: the sentence, and the link under it, clickable — or,
+	// on a draft, that issuing adds the link. Its code is drawn above, at the
+	// right edge.
+	if (model.payPage) {
+		const { sentence, url, pending } = model.payPage;
+		y -= 6;
+		for (const line of wrap(sentence, regular, SIZE.body, textWidth)) {
+			write(line, { x: textLeft, size: SIZE.body });
+			y -= 14;
+		}
+		const font = url ? bold : regular;
+		for (const line of wrap(url || pending, font, SIZE.small, textWidth)) {
+			write(line, { x: textLeft, size: SIZE.small, font, color: url ? ink : faint });
+			if (url) {
+				const end = textLeft + font.widthOfTextAtSize(encodable(line, embedded), SIZE.small);
+				linkTo(pdf, lib, page, url, [textLeft, y - 2, end, y + SIZE.small]);
+			}
 			y -= 12;
 		}
 	}
@@ -699,6 +735,29 @@ async function embedLogo(pdf, dataUrl) {
 		// A logo that cannot be read is not a reason to withhold the invoice.
 	}
 	return null;
+}
+
+/**
+ * Make a rectangle of the page a link to `url`: a Link annotation with a URI
+ * action, printable (`F` 4) and without a border, as PDF/A allows it — a
+ * ZUGFeRD PDF stays one.
+ *
+ * @param {any} pdf
+ * @param {any} lib pdf-lib
+ * @param {any} page
+ * @param {string} url
+ * @param {[number, number, number, number]} rect x1, y1, x2, y2
+ */
+function linkTo(pdf, lib, page, url, rect) {
+	const annotation = pdf.context.obj({
+		Type: 'Annot',
+		Subtype: 'Link',
+		Rect: rect,
+		Border: [0, 0, 0],
+		F: 4,
+		A: { Type: 'Action', S: 'URI', URI: lib.PDFString.of(url) }
+	});
+	page.node.addAnnot(pdf.context.register(annotation));
 }
 
 /**

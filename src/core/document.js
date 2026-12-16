@@ -338,6 +338,15 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		/** The code a wallet scans, for an invoice in a crypto currency. */
 		payCode,
 		/**
+		 * The payment page a euro invoice can also be paid at in Bitcoin
+		 * (Le-Space/invoice#88): the sentence, the link, and the caption under
+		 * its code. Only where the invoice carries one — frozen at issuing, or
+		 * on a draft the empty one issuing will fill in (`pending`, no link to
+		 * draw yet). Never on a Storno or in another currency; an invoice
+		 * without one is drawn exactly as before.
+		 */
+		payPage: payPageOf(invoice, labels),
+		/**
 		 * The three lines every page carries at its foot; a line nobody filled
 		 * in is left out rather than printed as a bare label.
 		 *
@@ -387,6 +396,30 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 			totals: [{ label: labels.amountDue, value: money(totals.due), due: true }],
 			payCode
 		})
+	};
+}
+
+/**
+ * The payment page of a euro invoice, as the document shows it, or null.
+ *
+ * @param {any} invoice upgraded
+ * @param {Labels} labels
+ * @returns {{ sentence: string, url: string, caption: string, pending: string } | null}
+ */
+function payPageOf(invoice, labels) {
+	const page = invoice.paymentPage;
+	if (!page || typeof page !== 'object' || invoice.cancels || invoice.currency !== VAT_CURRENCY) {
+		return null;
+	}
+	const url = typeof page.url === 'string' && /^https?:\/\//.test(page.url) ? page.url : '';
+	// An issued invoice without a usable link shows none; a draft says that
+	// issuing adds it.
+	if (!url && invoice.state === 'issued') return null;
+	return {
+		sentence: String(labels.payPage ?? ''),
+		url,
+		caption: String(labels.payPageCaption ?? ''),
+		pending: url ? '' : String(labels.payPagePending ?? '')
 	};
 }
 
