@@ -10,7 +10,7 @@ import {
 	upgradeInvoice
 } from '@le-space/invoice/records';
 import { paidUnits, paymentStatus } from '@le-space/invoice/payments';
-import { applyChainTemplate, chainTemplateText } from '@le-space/invoice/chain-templates';
+import { withNetworkNotice } from '@le-space/invoice/template';
 import { nextNumberFor } from '@le-space/invoice/settings';
 import { setSetting } from './store/settings.js';
 
@@ -30,16 +30,15 @@ function forStore(draft) {
 }
 
 /**
- * A new draft, with the settings' tax mode and payment terms, set up for a
- * chain when a template is chosen.
+ * A new draft in euros, with the settings' tax mode and payment terms. Its
+ * currency and network are chosen in the draft itself.
  *
  * @param {Store} store
  * @param {any} settings normalised invoice settings
- * @param {{ templateId?: string | null, language?: 'de' | 'en' }} [options]
  */
-export async function createDraft(store, settings, { templateId = null, language = 'de' } = {}) {
+export async function createDraft(store, settings) {
 	/** @type {any} */
-	let draft = {
+	const draft = {
 		...emptyDraft({ taxMode: settings?.taxMode ?? 'standard' }),
 		paymentTermsDays: settings?.paymentTermsDays ?? 14
 	};
@@ -50,8 +49,7 @@ export async function createDraft(store, settings, { templateId = null, language
 			unit: settings.defaultUnit
 		}));
 	}
-	if (templateId) draft = applyChainTemplate(draft, templateId, { language });
-	return store.invoices.put({ ...forStore(draft), chainTemplate: templateId });
+	return store.invoices.put(forStore(draft));
 }
 
 /**
@@ -120,8 +118,10 @@ export function today(date = new Date()) {
 
 /**
  * Issue a draft: the next number of this passkey's circle, the issuer from the
- * settings, and the wording of its chain template or of the settings — all of
- * it frozen by `issue` (records.js), which refuses a draft with problems.
+ * settings, and the wording of the settings, with the sentence on currency and
+ * network added when it is paid on a chain — all of it frozen by `issue`
+ * (records.js), which refuses a draft with problems. A draft made from one of
+ * the chain templates the app once offered is issued the same way.
  *
  * @param {Store} store
  * @param {{ draft: any, settings: any, did: string, invoices: any[], now?: Date, language?: 'de' | 'en' }} params
@@ -134,15 +134,13 @@ export async function issueDraft(
 		.filter((invoice) => invoice.state === 'issued' && invoice.number)
 		.map((invoice) => invoice.number);
 	const number = nextNumberFor(settings, did, numbers, now);
-	const template = draft.chainTemplate
-		? chainTemplateText(draft.chainTemplate, language)
-		: (settings.template ?? '');
-	const issued = issue(upgradeInvoice(draft), {
+	const upgraded = upgradeInvoice(draft);
+	const issued = issue(upgraded, {
 		number,
 		issuer: settings.issuer,
 		issuedBy: did,
 		issuedAt: now.toISOString(),
-		template
+		template: withNetworkNotice(settings.template ?? '', upgraded, { language })
 	});
 	return store.invoices.put(issued);
 }
@@ -156,7 +154,7 @@ export async function issueDraft(
  */
 export async function draftCancellation(store, issued) {
 	const draft = cancellationFor(upgradeInvoice(issued));
-	return store.invoices.put({ ...forStore(draft), chainTemplate: issued.chainTemplate ?? null });
+	return store.invoices.put(forStore(draft));
 }
 
 /**

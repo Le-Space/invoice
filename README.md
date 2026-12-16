@@ -10,7 +10,7 @@ This repository continues the invoice chapter `invoice01` of [Le-Space/simple-to
 ## What works
 
 - **Invoices in euros and in crypto** (BTC, ETH, USDC, POL, NYM, AKT):
-  - a draft editor and chain templates;
+  - a draft editor, with currency and network chosen in the draft;
   - issuing with the next number of this passkey's circle;
   - the PDF with a GiroCode or a payment code;
   - a Storno;

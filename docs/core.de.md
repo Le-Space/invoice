@@ -14,7 +14,7 @@ Die App baut auf diesen Modulen auf ([app.de.md](app.de.md)).
 | `money.js`                           | Ganzzahlige kleinste Einheiten als Zeichenketten, einmal gerundet, Summen je Steuersatz, Umsatzsteuer in Euro         |
 | `customers.js`, `settings.js`        | Kundenverzeichnis und Angaben des Ausstellers                                                                         |
 | `document.js`, `labels.js`           | Das Dokumentmodell, aus dem ein PDF gezeichnet wird, und die Wörter, die es braucht                                   |
-| `template.js`                        | Anschreiben und Schluss aus einer Markdown-Vorlage, die dem Nutzer gehört                                             |
+| `template.js`                        | Anschreiben und Schluss aus einer Markdown-Vorlage, die dem Nutzer gehört; der Satz zu Währung und Netz bei Chains    |
 | `pdf.js`                             | Das PDF (pdf-lib, eingebettete DejaVu-Schrift)                                                                        |
 | `girocode.js`                        | EPC069-12-GiroCode für eine SEPA-Überweisung                                                                          |
 | `bip21.js`                           | BIP-21-URI für eine Bitcoin-Zahlung, mit geprüfter Adress-Prüfsumme                                                   |
@@ -22,7 +22,6 @@ Die App baut auf diesen Modulen auf ([app.de.md](app.de.md)).
 | `crypto-lines.js`                    | Rechnungspositionen aus Krypto-Transaktionen, wie Belege sie bucht, mit ihrer Quelle an der Position                  |
 | `payment-code.js`                    | Der Code einer Krypto-Rechnung: BIP-21, EIP-681 (ETH, POL, USDC) oder die Adresse (NYM, AKT)                          |
 | `networks.js`                        | Die Chains, auf denen eine Krypto-Rechnung bezahlt wird, mit Beleges Chain-IDs und USDC-Verträgen                     |
-| `chain-templates.js`                 | Vorlagen je Chain: Währung, Netz, übliche Positionen und ein Anschreiben (NYM, AKT, BTC, ETH, USDC auf Base)          |
 | `eigenbeleg.js`, `eigenbeleg-pdf.js` | Eigenbelege für UCEP `create-eigenbeleg`: geprüfte Angaben, ein eigener Nummernkreis, das PDF                         |
 | `payments.js`                        | Gemeldete Zahlungen zu einer ausgestellten Rechnung (UCEP `record-payment`): nach Referenz, Teilzahlungen, Fälligkeit |
 | `duplicates.js`                      | Eine Nummer auf zwei Rechnungen wird gemeldet, nicht umnummeriert                                                     |

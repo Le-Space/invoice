@@ -44,12 +44,15 @@ test('a USDC invoice from a template, issued, printed and sealed', async ({ page
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status')).toContainText('Gespeichert');
 
-	// A draft from the USDC template: currency and network.
+	// A new draft starts in euros; currency and network are chosen in the draft.
 	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
-	await expect(page.getByTestId('new-template').locator('option[value="nym-node"]')).toHaveCount(0);
-	await page.getByTestId('new-template').selectOption('usdc-base');
+	await expect(page.getByTestId('new-template')).toHaveCount(0);
 	await page.getByTestId('new-invoice').click();
 	await expect(page.getByTestId('draft-editor')).toBeVisible();
+	await expect(page.getByTestId('currency')).toHaveValue('EUR');
+	await expect(page.getByTestId('network')).toHaveCount(0);
+	await page.getByTestId('currency').selectOption('USDC');
+	await page.getByTestId('network').selectOption('base');
 	await expect(page.getByTestId('currency')).toHaveValue('USDC');
 	await expect(page.getByTestId('network')).toHaveValue('base');
 	await expect(page.getByTestId('currency').locator('option[value="NYM"]')).toHaveCount(0);

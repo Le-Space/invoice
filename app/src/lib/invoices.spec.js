@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
-import { emptyLine } from '@le-space/invoice/records';
+import { emptyLine, setCurrency } from '@le-space/invoice/records';
 import {
 	createDraft,
 	draftCancellation,
@@ -56,21 +56,11 @@ describe('the invoice actions', () => {
 		expect(draft).toMatchObject({ state: 'draft', taxMode: 'kleinunternehmer', currency: 'EUR' });
 	});
 
-	it('set a draft up for a chain from a template', async () => {
-		const draft = await createDraft(store, settings, { templateId: 'usdc-base' });
-		expect(draft).toMatchObject({
-			currency: 'USDC',
-			decimals: 6,
-			network: 'base',
-			chainTemplate: 'usdc-base',
-			lines: [expect.objectContaining({ description: '' })]
-		});
-	});
-
 	it('issue a draft with the next number of this passkey’s circle, and never rewrite it', async () => {
-		const draft = await createDraft(store, settings, { templateId: 'usdc-base' });
+		const draft = await createDraft(store, settings);
 		const ready = await saveDraft(store, {
-			...draft,
+			...setCurrency(/** @type {any} */ (draft), 'USDC'),
+			network: 'base',
 			customer,
 			lines: [{ ...draft.lines[0], description: 'Serverbetrieb', unitPrice: '12500000' }]
 		});
@@ -79,6 +69,7 @@ describe('the invoice actions', () => {
 		expect(issued.state).toBe('issued');
 		expect(issued.id).toBe(draft.id);
 		expect(issued.number).toMatch(/^2026-\d{5}-001$/);
+		// Without a letter of its own, the sentence on currency and network is the letter.
 		expect(issued.template).toContain('im Netzwerk **{{netzwerk}}**');
 		await expect(saveDraft(store, { ...issued, notes: 'changed' })).rejects.toThrow(
 			/not rewritten/
@@ -97,6 +88,38 @@ describe('the invoice actions', () => {
 			now
 		});
 		expect(next.number).toMatch(/-002$/);
+	});
+
+	it('issue with the settings’ letter, and add the network to it only when paid on a chain', async () => {
+		const lettered = {
+			...settings,
+			template: '## Anschreiben\n\nGuten Tag,\n\n## Schluss\n\nViele Grüße'
+		};
+		const ready = async (/** @type {(draft: any) => any} */ change) =>
+			saveDraft(store, {
+				...change(await createDraft(store, lettered)),
+				customer,
+				lines: [emptyLine({ description: 'Serverbetrieb', unitPrice: '10000' })]
+			});
+		const euros = await issueDraft(store, {
+			draft: await ready((draft) => draft),
+			settings: lettered,
+			did: DID,
+			invoices: []
+		});
+		expect(euros.template).toBe(lettered.template);
+
+		const onChain = await issueDraft(store, {
+			draft: await ready((draft) => ({ ...setCurrency(draft, 'ETH'), network: 'base' })),
+			settings: lettered,
+			did: DID,
+			invoices: [euros]
+		});
+		expect(onChain.template).toContain('Guten Tag,');
+		expect(onChain.template).toContain(
+			'Zahlbar in **{{waehrung}}** im Netzwerk **{{netzwerk}}** – eine Zahlung in einem anderen Netzwerk kommt bei uns nicht an.'
+		);
+		expect(onChain.template).toContain('## Schluss\n\nViele Grüße');
 	});
 
 	it('refuse to issue a draft with problems', async () => {

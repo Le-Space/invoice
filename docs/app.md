@@ -11,7 +11,7 @@ _Deutsch: [app.de.md](app.de.md)_
   - for a customer who gets one, an XRechnung beside the PDF, or a ZUGFeRD PDF with the XML inside ([e-invoices.md](e-invoices.md));
   - sharing an issued invoice (below).
 
-  A new invoice can start from a chain template (NYM, AKT, BTC, ETH, USDC on Base).
+  A new invoice starts in euros; its currency and network are chosen in the draft. An invoice paid on a chain adds one sentence to the letter: in which currency and on which network to pay.
 
 - **Einstellungen:**
   - the issuer and the bank;

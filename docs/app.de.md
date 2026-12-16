@@ -11,7 +11,7 @@ _English: [app.md](app.md)_
   - für einen Kunden, der eine bekommt, eine XRechnung neben dem PDF oder ein ZUGFeRD-PDF mit dem XML darin ([e-invoices.de.md](e-invoices.de.md));
   - das Teilen einer ausgestellten Rechnung (unten).
 
-  Eine neue Rechnung kann mit einer Chain-Vorlage beginnen (NYM, AKT, BTC, ETH, USDC auf Base).
+  Eine neue Rechnung beginnt in Euro; Währung und Netzwerk werden im Entwurf gewählt. Eine Rechnung, die auf einer Chain bezahlt wird, ergänzt das Anschreiben um einen Satz: in welcher Währung und in welchem Netzwerk zu zahlen ist.
 
 - **Einstellungen:**
   - Aussteller und Bank;

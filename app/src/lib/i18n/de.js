@@ -223,8 +223,6 @@ export default {
 				heading: 'Rechnungen',
 				empty: 'Noch keine Rechnung. Leg die erste an.',
 				new: 'Neue Rechnung',
-				fromTemplate: 'Vorlage',
-				noTemplate: 'Ohne Vorlage (Euro)',
 				draft: 'Entwurf',
 				eigenbeleg: 'Eigenbeleg',
 				issued: 'Ausgestellt',
