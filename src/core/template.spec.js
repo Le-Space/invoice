@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import de from '../i18n/de.json';
+import { documentModel } from './document.js';
+import { labelsFrom } from './labels.spec-helpers.js';
+import { draftProblems, emptyDraft, emptyLine, issue, setCurrency } from './records.js';
 import {
 	TEMPLATE_BLOCKS,
 	fillPlaceholders,
 	parseTemplate,
 	renderBlock,
-	templateContext
+	templateContext,
+	withNetworkNotice
 } from './template.js';
 
 describe('parseTemplate', () => {
@@ -121,5 +126,110 @@ describe('renderBlock', () => {
 	it('is empty for an empty block', () => {
 		expect(renderBlock('')).toEqual([]);
 		expect(renderBlock('   \n\n  ')).toEqual([]);
+	});
+});
+
+describe('withNetworkNotice', () => {
+	const LETTER =
+		'## Anschreiben\n\nSehr geehrte Damen und Herren,\n\nanbei unsere Rechnung.\n\n## Schluss\n\nMit freundlichen Grüßen';
+	const NOTICE =
+		'Zahlbar in **{{waehrung}}** im Netzwerk **{{netzwerk}}** – eine Zahlung in einem anderen Netzwerk kommt bei uns nicht an.';
+
+	it('adds the currency and the network at the end of the letter, and keeps the closing', () => {
+		const { blocks, unknown } = parseTemplate(withNetworkNotice(LETTER, { network: 'base' }));
+		expect(unknown).toEqual([]);
+		expect(blocks.intro).toBe(
+			`Sehr geehrte Damen und Herren,\n\nanbei unsere Rechnung.\n\n${NOTICE}`
+		);
+		expect(blocks.closing).toBe('Mit freundlichen Grüßen');
+	});
+
+	it('makes the sentence the letter when there is none', () => {
+		const { blocks } = parseTemplate(withNetworkNotice('', { network: 'bitcoin' }));
+		expect(blocks).toEqual({ intro: NOTICE });
+	});
+
+	it('writes English with English headings', () => {
+		const { blocks } = parseTemplate(
+			withNetworkNotice('Dear Sir or Madam,', { network: 'ethereum' }, { language: 'en' })
+		);
+		expect(blocks.intro).toBe(
+			'Dear Sir or Madam,\n\nPayable in **{{currency}}** on the **{{network}}** network – a payment on any other network does not reach us.'
+		);
+	});
+
+	it('leaves the template as it is for euros, for a Storno, and where it names the network itself', () => {
+		expect(withNetworkNotice(LETTER, { network: null })).toBe(LETTER);
+		expect(withNetworkNotice(LETTER, {})).toBe(LETTER);
+		expect(withNetworkNotice(LETTER, { network: 'base', cancels: '2026-00000-001' })).toBe(LETTER);
+		const own = 'Bitte zahlen Sie im Netzwerk {{ netzwerk }}.';
+		expect(withNetworkNotice(own, { network: 'base' })).toBe(own);
+		expect(withNetworkNotice('Pay on {{network}}.', { network: 'base' })).toBe(
+			'Pay on {{network}}.'
+		);
+	});
+});
+
+describe('an invoice paid on a chain', () => {
+	// Test vectors of BIP-173 and EIP-55.
+	const ISSUER = {
+		name: 'Wolkenfabrik Hosting UG',
+		address: 'Musterstraße 1\n12345 Musterstadt',
+		crypto: {
+			btc: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+			eth: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
+		}
+	};
+	const CUSTOMER = {
+		name: 'Stromwerk Test AG',
+		address: 'Beispielweg 2\n54321 Beispielstadt',
+		vatId: 'NL000000000B01'
+	};
+	/** @param {any} invoice */
+	const letterOf = (invoice) =>
+		documentModel(invoice, labelsFrom(de)).intro.map((/** @type {any} */ block) =>
+			block.runs.map((/** @type {any} */ run) => run.text).join('')
+		);
+
+	it('says the currency and the network in its letter, and is paid to the address on that network', () => {
+		const draft = {
+			...setCurrency(emptyDraft({ issueDate: '2026-09-24' }), 'USDC'),
+			network: 'base',
+			customer: CUSTOMER,
+			taxMode: /** @type {const} */ ('reverse-charge'),
+			lines: [emptyLine({ description: 'Beratung', quantity: 2, unitPrice: '50000000' })]
+		};
+		expect(draftProblems(draft, { issuer: ISSUER })).toEqual([]);
+		const invoice = issue(draft, {
+			number: '2026-00000-001',
+			issuer: ISSUER,
+			issuedBy: 'did',
+			template: withNetworkNotice('## Anschreiben\n\nGuten Tag,', draft)
+		});
+		const model = documentModel(invoice, labelsFrom(de));
+		expect(model.missingPlaceholders).toEqual([]);
+		expect(letterOf(invoice)).toEqual([
+			'Guten Tag,',
+			'Zahlbar in USDC im Netzwerk Base – eine Zahlung in einem anderen Netzwerk kommt bei uns nicht an.'
+		]);
+		expect(model.payCode?.payload).toMatch(
+			/^ethereum:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913@8453\//
+		);
+	});
+
+	it('fills every placeholder in English too', () => {
+		const draft = {
+			...setCurrency(emptyDraft({ issueDate: '2026-09-24' }), 'ETH'),
+			customer: { ...CUSTOMER, vatId: '' },
+			taxMode: /** @type {const} */ ('kleinunternehmer'),
+			lines: [emptyLine({ description: 'Consulting', unitPrice: '12500000' })]
+		};
+		const invoice = issue(draft, {
+			number: '2026-00000-002',
+			issuer: ISSUER,
+			issuedBy: 'did',
+			template: withNetworkNotice('', draft, { language: 'en' })
+		});
+		expect(documentModel(invoice, labelsFrom(de)).missingPlaceholders).toEqual([]);
 	});
 });

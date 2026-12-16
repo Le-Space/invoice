@@ -14,7 +14,7 @@ The app is built on these modules ([app.md](app.md)).
 | `money.js`                           | Integer smallest units as strings, rounding once, totals per VAT rate, VAT in euros                                 |
 | `customers.js`, `settings.js`        | Customer directory and issuer settings                                                                              |
 | `document.js`, `labels.js`           | The document model a PDF is drawn from, and the words it needs                                                      |
-| `template.js`                        | Letter and closing from a Markdown template the reader owns                                                         |
+| `template.js`                        | Letter and closing from a Markdown template the reader owns; the sentence on currency and network for chains        |
 | `pdf.js`                             | The PDF (pdf-lib, embedded DejaVu font)                                                                             |
 | `girocode.js`                        | EPC069-12 GiroCode for a SEPA transfer                                                                              |
 | `bip21.js`                           | BIP-21 URI for a Bitcoin payment, address checksum checked                                                          |
@@ -22,7 +22,6 @@ The app is built on these modules ([app.md](app.md)).
 | `crypto-lines.js`                    | Invoice lines from crypto transactions as Belege books them, with their source kept on the line                     |
 | `payment-code.js`                    | The code a crypto invoice carries: BIP-21, EIP-681 (ETH, POL, USDC) or the address (NYM, AKT)                       |
 | `networks.js`                        | The chains a crypto invoice is paid on, with Belege's chain ids and USDC contracts                                  |
-| `chain-templates.js`                 | Templates per chain: currency, network, usual lines and a letter (NYM, AKT, BTC, ETH, USDC on Base)                 |
 | `eigenbeleg.js`, `eigenbeleg-pdf.js` | Self-issued receipts (Eigenbelege) for UCEP `create-eigenbeleg`: checked arguments, their own number range, the PDF |
 | `payments.js`                        | Payments reported for an issued invoice (UCEP `record-payment`): by reference, part payments, due day               |
 | `duplicates.js`                      | One number on two invoices is reported, not renumbered                                                              |

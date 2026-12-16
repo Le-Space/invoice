@@ -29,6 +29,7 @@ A crypto invoice names the network it is paid on (`networks.js`): USDC and
 Ether exist on several chains, and a payment on the wrong one does not arrive.
 The code, the address line and the letter say it. Invoices from before networks
 are read as paid on the first network of their currency (Ethereum for ETH and
-USDC). `applyChainTemplate` sets a draft up for a chain — currency, decimals,
-network, the usual lines — and `chainTemplateText` gives the letter to issue
-it with, in German or English.
+USDC). `withNetworkNotice` (`template.js`) adds one sentence to the reader's
+letter when an invoice is issued on a chain — in which currency and on which
+network to pay, in German or English — unless the letter names the network
+itself.

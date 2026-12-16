@@ -31,9 +31,10 @@ const KEY = {
 /** @param {import('@playwright/test').Page} page @param {string} customer */
 async function issue(page, customer) {
 	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
-	await page.getByTestId('new-template').selectOption('usdc-base');
 	await page.getByTestId('new-invoice').click();
 	await expect(page.getByTestId('draft-editor')).toBeVisible();
+	await page.getByTestId('currency').selectOption('USDC');
+	await page.getByTestId('network').selectOption('base');
 	await page.getByTestId('customer-name').fill(customer);
 	await page.getByTestId('customer-address').fill('Beispielweg 2\n54321 Beispielstadt');
 	await page.getByTestId('line-description').fill('Serverbetrieb');

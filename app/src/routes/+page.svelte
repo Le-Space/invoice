@@ -1,7 +1,6 @@
 <script>
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { CHAIN_TEMPLATES } from '@le-space/invoice/chain-templates';
 	import { invoiceTotals, moneyUnit } from '@le-space/invoice/records';
 	import { formatMoney } from '@le-space/invoice/money';
 	import { formatDay } from '@le-space/invoice/document';
@@ -11,7 +10,6 @@
 	import { createDraft } from '#lib/invoices.js';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 
-	let templateId = $state('');
 	let busy = $state(false);
 
 	/** @param {any} invoice */
@@ -39,7 +37,7 @@
 		if (!store || busy) return;
 		busy = true;
 		try {
-			const draft = await createDraft(store, app.settings, { templateId: templateId || null });
+			const draft = await createDraft(store, app.settings);
 			await goto(resolve('/rechnung/[id]', { id: draft.id }));
 		} finally {
 			busy = false;
@@ -50,28 +48,13 @@
 <section data-testid="invoice-list">
 	<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
 		<h1 class="text-lg font-semibold text-heading">{t('invoice.app.list.heading')}</h1>
-		<div class="flex flex-wrap items-end gap-2">
-			<label class="text-sm text-text">
-				<span class="block text-xs text-faint">{t('invoice.app.list.fromTemplate')}</span>
-				<select
-					bind:value={templateId}
-					class="rounded-md border border-border bg-surface px-2 py-1.5 text-sm"
-					data-testid="new-template"
-				>
-					<option value="">{t('invoice.app.list.noTemplate')}</option>
-					{#each CHAIN_TEMPLATES as template (template.id)}
-						<option value={template.id}>{template.name.de}</option>
-					{/each}
-				</select>
-			</label>
-			<button
-				type="button"
-				class="rounded-md bg-coral-700 px-4 py-2 text-sm font-medium text-white hover:bg-coral-800 disabled:opacity-50"
-				disabled={busy}
-				onclick={newInvoice}
-				data-testid="new-invoice">{t('invoice.app.list.new')}</button
-			>
-		</div>
+		<button
+			type="button"
+			class="rounded-md bg-coral-700 px-4 py-2 text-sm font-medium text-white hover:bg-coral-800 disabled:opacity-50"
+			disabled={busy}
+			onclick={newInvoice}
+			data-testid="new-invoice">{t('invoice.app.list.new')}</button
+		>
 	</div>
 
 	{#if app.invoices.length === 0}

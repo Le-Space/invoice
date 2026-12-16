@@ -77,6 +77,55 @@ export function parseTemplate(markdown) {
 }
 
 /**
+ * The sentence an invoice paid on a chain adds to the letter, because a
+ * payment on another network does not arrive. Placeholders, so it reads in the
+ * invoice's own currency and network.
+ */
+const NETWORK_NOTICE = {
+	de: 'Zahlbar in **{{waehrung}}** im Netzwerk **{{netzwerk}}** – eine Zahlung in einem anderen Netzwerk kommt bei uns nicht an.',
+	en: 'Payable in **{{currency}}** on the **{{network}}** network – a payment on any other network does not reach us.'
+};
+
+/** The headings a template is written back with. */
+const BLOCK_HEADINGS = {
+	de: { intro: 'Anschreiben', closing: 'Schluss' },
+	en: { intro: 'Letter', closing: 'Closing' }
+};
+
+/**
+ * The wording an invoice is issued with: the reader's own template, and, for
+ * an invoice paid on a chain, one sentence more at the end of its letter that
+ * says in which currency and on which network to pay. Without a letter of its
+ * own, that sentence is the letter.
+ *
+ * A template that already names the network keeps its own wording, and a
+ * Storno, which nobody pays, gets no such sentence. Only the blocks the
+ * invoice prints are written back; text under a heading nobody knows was
+ * never printed and stays out.
+ *
+ * @param {string} markdown the reader's template
+ * @param {{ network?: string | null, cancels?: string | null }} invoice
+ * @param {{ language?: 'de' | 'en' }} [options]
+ * @returns {string}
+ */
+export function withNetworkNotice(markdown, invoice, { language = 'de' } = {}) {
+	const own = String(markdown ?? '');
+	if (!invoice?.network || invoice.cancels || /\{\{\s*(netzwerk|network)\s*\}\}/.test(own)) {
+		return own;
+	}
+	const { blocks } = parseTemplate(own);
+	const headings = BLOCK_HEADINGS[language] ?? BLOCK_HEADINGS.de;
+	const notice = NETWORK_NOTICE[language] ?? NETWORK_NOTICE.de;
+	const lines = [
+		`## ${headings.intro}`,
+		'',
+		blocks.intro ? `${blocks.intro}\n\n${notice}` : notice
+	];
+	if (blocks.closing) lines.push('', `## ${headings.closing}`, '', blocks.closing);
+	return `${lines.join('\n')}\n`;
+}
+
+/**
  * The values a template may refer to, under German and English names.
  *
  * @param {any} model the document model
