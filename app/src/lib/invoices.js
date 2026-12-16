@@ -14,6 +14,7 @@ import { paidUnits, paymentStatus } from '@le-space/invoice/payments';
 import { withNetworkNotice } from '@le-space/invoice/template';
 import { nextNumberFor } from '@le-space/invoice/settings';
 import { setSetting } from './store/settings.js';
+import { PayoutError, paymentPageRequest } from './payout.js';
 
 /** @typedef {import('./store/repository.js').Collection} Collection */
 /** @typedef {{ invoices: Collection, settings: Collection }} Store */
@@ -118,24 +119,60 @@ export function today(date = new Date()) {
 }
 
 /**
+ * What went wrong with the payout service while issuing, for the page to
+ * say; the invoice was issued all the same.
+ *
+ * - `register`: the invoice went out without the link to the payment page.
+ * - `cancel`: the Storno is issued, but the cancelled invoice's payment page
+ *   is still open (or, with `PAID`, was paid already).
+ *
+ * @typedef {{ step: 'register' | 'cancel', code: string, message: string, number: string }} PayoutWarning
+ */
+
+/**
  * Issue a draft: the next number of this passkey's circle, the issuer from the
  * settings, and the wording of the settings, with the sentence on currency and
  * network added when it is paid on a chain — all of it frozen by `issue`
  * (records.js), which refuses a draft with problems. A draft made from one of
  * the chain templates the app once offered is issued the same way.
  *
+ * With `payout` (Le-Space/invoice#88), a euro invoice with an amount due is
+ * registered with the payout service first, and the link to its payment page
+ * is frozen with everything else. A service that cannot be reached, or that
+ * refuses, costs the invoice its link and nothing else: it is issued without,
+ * and `onPayoutWarning` hears why. A Storno of an invoice with a link closes
+ * that page once the Storno is stored, with the client `closePaymentPage`
+ * gives for the service the invoice was registered with.
+ *
  * @param {Store} store
- * @param {{ draft: any, settings: any, did: string, invoices: any[], now?: Date, language?: 'de' | 'en' }} params
+ * @param {{
+ *   draft: any, settings: any, did: string, invoices: any[], now?: Date, language?: 'de' | 'en',
+ *   payout?: import('./payout.js').PayoutClient | null,
+ *   closePaymentPage?: ((page: { service: string, token: string }) => Promise<unknown>) | null,
+ *   onPayoutWarning?: (warning: PayoutWarning) => void
+ * }} params
  */
 export async function issueDraft(
 	store,
-	{ draft, settings, did, invoices, now = new Date(), language = 'de' }
+	{
+		draft,
+		settings,
+		did,
+		invoices,
+		now = new Date(),
+		language = 'de',
+		payout = null,
+		closePaymentPage = null,
+		onPayoutWarning = () => {}
+	}
 ) {
 	const numbers = invoices
 		.filter((invoice) => invoice.state === 'issued' && invoice.number)
 		.map((invoice) => invoice.number);
 	const number = nextNumberFor(settings, did, numbers, now);
 	const upgraded = upgradeInvoice(draft);
+	// Issued first and stored last: a draft with problems is refused before
+	// the service hears of its number.
 	const issued = issue(upgraded, {
 		number,
 		issuer: settings.issuer,
@@ -143,7 +180,60 @@ export async function issueDraft(
 		issuedAt: now.toISOString(),
 		template: issuingTemplate(upgraded, settings, language)
 	});
-	return store.invoices.put(issued);
+	const request = payout ? paymentPageRequest(issued, number) : null;
+	/** @type {{ url: string, token: string, service: string } | null} */
+	let paymentPage = null;
+	if (payout && request) {
+		try {
+			paymentPage = await payout.register(request);
+		} catch (error) {
+			onPayoutWarning(payoutWarning('register', number, error));
+		}
+	}
+	const stored = await store.invoices.put(paymentPage ? { ...issued, paymentPage } : issued);
+
+	// A Storno takes back an invoice; one with a payment page gets it closed.
+	const cancels = /** @type {{ cancels?: string }} */ (upgraded).cancels;
+	const cancelled = cancels
+		? invoices.find(
+				(invoice) => invoice.state === 'issued' && invoice.number === cancels && invoice.paymentPage
+			)
+		: null;
+	if (cancelled && closePaymentPage) {
+		try {
+			await closePaymentPage(cancelled.paymentPage);
+		} catch (error) {
+			onPayoutWarning(payoutWarning('cancel', cancelled.number, error));
+		}
+	}
+	return stored;
+}
+
+/**
+ * @param {'register' | 'cancel'} step
+ * @param {string} number
+ * @param {unknown} error
+ * @returns {PayoutWarning}
+ */
+function payoutWarning(step, number, error) {
+	const code = error instanceof PayoutError ? error.code : 'UNREACHABLE';
+	const message = error instanceof Error ? error.message : String(error);
+	return { step, code, message, number };
+}
+
+/**
+ * Close the payment page of an invoice a Storno took back, again: for a
+ * cancelled invoice whose page could not be closed when the Storno was
+ * issued. Closing a closed page is no error.
+ *
+ * @param {any} invoice issued and cancelled, with `paymentPage`
+ * @param {(page: { service: string, token: string }) => Promise<unknown>} closePaymentPage
+ */
+export async function closeCancelledPaymentPage(invoice, closePaymentPage) {
+	if (invoice?.state !== 'issued' || !invoice.cancelledBy || !invoice.paymentPage?.token) {
+		throw new Error('Only a cancelled invoice with a payment page has one to close.');
+	}
+	return closePaymentPage(invoice.paymentPage);
 }
 
 /**
@@ -176,7 +266,12 @@ export function draftPreview(draft, settings, { language = 'de' } = {}) {
 		number: '',
 		issuer: settings?.issuer ?? {},
 		template: issuingTemplate(upgraded, settings, language),
-		noteCode: requiredNoteCode(upgraded.taxMode)
+		noteCode: requiredNoteCode(upgraded.taxMode),
+		// Issuing will register it with the payout service: the preview says
+		// so, without a link, which only the service gives.
+		...(settings?.payout?.bitcoin && paymentPageRequest(upgraded, 'draft')
+			? { paymentPage: { url: '' } }
+			: {})
 	};
 }
 

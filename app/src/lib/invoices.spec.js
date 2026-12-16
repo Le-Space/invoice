@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
-import { emptyLine, setCurrency } from '@le-space/invoice/records';
+import { emptyLine, foldCancellations, setCurrency } from '@le-space/invoice/records';
+import { documentModel } from '@le-space/invoice/document';
+import { documentLabels } from '@le-space/invoice/labels';
+import { dueDay } from '@le-space/invoice/document';
+import de from '@le-space/invoice/i18n/de.json';
+import { startFakePayout } from '../../e2e/fake-payout.js';
+import { alephAddressOf } from './aleph-signer.js';
+import { payoutClient } from './payout.js';
 import {
+	closeCancelledPaymentPage,
 	createDraft,
 	draftCancellation,
 	draftPreview,
@@ -219,5 +227,278 @@ describe('the invoice actions', () => {
 		await saveSettings(store, settings);
 		const [record] = await store.settings.list();
 		expect(record).toMatchObject({ key: 'invoice', value: settings });
+	});
+});
+
+describe('issuing with the payout service (Le-Space/invoice#88)', () => {
+	/** A made-up key: 31 zero bytes and an 11. */
+	const KEY = Uint8Array.from({ length: 32 }, (_, i) => (i === 31 ? 11 : 0));
+	const euro = normaliseInvoiceSettings(
+		{
+			issuer: {
+				name: 'Wolkenfabrik Hosting UG',
+				address: 'Musterstraße 1\n12345 Musterstadt',
+				bank: { name: 'Testbank', iban: 'DE89370400440532013000', bic: 'COBADEFFXXX' }
+			},
+			payout: { bitcoin: true }
+		},
+		DID
+	);
+	const labels = documentLabels(
+		(key) => key.split('.').reduce((/** @type {any} */ node, part) => node?.[part], de) ?? ''
+	);
+	/** @type {Awaited<ReturnType<typeof startFakePayout>>} */ let fake;
+	/** @type {import('./payout.js').PayoutClient} */ let payout;
+	const close = (/** @type {{ service: string, token: string }} */ page) =>
+		payoutClient({ origin: page.service, key: KEY }).cancel(page.token);
+
+	beforeAll(async () => {
+		fake = await startFakePayout();
+		fake.allow(alephAddressOf(KEY));
+		payout = payoutClient({ origin: fake.url, key: KEY, timeoutMs: 2000 });
+	});
+	afterAll(async () => {
+		await fake?.close();
+	});
+
+	/** @param {any} own @param {string} [description] */
+	async function euroDraft(own, description = 'Beratung') {
+		const draft = await createDraft(own, euro);
+		return saveDraft(own, {
+			...draft,
+			customer,
+			lines: [emptyLine({ description, unitPrice: '10000' })]
+		});
+	}
+
+	it('registers a euro invoice, freezes the link, and the document shows it', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const warnings = /** @type {any[]} */ ([]);
+		const now = new Date('2026-12-01T10:00:00Z');
+		const issued = await issueDraft(own, {
+			draft: await euroDraft(own),
+			settings: euro,
+			did: DID,
+			invoices: [],
+			now,
+			payout,
+			onPayoutWarning: (w) => warnings.push(w)
+		});
+		expect(warnings).toEqual([]);
+		const [registered] = fake.invoices();
+		expect(registered).toMatchObject({
+			number: issued.number,
+			amountCents: 11900,
+			// The day of issue plus the 14 days of the settings.
+			dueDate: dueDay(issued.issueDate, 14),
+			state: 'open'
+		});
+		// The number, the amount, the due date and the token: nobody's name.
+		const sent = fake.requests.at(-1)?.body;
+		expect(Object.keys(sent).sort()).toEqual([
+			'amountCents',
+			'currency',
+			'dueDate',
+			'number',
+			'token'
+		]);
+		expect(JSON.stringify(sent)).not.toContain('Stromwerk');
+		expect(issued.paymentPage).toEqual({
+			url: `${fake.url}/zahlen/${registered.token}`,
+			token: registered.token,
+			service: fake.url
+		});
+		expect(await own.invoices.get(issued.id)).toMatchObject({ paymentPage: issued.paymentPage });
+
+		const model = documentModel(issued, labels);
+		expect(model.payPage).toEqual({
+			sentence: 'Sie können auch in Bitcoin zahlen:',
+			url: issued.paymentPage.url,
+			caption: 'Bitcoin',
+			pending: ''
+		});
+		expect(model.giro).not.toBeNull();
+	});
+
+	it('issues without the link, and says why, when the service cannot be reached or refuses', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const warnings = /** @type {any[]} */ ([]);
+		fake.down();
+		let unreachable;
+		try {
+			unreachable = await issueDraft(own, {
+				draft: await euroDraft(own),
+				settings: euro,
+				did: DID,
+				invoices: [],
+				payout,
+				onPayoutWarning: (w) => warnings.push(w)
+			});
+		} finally {
+			fake.up();
+		}
+		expect(unreachable.state).toBe('issued');
+		expect(unreachable.paymentPage).toBeUndefined();
+		expect(documentModel(unreachable, labels).payPage).toBeNull();
+		expect(warnings).toEqual([
+			expect.objectContaining({ step: 'register', code: 'UNREACHABLE', number: unreachable.number })
+		]);
+
+		const stranger = payoutClient({
+			origin: fake.url,
+			key: Uint8Array.from({ length: 32 }, (_, i) => (i === 31 ? 13 : 0))
+		});
+		const refused = await issueDraft(own, {
+			draft: await euroDraft(own),
+			settings: euro,
+			did: DID,
+			invoices: [unreachable],
+			payout: stranger,
+			onPayoutWarning: (w) => warnings.push(w)
+		});
+		expect(refused.paymentPage).toBeUndefined();
+		expect(warnings.at(-1)).toMatchObject({ step: 'register', code: 'NOT_ISSUER' });
+	});
+
+	it('registers nothing with the switch off, for a Storno, or for an invoice in another currency', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const before = fake.requests.length;
+		const plain = await issueDraft(own, {
+			draft: await euroDraft(own),
+			settings: euro,
+			did: DID,
+			invoices: [],
+			payout: null
+		});
+		expect(plain.paymentPage).toBeUndefined();
+		const dollars = await issueDraft(own, {
+			draft: await saveDraft(own, {
+				...setCurrency(/** @type {any} */ (await createDraft(own, euro)), 'USD'),
+				taxMode: 'kleinunternehmer',
+				customer,
+				lines: [emptyLine({ description: 'Beratung', unitPrice: '10000' })]
+			}),
+			settings: euro,
+			did: DID,
+			invoices: [plain],
+			payout
+		});
+		expect(dollars.paymentPage).toBeUndefined();
+		const storno = await issueDraft(own, {
+			draft: await draftCancellation(own, plain),
+			settings: euro,
+			did: DID,
+			invoices: [plain, dollars],
+			payout
+		});
+		expect(storno.paymentPage).toBeUndefined();
+		expect(fake.requests.length).toBe(before);
+	});
+
+	it('closes the payment page when a Storno is issued, and says so when it was paid', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const warnings = /** @type {any[]} */ ([]);
+		const original = await issueDraft(own, {
+			draft: await euroDraft(own),
+			settings: euro,
+			did: DID,
+			invoices: [],
+			payout
+		});
+		const storno = await issueDraft(own, {
+			draft: await draftCancellation(own, original),
+			settings: euro,
+			did: DID,
+			invoices: [original],
+			payout,
+			closePaymentPage: close,
+			onPayoutWarning: (w) => warnings.push(w)
+		});
+		expect(storno.cancels).toBe(original.number);
+		expect(storno.paymentPage).toBeUndefined();
+		expect(warnings).toEqual([]);
+		expect(fake.invoices().find((i) => i.token === original.paymentPage.token)?.state).toBe(
+			'cancelled'
+		);
+		// A Storno never draws the link, even if one were on it.
+		expect(
+			documentModel({ ...storno, paymentPage: original.paymentPage }, labels).payPage
+		).toBeNull();
+
+		// Paid in Bitcoin already: the Storno stands, and the page says the refund is in euros.
+		const paid = await issueDraft(own, {
+			draft: await euroDraft(own),
+			settings: euro,
+			did: DID,
+			invoices: [original, storno],
+			payout
+		});
+		fake.pay(paid.paymentPage.token);
+		const second = await issueDraft(own, {
+			draft: await draftCancellation(own, paid),
+			settings: euro,
+			did: DID,
+			invoices: [original, storno, paid],
+			payout,
+			closePaymentPage: close,
+			onPayoutWarning: (w) => warnings.push(w)
+		});
+		expect(second.state).toBe('issued');
+		expect(warnings).toEqual([
+			expect.objectContaining({ step: 'cancel', code: 'PAID', number: paid.number })
+		]);
+	});
+
+	it('closes it later when the service was away when the Storno was issued', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const warnings = /** @type {any[]} */ ([]);
+		const original = await issueDraft(own, {
+			draft: await euroDraft(own),
+			settings: euro,
+			did: DID,
+			invoices: [],
+			payout
+		});
+		fake.down();
+		let storno;
+		try {
+			storno = await issueDraft(own, {
+				draft: await draftCancellation(own, original),
+				settings: euro,
+				did: DID,
+				invoices: [original],
+				closePaymentPage: (page) =>
+					payoutClient({ origin: page.service, key: KEY, timeoutMs: 2000 }).cancel(page.token),
+				onPayoutWarning: (w) => warnings.push(w)
+			});
+		} finally {
+			fake.up();
+		}
+		expect(storno.state).toBe('issued');
+		expect(warnings).toEqual([
+			expect.objectContaining({ step: 'cancel', code: 'UNREACHABLE', number: original.number })
+		]);
+		const [cancelled] = foldCancellations(/** @type {any[]} */ ([original, storno]));
+		await closeCancelledPaymentPage(cancelled, close);
+		expect(fake.invoices().find((i) => i.token === original.paymentPage.token)?.state).toBe(
+			'cancelled'
+		);
+		await expect(closeCancelledPaymentPage(original, close)).rejects.toThrow(/cancelled invoice/);
+	});
+
+	it('shows a draft that issuing will register, without a link yet', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const draft = await euroDraft(own);
+		const preview = draftPreview(draft, euro);
+		expect(preview.paymentPage).toEqual({ url: '' });
+		expect(documentModel(preview, labels).payPage).toEqual({
+			sentence: 'Sie können auch in Bitcoin zahlen:',
+			url: '',
+			caption: 'Bitcoin',
+			pending: 'Den Link zur Bezahlseite setzt das Ausstellen ein.'
+		});
+		expect(
+			draftPreview(draft, { ...euro, payout: { ...euro.payout, bitcoin: false } })
+		).not.toHaveProperty('paymentPage');
 	});
 });

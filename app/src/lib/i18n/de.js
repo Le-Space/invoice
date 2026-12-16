@@ -217,6 +217,10 @@ export default {
 		leaves:
 			'Was hinausgeht: die versiegelte Datei an die Aleph-API (Aleph sieht ihre Größe und die IP-Adresse dieses Geräts, nicht den Inhalt), zusammen mit der STORE-Nachricht mit der Adresse dieses Schlüssels, der des Kontos, der Kennung und der Größe der Datei. Zum Anzeigen fragt die Seite dort Freigabe und Guthaben des Kontos ab.'
 	},
+	payout: {
+		locked:
+			'Die Bücher sind nicht entsperrt; ohne ihren Schlüssel spricht die App nicht mit dem Auszahlungsdienst.'
+	},
 	invoice: {
 		app: {
 			list: {
@@ -303,7 +307,23 @@ export default {
 				openSum: 'Offen',
 				dueOn: 'Fällig am',
 				totals: 'Summe',
-				due: 'Zu zahlen'
+				due: 'Zu zahlen',
+				paymentPage: 'Bezahlseite (Bitcoin)',
+				paymentPageNone:
+					'Ohne Bitcoin-Link ausgestellt: {reason} Die Überweisung funktioniert wie immer.',
+				paymentPageOpen: 'Die Bezahlseite der Rechnung {number} ist noch offen: {reason}',
+				paymentPagePaid:
+					'Die Rechnung {number} ist schon in Bitcoin bezahlt. Die Erstattung geht in Euro per Überweisung hinaus.',
+				paymentPageClose: 'Bezahlseite schließen',
+				paymentPageClosed: 'Die Bezahlseite ist geschlossen.',
+				payoutReasons: {
+					UNREACHABLE: 'Der Auszahlungsdienst war nicht erreichbar.',
+					NOT_ISSUER:
+						'Der Auszahlungsdienst kennt den Schlüssel dieser Bücher nicht; der Betreiber muss ihn erst freischalten.',
+					TAKEN:
+						'Der Auszahlungsdienst kennt diese Rechnungsnummer schon mit einem anderen Betrag.',
+					other: 'Der Auszahlungsdienst hat abgelehnt ({code}).'
+				}
 			},
 			settings: {
 				heading: 'Einstellungen',
@@ -332,6 +352,14 @@ export default {
 				btc: 'Bitcoin',
 				eth: 'Ethereum / EVM',
 				invalidAddress: 'Keine gültige Adresse für dieses Netzwerk',
+				payout: 'Zahlung in Bitcoin',
+				payoutHint:
+					'Eine Euro-Rechnung kann zusätzlich in Bitcoin bezahlt werden. Beim Ausstellen meldet die App sie beim Auszahlungsdienst an – nur Nummer, Betrag, Fälligkeit und ein zufälliges Kennzeichen, keine Namen, keine Anschrift, keine Positionen. Das PDF bekommt dann einen Link und einen QR-Code zu einer Bezahlseite. Die Überweisung bleibt immer möglich; ist der Dienst nicht erreichbar, wird ohne Link ausgestellt.',
+				payoutBitcoin: 'Auch in Bitcoin zahlbar',
+				payoutOrigin: 'Adresse des Auszahlungsdienstes',
+				payoutOriginInvalid: 'Keine gültige Adresse (https://…)',
+				payoutAddress:
+					'Die Bücher melden sich mit diesem Schlüssel an; der Betreiber des Dienstes muss ihn freischalten:',
 				defaults: 'Voreinstellungen',
 				units: 'Einheiten',
 				unitsHint:

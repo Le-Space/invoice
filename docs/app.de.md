@@ -20,6 +20,7 @@ _English: [app.md](app.md)_
   - das Anschreiben: eine Markdown-Vorlage mit Anschreiben und Schluss, in der Voransicht mit einer Beispielrechnung. Platzhalter, die niemand füllen kann, und unbekannte Überschriften werden genannt, ebenso Platzhalter, die in den Einstellungen leer sind. Sie lässt sich als Datei herunterladen und laden und auf einen Vorschlag zurücksetzen. Eine ausgestellte Rechnung behält den Text, mit dem sie herausging;
   - Ansprechpartner, PLZ, Ort und Land, die eine XRechnung oder ZUGFeRD braucht;
   - die Krypto-Adressen, für ihr Netz geprüft;
+  - „Auch in Bitcoin zahlbar“ und die Adresse des Auszahlungsdienstes (unten);
   - die Einheiten für Positionen;
   - die übliche Steuerart und die Zahlungsbedingungen;
   - die Schlüssel und die Sicherung (unten).
@@ -32,6 +33,17 @@ _English: [app.md](app.md)_
 Kann ein Browser keine Dateien teilen (Firefox auf dem Desktop, manche Chromium-Builds unter Linux), heißt der Knopf **Per E-Mail senden**: Er lädt die Dateien herunter und öffnet eine Mail im eigenen Mailprogramm, an die Rechnungs-E-Mail des Kunden (BT-49), wenn es eine gibt, mit der Rechnungsnummer als Betreff. Ein `mailto:`-Link kann keine Anhänge mitnehmen; die Seite bittet deshalb, die heruntergeladenen Dateien anzuhängen.
 
 So verlässt nichts das Gerät, außer über die App, die man im Teilen-Menü wählt, oder das eigene Mailprogramm. Die App selbst sendet nichts.
+
+## Eine Euro-Rechnung in Bitcoin zahlen
+
+Mit **„Auch in Bitcoin zahlbar“** (Einstellungen → Zahlung in Bitcoin) kann eine Euro-Rechnung zusätzlich in Bitcoin bezahlt werden. Die Rechnung bleibt in Euro; die Bezahlseite, die Empfangsadresse und alles danach gehören einem Auszahlungsdienst neben credits.le-space.de (die voreingestellte Adresse, die sich in den Einstellungen ändern lässt).
+
+- **Beim Ausstellen** einer Euro-Rechnung mit offenem Betrag und Fälligkeit (keine Storno) meldet die App sie zuerst beim Dienst an. Sie schickt die Nummer, den offenen Betrag in Cent, die Fälligkeit und ein zufälliges Kennzeichen (16 Byte, base64url), nichts über den Kunden. Der Link, mit dem der Dienst antwortet (`…/zahlen/<Kennzeichen>`), wird mit allem anderen in die Rechnung eingefroren.
+- **Das PDF** bekommt rechts neben dem GiroCode einen zweiten QR-Code und dazwischen den Satz „Sie können auch in Bitcoin zahlen:“ mit dem Link, anklickbar. Voransicht und PDF eines Entwurfs sagen, dass das Ausstellen den Link einsetzt. Eine Rechnung ohne Link, und jede bisher ausgestellte, druckt Byte für Byte wie zuvor.
+- **Ist der Dienst nicht erreichbar oder lehnt er ab**, wird ohne Link ausgestellt, und die Seite sagt, warum. Die Überweisung funktioniert immer.
+- **Eine Storno** einer Rechnung mit Link schließt ihre Bezahlseite, bei dem Dienst, bei dem die Rechnung angemeldet wurde. War sie schon bezahlt, sagt die Seite, dass die Erstattung in Euro hinausgeht; war der Dienst nicht da, hat die stornierte Rechnung einen Knopf, um sie später zu schließen.
+
+Jede Anfrage ist unterschrieben wie die Anfragen der Apps an credits: EIP-191 `personal_sign` über `ls-credits/v1`, Methode, Pfad, Produkt `payout`, Adresse und Zeit in Sekunden, mit dem secp256k1-Schlüssel der Bücher aus dem Tresor (dem, der auch eine Sicherung unterschreibt). Die Einstellungen zeigen seine Adresse; der Betreiber des Dienstes schaltet sie frei. Die Unterschrift deckt den Inhalt nicht, und der Dienst nimmt je Adresse und Sekunde nur eine Unterschrift; die App schickt deshalb nie zwei Anfragen in derselben Sekunde (`app/src/lib/payout.js`). Zahlungen kommen wie bisher: Belege sieht die Bitcoin-Zahlung und meldet sie mit `record-payment`.
 
 ## Passkeys und der Tresor der Bücher
 

@@ -167,6 +167,69 @@ describe('invoicePdfBytes', () => {
 		}
 	});
 
+	describe('with a payment page in Bitcoin (Le-Space/invoice#88)', () => {
+		const token = 'AAAAAAAAAAAAAAAAAAAAAA';
+		const paymentPage = {
+			url: `https://pay.example.org/zahlen/${token}`,
+			token,
+			service: 'https://pay.example.org'
+		};
+
+		/** The URIs the first page links to. @param {Uint8Array} bytes */
+		async function linksOf(bytes) {
+			const { PDFDocument, PDFDict, PDFString } = await import('pdf-lib');
+			const loaded = await PDFDocument.load(bytes);
+			const annots = loaded.getPages()[0].node.Annots();
+			if (!annots) return [];
+			return annots.asArray().map((ref) => {
+				const annot = /** @type {any} */ (loaded.context.lookup(ref, PDFDict));
+				expect(String(annot.get(PDFName.of('Subtype')))).toBe('/Link');
+				const action = annot.lookup(PDFName.of('A'), PDFDict);
+				return /** @type {any} */ (action.lookup(PDFName.of('URI'), PDFString)).decodeText();
+			});
+		}
+
+		it('links to the page and draws its code beside the GiroCode', async () => {
+			const plain = await invoicePdfBytes(invoice, LABELS);
+			const linked = await invoicePdfBytes({ ...invoice, paymentPage }, LABELS);
+			expect(await linksOf(plain)).toEqual([]);
+			const links = await linksOf(linked);
+			expect(links.length).toBeGreaterThan(0);
+			expect(new Set(links)).toEqual(new Set([paymentPage.url]));
+			// A second code of hundreds of squares.
+			expect(linked.byteLength - plain.byteLength).toBeGreaterThan(2000);
+			const { PDFDocument } = await import('pdf-lib');
+			expect((await PDFDocument.load(linked)).getPageCount()).toBe(1);
+		});
+
+		it('draws nothing of it on a Storno, in another currency, or with no link', async () => {
+			const plain = await invoicePdfBytes(invoice, LABELS);
+			const sha = async (/** @type {Uint8Array} */ bytes) =>
+				Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+			for (const odd of [
+				{ ...invoice, paymentPage: { ...paymentPage, url: '' } },
+				{ ...invoice, paymentPage: { ...paymentPage, url: 'javascript:alert(1)' } },
+				{ ...invoice, paymentPage: null }
+			]) {
+				expect(await sha(await invoicePdfBytes(odd, LABELS))).toBe(await sha(plain));
+			}
+			const storno = { ...invoice, cancels: '2026-48213-000' };
+			expect(await sha(await invoicePdfBytes({ ...storno, paymentPage }, LABELS))).toBe(
+				await sha(await invoicePdfBytes(storno, LABELS))
+			);
+		});
+
+		it('says on a draft that issuing adds the link, and draws no code for it', async () => {
+			const draft = { ...invoice, state: 'draft', number: '', paymentPage: { url: '' } };
+			const bytes = await invoicePdfBytes(draft, LABELS);
+			expect(await linksOf(bytes)).toEqual([]);
+			const without = await invoicePdfBytes({ ...draft, paymentPage: undefined }, LABELS);
+			// A sentence and a line of text, no code of hundreds of squares.
+			expect(bytes.byteLength).toBeGreaterThan(without.byteLength);
+			expect(bytes.byteLength - without.byteLength).toBeLessThan(2000);
+		});
+	});
+
 	it('names the file after the invoice', () => {
 		expect(invoiceFileName(invoice)).toBe('Rechnung-2026-48213-001.pdf');
 		expect(invoiceFileName({})).toBe('Rechnung-Entwurf.pdf');

@@ -33,8 +33,9 @@
 		eigenbelegRows
 	} from '@le-space/invoice/eigenbeleg-pdf';
 	import { t } from '#lib/i18n/index.js';
-	import { app, currentStore } from '#lib/session.svelte.js';
+	import { app, closePaymentPage, currentStore, issuingPayout } from '#lib/session.svelte.js';
 	import {
+		closeCancelledPaymentPage,
 		draftCancellation,
 		draftPreview,
 		issueDraft,
@@ -43,6 +44,7 @@
 		today
 	} from '#lib/invoices.js';
 	import InvoicePreview from '#lib/InvoicePreview.svelte';
+	import { PayoutError } from '#lib/payout.js';
 	import { dueOn } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
@@ -232,11 +234,45 @@
 		}
 	}
 
+	/**
+	 * What the payout service could not do while issuing (Le-Space/invoice#88):
+	 * shown on the issued invoice, which went out all the same.
+	 * @type {import('#lib/invoices.js').PayoutWarning[]}
+	 */
+	let payoutWarnings = $state([]);
+	/** @type {'' | 'closing' | 'closed'} */
+	let pageClosing = $state('');
+	// Another invoice opened: what was said about the last one goes.
+	let warnedFor = '';
+	$effect(() => {
+		if ((id ?? '') !== warnedFor) {
+			warnedFor = id ?? '';
+			payoutWarnings = [];
+			pageClosing = '';
+		}
+	});
+
+	/** @param {import('#lib/invoices.js').PayoutWarning} warning */
+	function payoutWarningText(warning) {
+		if (warning.step === 'cancel' && warning.code === 'PAID') {
+			return t('invoice.app.editor.paymentPagePaid', { number: warning.number });
+		}
+		const known = ['UNREACHABLE', 'NOT_ISSUER', 'TAKEN'];
+		const reason = t(
+			`invoice.app.editor.payoutReasons.${known.includes(warning.code) ? warning.code : 'other'}`,
+			{ code: warning.code }
+		);
+		return warning.step === 'register'
+			? t('invoice.app.editor.paymentPageNone', { reason })
+			: t('invoice.app.editor.paymentPageOpen', { number: warning.number, reason });
+	}
+
 	async function issueNow() {
 		const store = currentStore();
 		if (!store || !app.did || !confirm(t('invoice.app.editor.issueConfirm'))) return;
 		busy = true;
 		error = null;
+		payoutWarnings = [];
 		try {
 			const snapshot = $state.snapshot(draft);
 			await saveDraft(store, snapshot);
@@ -244,7 +280,10 @@
 				draft: snapshot,
 				settings: app.settings,
 				did: app.did,
-				invoices: app.invoices
+				invoices: app.invoices,
+				payout: issuingPayout(),
+				closePaymentPage,
+				onPayoutWarning: (warning) => payoutWarnings.push(warning)
 			});
 			loadedId = '';
 		} catch (e) {
@@ -373,6 +412,26 @@
 		}
 	}
 
+	/** Close the payment page a Storno could not close when it was issued. */
+	async function closePageAgain() {
+		pageClosing = 'closing';
+		payoutWarnings = [];
+		try {
+			await closeCancelledPaymentPage($state.snapshot(stored), closePaymentPage);
+			pageClosing = 'closed';
+		} catch (e) {
+			pageClosing = '';
+			payoutWarnings = [
+				{
+					step: 'cancel',
+					code: e instanceof PayoutError ? e.code : 'UNREACHABLE',
+					message: e instanceof Error ? e.message : String(e),
+					number: stored.number
+				}
+			];
+		}
+	}
+
 	async function cancelInvoice() {
 		const store = currentStore();
 		if (!store) return;
@@ -424,6 +483,48 @@
 			<p class="text-sm text-danger" data-testid="cancelled-by">
 				{t('invoice.app.editor.cancelled', { number: stored.cancelledBy })}
 			</p>
+		{/if}
+		{#each payoutWarnings as warning, i (i)}
+			<p
+				class="rounded-md border border-border bg-surface-2 p-3 text-sm text-heading"
+				role="alert"
+				data-testid="payout-warning"
+				data-code={warning.code}
+				data-step={warning.step}
+			>
+				{payoutWarningText(warning)}
+			</p>
+		{/each}
+		{#if stored.paymentPage?.url}
+			<div class="rounded-lg border border-border bg-surface p-4 text-sm">
+				<span class={label}>{t('invoice.app.editor.paymentPage')}</span>
+				<!-- The payout service's page, not one of this app's routes. -->
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					class="font-mono break-all text-link hover:underline"
+					href={stored.paymentPage.url}
+					target="_blank"
+					rel="noopener noreferrer"
+					data-testid="payment-page">{stored.paymentPage.url}</a
+				>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{#if stored.cancelledBy}
+					<div class="mt-2 flex flex-wrap items-center gap-2">
+						<button
+							type="button"
+							class={secondary}
+							disabled={pageClosing === 'closing'}
+							onclick={closePageAgain}
+							data-testid="payment-page-close">{t('invoice.app.editor.paymentPageClose')}</button
+						>
+						{#if pageClosing === 'closed'}
+							<span class="text-sm text-success" role="status" data-testid="payment-page-closed"
+								>{t('invoice.app.editor.paymentPageClosed')}</span
+							>
+						{/if}
+					</div>
+				{/if}
+			</div>
 		{/if}
 		<dl
 			class="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface p-4 text-sm sm:grid-cols-4"

@@ -51,6 +51,7 @@ import {
 	saveBackupOwner
 } from './backup.js';
 import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
+import { payoutClient } from './payout.js';
 import { foldCancellations, upgradeInvoice } from '@le-space/invoice/records';
 import { t } from './i18n/index.js';
 
@@ -217,6 +218,40 @@ let session = null;
 /** @returns {Session['store'] | null} */
 export function currentStore() {
 	return session?.store ?? null;
+}
+
+/**
+ * A client of the payout service at `origin` (Le-Space/invoice#88), signing
+ * with the books' secp256k1 key — the key a backup's STORE is signed with,
+ * whose address the service's operator allows. Null while the books are shut
+ * or have no such key yet.
+ *
+ * @param {string} origin
+ */
+export function payoutClientFor(origin) {
+	const key = session?.vault?.values?.alephKey;
+	return key ? payoutClient({ origin, key }) : null;
+}
+
+/**
+ * The client issuing registers a euro invoice with: the one the settings
+ * name, while "Auch in Bitcoin zahlbar" is on; else null.
+ */
+export function issuingPayout() {
+	const payout = app.settings?.payout;
+	return payout?.bitcoin ? payoutClientFor(payout.origin) : null;
+}
+
+/**
+ * Close a payment page with the service it was registered with — not the
+ * one the settings name now, which may have changed since.
+ *
+ * @param {{ service: string, token: string }} page
+ */
+export async function closePaymentPage(page) {
+	const client = payoutClientFor(page.service);
+	if (!client) throw new Error(t('payout.locked'));
+	return client.cancel(page.token);
 }
 
 /**

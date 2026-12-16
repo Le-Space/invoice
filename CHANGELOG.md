@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+- A euro invoice can also be paid in Bitcoin ("Auch in Bitcoin zahlbar" in the settings, with the payout service's address). Issuing registers the invoice with the service — number, amount due, due date and a random token, nothing about the customer — and freezes the link to its payment page into the invoice. The PDF shows the link, clickable, and a QR code beside the GiroCode; a Storno closes the page. If the service cannot be reached, the invoice is issued without the link and the page says so; the bank transfer always works. Invoices without a link print byte for byte as before.
+
 ## [0.3.0] – 2026-12-16
 
 - The letter has an editor in the settings: a Markdown template for the opening and the closing, with a live preview, warnings for unknown or empty placeholders, the placeholders to insert with a click, download, upload and a suggestion to start from. The commercial register and the managing director can now be entered too (footer and letter).
