@@ -13,8 +13,11 @@ _Deutsch: [app.de.md](app.de.md)_
 
   A new invoice starts in euros; its currency and network are chosen in the draft. An invoice paid on a chain adds one sentence to the letter: in which currency and on which network to pay.
 
+  A draft has a **preview**: the whole invoice as issuing it now would show it, with the letter, drawn as HTML from the same document model as the PDF (the app's CSP allows no embedded PDF). **"Entwurf als PDF"** downloads the PDF itself; where the number will go, it says "Entwurf – keine gültige Rechnung". An issued invoice's PDF is unchanged, byte for byte.
+
 - **Einstellungen:**
-  - the issuer and the bank;
+  - the issuer, the commercial register and the bank;
+  - the letter: a Markdown template with an opening and a closing, previewed with an example invoice. Placeholders nobody can fill and headings nobody knows are named; so are placeholders the settings leave empty. It downloads and loads as a file, and resets to a suggestion. An issued invoice keeps the text it went out with;
   - the contact person, post code, city and country an XRechnung or ZUGFeRD needs;
   - the crypto addresses, checked for their network;
   - the units offered for lines;

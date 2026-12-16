@@ -263,6 +263,14 @@ export default {
 				issueConfirm:
 					'Ausstellen vergibt die Nummer und friert die Rechnung ein. Danach lässt sie sich nur noch stornieren.',
 				pdf: 'PDF herunterladen',
+				previewShow: 'Voransicht zeigen',
+				previewHide: 'Voransicht ausblenden',
+				previewPdf: 'Entwurf als PDF',
+				previewHint:
+					'So sähe die Rechnung aus, wenn du sie jetzt ausstellst. Die Nummer vergibt erst das Ausstellen; bis dahin steht dort, dass es ein Entwurf ist.',
+				previewQr: 'Den QR-Code zum Bezahlen enthält das PDF.',
+				previewUnavailable:
+					'Die Voransicht erscheint, sobald jede Position einen lesbaren Preis hat.',
 				xml: 'XRechnung herunterladen',
 				zugferd: 'ZUGFeRD-PDF herunterladen',
 				share: 'Teilen',
@@ -336,6 +344,11 @@ export default {
 				taxMode: 'Besteuerung',
 				paymentTerms: 'Zahlungsziel (Tage)',
 				series: 'Nummernkreis dieses Passkeys',
+				templateNone:
+					'Noch kein Anschreiben: Die Rechnung beginnt gleich mit den Positionen. „Auf Standard zurücksetzen“ setzt einen Vorschlag ein.',
+				templateLines: '… Positionen, Summen, Zahlungshinweis …',
+				templateEmpty:
+					'In den Einstellungen noch leer: {names}. Ohne Angabe bleibt der Platzhalter so auf der Rechnung stehen.',
 				save: 'Speichern',
 				saved: 'Gespeichert'
 			},

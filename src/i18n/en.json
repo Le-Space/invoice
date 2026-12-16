@@ -210,6 +210,7 @@
 			"paymentTermsCrypto": "Please pay {amount} by {date} to the address given; invoice number {number} helps with any question.",
 			"paymentOnReceipt": "Payable on receipt.",
 			"page": "Page {page} of {pages}",
+			"draftMark": "Draft – not a valid invoice",
 			"customerNumber": "Customer no."
 		},
 		"cancelled": {

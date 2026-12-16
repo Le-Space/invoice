@@ -134,7 +134,9 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 	const facturx = wantsZugferd(invoice) && invoice?.state === 'issued' ? facturxOf(invoice) : null;
 
 	const pdf = await PDFDocument.create();
-	pdf.setTitle(`${model.title} ${model.number}`.trim());
+	// A draft has no number yet; its mark stands in for it.
+	const named = `${model.title} ${model.number || model.draft}`.trim();
+	pdf.setTitle(named);
 	pdf.setProducer('Le-Space invoice');
 	// An issued invoice carries the moment it was issued, not the clock's: the
 	// same invoice is the same bytes every time it is drawn, so the SHA-256 and
@@ -289,13 +291,25 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 	y = A4.height - 250;
 	// Measured rather than guessed: "Rechnung:" sat on top of a number that was
 	// wider than the space left for it.
-	const numberWidth = bold.widthOfTextAtSize(encodable(model.number), SIZE.title);
+	const numberWidth = model.number
+		? bold.widthOfTextAtSize(encodable(model.number), SIZE.title)
+		: bold.widthOfTextAtSize(encodable(model.draft), SIZE.lead);
 	write(`${model.title}:`, {
 		size: SIZE.title,
 		font: bold,
 		alignRight: COLUMN.net - numberWidth - 14
 	});
 	write(model.number, { size: SIZE.title, font: bold, alignRight: COLUMN.net });
+	// Where the number goes, a draft says that it is one. Drawn only for a
+	// draft, so an issued invoice stays the same bytes it always was.
+	if (model.draft) {
+		write(model.draft, {
+			size: SIZE.lead,
+			font: bold,
+			color: rgb(0.7, 0.16, 0.12),
+			alignRight: COLUMN.net
+		});
+	}
 	y -= 22;
 	for (const [label, value] of model.meta) {
 		write(`${label}:`, { size: SIZE.small, color: faint, alignRight: 432 });
@@ -595,7 +609,7 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		write(
 			(labels.page ?? 'Seite {page} von {pages}')
 				.replace('{page}', String(index + 1))
-				.replace('{pages}', String(pages.length)) + ` · ${model.title} ${model.number}`,
+				.replace('{pages}', String(pages.length)) + ` · ${named}`,
 			{ size: SIZE.tiny, color: faint, center: A4.width / 2 }
 		);
 	});
@@ -605,7 +619,7 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 			xml: facturx.xml,
 			profile: facturx.profile,
 			date: facturx.date,
-			title: `${model.title} ${model.number}`.trim()
+			title: named
 		});
 	}
 	return pdf.save();

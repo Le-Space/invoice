@@ -126,6 +126,84 @@ export function withNetworkNotice(markdown, invoice, { language = 'de' } = {}) {
 }
 
 /**
+ * The placeholders an editor offers, in the names somebody writing that
+ * language reaches for. Every one of them is filled in from the invoice
+ * (`templateContext`); the umlaut spellings (`fällig`, `währung`,
+ * `geschäftsführer`) work too and are left out here only to keep the list short.
+ */
+export const TEMPLATE_PLACEHOLDERS = Object.freeze({
+	de: Object.freeze([
+		'nummer',
+		'datum',
+		'faellig',
+		'betrag',
+		'waehrung',
+		'netzwerk',
+		'adresse',
+		'kunde.name',
+		'kunde.anschrift',
+		'kunde.ustid',
+		'aussteller.name',
+		'aussteller.anschrift',
+		'aussteller.geschaeftsfuehrer',
+		'aussteller.email',
+		'aussteller.telefon',
+		'aussteller.web',
+		'aussteller.bank',
+		'aussteller.iban',
+		'aussteller.bic'
+	]),
+	en: Object.freeze([
+		'number',
+		'date',
+		'due',
+		'amount',
+		'currency',
+		'network',
+		'payTo',
+		'customer.name',
+		'customer.address',
+		'customer.vatId',
+		'issuer.name',
+		'issuer.address',
+		'issuer.managingDirector',
+		'issuer.email',
+		'issuer.phone',
+		'issuer.web',
+		'issuer.bank',
+		'issuer.iban',
+		'issuer.bic'
+	])
+});
+
+/** `{{ name }}`, with dots for nesting and German letters allowed. */
+const PLACEHOLDER = /\{\{\s*([\w.äöüÄÖÜß]+)\s*\}\}/g;
+
+/**
+ * The placeholders in a template that no invoice can fill, each named once.
+ * They stay standing on the invoice (`fillPlaceholders`), so an editor says so
+ * before anything is issued.
+ *
+ * @param {string} markdown
+ * @returns {string[]}
+ */
+export function unknownPlaceholders(markdown) {
+	/** @type {Set<string>} */
+	const known = new Set();
+	/** @param {any} node @param {string} prefix */
+	const walk = (node, prefix) => {
+		for (const [key, value] of Object.entries(node)) {
+			const name = prefix ? `${prefix}.${key}` : key;
+			if (value !== null && typeof value === 'object') walk(value, name);
+			else known.add(name);
+		}
+	};
+	walk(templateContext({ totals: [], meta: [], number: '' }, {}), '');
+	const named = [...String(markdown ?? '').matchAll(PLACEHOLDER)].map((match) => match[1]);
+	return [...new Set(named.filter((name) => !known.has(name)))];
+}
+
+/**
  * The values a template may refer to, under German and English names.
  *
  * @param {any} model the document model

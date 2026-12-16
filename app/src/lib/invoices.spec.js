@@ -4,6 +4,7 @@ import { emptyLine, setCurrency } from '@le-space/invoice/records';
 import {
 	createDraft,
 	draftCancellation,
+	draftPreview,
 	issueDraft,
 	paymentOf,
 	saveDraft,
@@ -120,6 +121,30 @@ describe('the invoice actions', () => {
 			'Zahlbar in **{{waehrung}}** im Netzwerk **{{netzwerk}}** – eine Zahlung in einem anderen Netzwerk kommt bei uns nicht an.'
 		);
 		expect(onChain.template).toContain('## Schluss\n\nViele Grüße');
+	});
+
+	it('show a draft as issuing it would, without a number and without storing anything', async () => {
+		const lettered = { ...settings, template: '## Anschreiben\n\nGuten Tag,' };
+		const draft = await saveDraft(store, {
+			...setCurrency(/** @type {any} */ (await createDraft(store, lettered)), 'ETH'),
+			network: 'base',
+			customer,
+			lines: [emptyLine({ description: 'Serverbetrieb', unitPrice: '10000' })]
+		});
+		const before = (await store.invoices.list()).length;
+		const preview = draftPreview(draft, lettered);
+		expect(preview).toMatchObject({
+			id: draft.id,
+			state: 'draft',
+			number: '',
+			issuer: lettered.issuer,
+			noteCode: 'invoice.note.kleinunternehmer'
+		});
+		expect(preview.template).toContain('Guten Tag,');
+		expect(preview.template).toContain('im Netzwerk **{{netzwerk}}**');
+		expect((await store.invoices.list()).length).toBe(before);
+		expect(await store.invoices.get(draft.id)).toMatchObject({ state: 'draft' });
+		expect((await store.invoices.get(draft.id)).template ?? '').not.toContain('Guten Tag');
 	});
 
 	it('refuse to issue a draft with problems', async () => {

@@ -57,7 +57,8 @@ export const DOCUMENT_LABEL_KEYS = [
 	'giroHint',
 	'paymentTerms',
 	'paymentOnReceipt',
-	'page'
+	'page',
+	'draftMark'
 ];
 
 /** The two sentences a tax mode can oblige an invoice to carry. */
