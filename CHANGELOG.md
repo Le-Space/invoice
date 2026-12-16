@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-12-16
+
 - The letter has an editor in the settings: a Markdown template for the opening and the closing, with a live preview, warnings for unknown or empty placeholders, the placeholders to insert with a click, download, upload and a suggestion to start from. The commercial register and the managing director can now be entered too (footer and letter).
 - A draft has a preview of the whole invoice as issuing would show it, and an "Entwurf als PDF" button. A draft's PDF says "Entwurf – keine gültige Rechnung" where the number goes; issued PDFs are unchanged.
 - A new invoice starts in euros, and its currency and network are chosen in the draft: the template picker beside "Neue Rechnung" is gone. An invoice paid on a chain is issued with the letter from the settings plus one sentence on currency and network, instead of a fixed letter per chain.
