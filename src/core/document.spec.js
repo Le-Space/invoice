@@ -53,6 +53,7 @@ const LABELS = {
 	paymentTerms:
 		'Bitte überweisen Sie {amount} bis zum {date} und geben Sie die Rechnungsnummer {number} als Verwendungszweck an.',
 	paymentOnReceipt: 'Zahlbar sofort nach Erhalt.',
+	draftMark: 'Entwurf – keine gültige Rechnung',
 	'invoice.note.kleinunternehmer': 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.',
 	'invoice.note.reverseCharge': 'Steuerschuldnerschaft des Leistungsempfängers.'
 };
@@ -148,6 +149,16 @@ describe('the header', () => {
 });
 
 describe('the invoice itself', () => {
+	it('says that a draft is one where the number goes, and says nothing once issued', () => {
+		const invoice = issued();
+		expect(documentModel(invoice, LABELS)).toMatchObject({ number: '2026-48213-001', draft: '' });
+		const draft = { ...invoice, state: 'draft', number: '' };
+		expect(documentModel(draft, LABELS)).toMatchObject({
+			number: '',
+			draft: 'Entwurf – keine gültige Rechnung'
+		});
+	});
+
 	it('lists what is charged, with the unit in its own column', () => {
 		const { rows, columns } = documentModel(issued(), LABELS);
 		expect(columns).toEqual([

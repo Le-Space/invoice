@@ -2,6 +2,14 @@
 	import { UNIT_MAX_LENGTH, circleOf, normaliseUnits } from '@le-space/invoice/settings';
 	import { payToAddress } from '@le-space/invoice/payment-code';
 	import { postalFromAddress } from '@le-space/invoice/xrechnung-rules';
+	import {
+		TEMPLATE_PLACEHOLDERS,
+		parseTemplate,
+		unknownPlaceholders
+	} from '@le-space/invoice/template';
+	import { documentModel } from '@le-space/invoice/document';
+	import { documentLabels } from '@le-space/invoice/labels';
+	import { emptyDraft, emptyLine } from '@le-space/invoice/records';
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
 	import { saveSettings } from '#lib/invoices.js';
@@ -66,6 +74,87 @@
 
 	let series = $derived(app.settings && app.did ? circleOf(app.settings, app.did)?.pattern : '');
 
+	/** Filled in only for an invoice paid on a chain, so never "still empty" here. */
+	const CHAIN_ONLY = ['netzwerk', 'network', 'adresse', 'payTo'];
+	const labels = documentLabels((key) => t(key));
+
+	/**
+	 * The letter as an example invoice would carry it, with this issuer's own
+	 * details, and what in it would not come out right: headings nobody knows,
+	 * placeholders nobody can fill, and ones the settings leave empty.
+	 */
+	let letter = $derived.by(() => {
+		const template = form?.template ?? '';
+		const unknownNames = unknownPlaceholders(template);
+		const view = {
+			intro: /** @type {any[]} */ ([]),
+			closing: /** @type {any[]} */ ([]),
+			unknownHeadings: parseTemplate(template).unknown,
+			unknownNames,
+			empty: /** @type {string[]} */ ([])
+		};
+		if (!form) return view;
+		try {
+			const model = documentModel(
+				{
+					...emptyDraft({ taxMode: form.taxMode }),
+					number: '2026-00000-001',
+					customer: { name: 'Beispielkunde GmbH', address: 'Beispielweg 2\n54321 Beispielstadt' },
+					lines: [emptyLine({ description: 'Beispielposition', unitPrice: '10000' })],
+					issuer: $state.snapshot(form.issuer),
+					template
+				},
+				labels
+			);
+			view.intro = model.intro;
+			view.closing = model.closing;
+			view.empty = [...new Set(model.missingPlaceholders)].filter(
+				(name) => !unknownNames.includes(name) && !CHAIN_ONLY.includes(name)
+			);
+		} catch {
+			// An issuer half filled in: the letter still shows once it reads.
+		}
+		return view;
+	});
+
+	/** @type {HTMLTextAreaElement | undefined} */
+	let editor = $state();
+
+	/** Put a placeholder where the cursor is. @param {string} name */
+	function insertPlaceholder(name) {
+		const text = form.template ?? '';
+		const at = editor?.selectionStart ?? text.length;
+		const end = editor?.selectionEnd ?? at;
+		const token = `{{${name}}}`;
+		form.template = text.slice(0, at) + token + text.slice(end);
+		requestAnimationFrame(() => {
+			editor?.focus();
+			editor?.setSelectionRange(at + token.length, at + token.length);
+		});
+	}
+
+	function downloadTemplate() {
+		const blob = new Blob([form.template ?? ''], { type: 'text/markdown' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = 'rechnungsvorlage.md';
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
+
+	/** @param {Event} event */
+	async function uploadTemplate(event) {
+		const input = /** @type {HTMLInputElement} */ (event.currentTarget);
+		const file = input.files?.[0];
+		if (file) form.template = await file.text();
+		input.value = '';
+	}
+
+	function resetTemplate() {
+		form.template = t('invoice.template.default');
+	}
+
 	async function save() {
 		const store = currentStore();
 		if (!store || !form) return;
@@ -122,6 +211,26 @@
 			<label class="text-sm"
 				><span class={label}>{t('invoice.app.settings.web')}</span>
 				<input class={input} bind:value={form.issuer.web} /></label
+			>
+		</fieldset>
+
+		<fieldset class={box} data-testid="issuer-register">
+			<legend class={legend}>{t('invoice.settings.registerHeading')}</legend>
+			<label class="text-sm"
+				><span class={label}>{t('invoice.settings.registerCourt')}</span>
+				<input class={input} bind:value={form.issuer.register.court} /></label
+			>
+			<label class="text-sm"
+				><span class={label}>{t('invoice.settings.registerNumber')}</span>
+				<input class={input} bind:value={form.issuer.register.number} /></label
+			>
+			<label class="text-sm"
+				><span class={label}>{t('invoice.settings.managingDirector')}</span>
+				<input
+					class={input}
+					bind:value={form.issuer.register.managingDirector}
+					data-testid="issuer-managing-director"
+				/></label
 			>
 		</fieldset>
 
@@ -273,6 +382,107 @@
 				<span class={label}>{t('invoice.app.settings.series')}</span>
 				<span class="font-mono" data-testid="series">{series}</span>
 			</p>
+		</fieldset>
+
+		<fieldset
+			class="grid gap-3 rounded-lg border border-border bg-surface p-4 lg:grid-cols-2"
+			data-testid="template-section"
+		>
+			<legend class={legend}>{t('invoice.template.heading')}</legend>
+			<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.hint')}</p>
+			<label class="text-sm"
+				><span class={label}>{t('invoice.template.editorLabel')}</span>
+				<textarea
+					bind:this={editor}
+					class="{input} min-h-64 font-mono"
+					rows="14"
+					spellcheck="false"
+					bind:value={form.template}
+					data-testid="template-editor"></textarea></label
+			>
+			<div class="text-sm">
+				<span class={label}>{t('invoice.template.preview')}</span>
+				<div
+					class="min-h-64 space-y-3 rounded-md border border-border p-3"
+					data-testid="template-preview"
+				>
+					{#if letter.intro.length === 0 && letter.closing.length === 0}
+						<p class="text-faint">{t('invoice.app.settings.templateNone')}</p>
+					{/if}
+					{#each [letter.intro, letter.closing] as part, p (p)}
+						{#if part.length > 0}
+							<div class="space-y-2">
+								{#each part as block, i (i)}
+									<p class={block.kind === 'bullet' ? 'pl-4 -indent-3' : ''}>
+										{block.kind === 'bullet'
+											? '• '
+											: ''}{#each block.runs as run, j (j)}{#if run.bold}<strong>{run.text}</strong
+												>{:else}{run.text}{/if}{/each}
+									</p>
+								{/each}
+							</div>
+						{/if}
+						{#if p === 0 && letter.intro.length > 0 && letter.closing.length > 0}
+							<p class="text-center text-xs text-faint">
+								{t('invoice.app.settings.templateLines')}
+							</p>
+						{/if}
+					{/each}
+				</div>
+			</div>
+			{#if letter.unknownHeadings.length > 0 || letter.unknownNames.length > 0 || letter.empty.length > 0}
+				<ul class="space-y-1 text-sm text-heading lg:col-span-2" data-testid="template-warnings">
+					{#if letter.unknownHeadings.length > 0}
+						<li>
+							{t('invoice.template.unknownHeading', { names: letter.unknownHeadings.join(', ') })}
+						</li>
+					{/if}
+					{#if letter.unknownNames.length > 0}
+						<li>
+							{t('invoice.template.unknownPlaceholder', { names: letter.unknownNames.join(', ') })}
+						</li>
+					{/if}
+					{#if letter.empty.length > 0}
+						<li>{t('invoice.app.settings.templateEmpty', { names: letter.empty.join(', ') })}</li>
+					{/if}
+				</ul>
+			{/if}
+			<div class="text-sm lg:col-span-2">
+				<span class={label}>{t('invoice.template.placeholders')}</span>
+				<div class="mt-1 flex flex-wrap gap-1">
+					{#each TEMPLATE_PLACEHOLDERS.de as name (name)}
+						<button
+							type="button"
+							class="rounded border border-border px-1.5 py-0.5 font-mono text-xs hover:bg-surface-2"
+							onclick={() => insertPlaceholder(name)}>{`{{${name}}}`}</button
+						>
+					{/each}
+				</div>
+			</div>
+			<div class="flex flex-wrap items-center gap-2 lg:col-span-2">
+				<button
+					type="button"
+					class="rounded-md border border-border px-3 py-1.5 text-sm"
+					onclick={downloadTemplate}
+					data-testid="template-download">{t('invoice.template.download')}</button
+				>
+				<label class="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm"
+					>{t('invoice.template.upload')}<input
+						type="file"
+						accept=".md,.markdown,.txt,text/markdown,text/plain"
+						class="sr-only"
+						onchange={uploadTemplate}
+						data-testid="template-upload"
+					/></label
+				>
+				<button
+					type="button"
+					class="rounded-md border border-border px-3 py-1.5 text-sm"
+					onclick={resetTemplate}
+					data-testid="template-reset">{t('invoice.template.reset')}</button
+				>
+			</div>
+			<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.frozen')}</p>
 		</fieldset>
 
 		<div class="flex items-center gap-2">

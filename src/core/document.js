@@ -221,6 +221,11 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		]),
 		title: invoice.cancels ? labels.titleCancellation : labels.title,
 		number: String(invoice.number ?? ''),
+		/**
+		 * What a draft says where an issued invoice has its number, so a preview
+		 * or a printed draft is never taken for the invoice; '' once issued.
+		 */
+		draft: invoice.state === 'issued' ? '' : String(labels.draftMark ?? ''),
 		/** Label/value pairs beside the title. */
 		meta: /** @type {[string, string][]} */ ([
 			[labels.invoiceDate, formatDay(invoice.issueDate, locale)],

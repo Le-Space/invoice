@@ -34,7 +34,15 @@
 	} from '@le-space/invoice/eigenbeleg-pdf';
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
-	import { draftCancellation, issueDraft, paymentOf, saveDraft, today } from '#lib/invoices.js';
+	import {
+		draftCancellation,
+		draftPreview,
+		issueDraft,
+		paymentOf,
+		saveDraft,
+		today
+	} from '#lib/invoices.js';
+	import InvoicePreview from '#lib/InvoicePreview.svelte';
 	import { dueOn } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
@@ -50,6 +58,17 @@
 	let busy = $state(false);
 	/** @type {string | null} */
 	let error = $state(null);
+	let previewOpen = $state(false);
+	/** The draft as issuing it now would show it; nothing of it is stored. */
+	let preview = $derived.by(() => {
+		if (draft?.state !== 'draft') return null;
+		try {
+			return draftPreview($state.snapshot(draft), app.settings);
+		} catch {
+			return null;
+		}
+	});
+	const previewLabels = documentLabels((key) => t(key));
 
 	// A new invoice (another id) starts a new copy; a refresh of the same one
 	// while editing does not throw away what was typed.
@@ -277,6 +296,24 @@
 		try {
 			const file = await pdfFile();
 			offer(file, file.name);
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** The draft as a PDF, marked as a draft where the number will go. */
+	async function downloadDraftPdf() {
+		busy = true;
+		error = null;
+		try {
+			const bytes = await invoicePdfBytes(
+				draftPreview($state.snapshot(draft), app.settings),
+				previewLabels
+			);
+			const name = invoiceFileName({ number: 'Entwurf' });
+			offer(new File([/** @type {BlobPart} */ (bytes)], name, { type: 'application/pdf' }), name);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			busy = false;
 		}
@@ -893,6 +930,32 @@
 			{#if saved}<span class="text-sm text-success" role="status"
 					>{t('invoice.app.editor.saved')}</span
 				>{/if}
+		</div>
+
+		<div class="space-y-3 border-t border-border pt-4">
+			<div class="flex flex-wrap items-center gap-2">
+				<button
+					type="button"
+					class={secondary}
+					aria-expanded={previewOpen}
+					onclick={() => (previewOpen = !previewOpen)}
+					data-testid="preview-toggle"
+					>{t(
+						previewOpen ? 'invoice.app.editor.previewHide' : 'invoice.app.editor.previewShow'
+					)}</button
+				>
+				<button
+					type="button"
+					class={secondary}
+					disabled={busy}
+					onclick={downloadDraftPdf}
+					data-testid="preview-pdf">{t('invoice.app.editor.previewPdf')}</button
+				>
+			</div>
+			{#if previewOpen && preview}
+				<p class="text-xs text-faint">{t('invoice.app.editor.previewHint')}</p>
+				<InvoicePreview invoice={preview} labels={previewLabels} />
+			{/if}
 		</div>
 	</section>
 {/if}

@@ -13,8 +13,11 @@ _English: [app.md](app.md)_
 
   Eine neue Rechnung beginnt in Euro; Währung und Netzwerk werden im Entwurf gewählt. Eine Rechnung, die auf einer Chain bezahlt wird, ergänzt das Anschreiben um einen Satz: in welcher Währung und in welchem Netzwerk zu zahlen ist.
 
+  Ein Entwurf hat eine **Voransicht**: die ganze Rechnung, wie das Ausstellen sie jetzt zeigen würde, mit Anschreiben, als HTML aus demselben Dokumentmodell wie das PDF (die CSP der App erlaubt kein eingebettetes PDF). **„Entwurf als PDF“** lädt das PDF selbst; wo die Nummer hinkommt, steht „Entwurf – keine gültige Rechnung“. Das PDF einer ausgestellten Rechnung bleibt Byte für Byte, wie es war.
+
 - **Einstellungen:**
-  - Aussteller und Bank;
+  - Aussteller, Handelsregister und Bank;
+  - das Anschreiben: eine Markdown-Vorlage mit Anschreiben und Schluss, in der Voransicht mit einer Beispielrechnung. Platzhalter, die niemand füllen kann, und unbekannte Überschriften werden genannt, ebenso Platzhalter, die in den Einstellungen leer sind. Sie lässt sich als Datei herunterladen und laden und auf einen Vorschlag zurücksetzen. Eine ausgestellte Rechnung behält den Text, mit dem sie herausging;
   - Ansprechpartner, PLZ, Ort und Land, die eine XRechnung oder ZUGFeRD braucht;
   - die Krypto-Adressen, für ihr Netz geprüft;
   - die Einheiten für Positionen;

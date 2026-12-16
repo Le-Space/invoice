@@ -8,7 +8,9 @@ import {
 	fillPlaceholders,
 	parseTemplate,
 	renderBlock,
+	TEMPLATE_PLACEHOLDERS,
 	templateContext,
+	unknownPlaceholders,
 	withNetworkNotice
 } from './template.js';
 
@@ -231,5 +233,21 @@ describe('an invoice paid on a chain', () => {
 			template: withNetworkNotice('', draft, { language: 'en' })
 		});
 		expect(documentModel(invoice, labelsFrom(de)).missingPlaceholders).toEqual([]);
+	});
+});
+
+describe('the placeholders an editor offers', () => {
+	it('are all filled in from an invoice, in both languages', () => {
+		for (const names of [TEMPLATE_PLACEHOLDERS.de, TEMPLATE_PLACEHOLDERS.en]) {
+			expect(unknownPlaceholders(names.map((name) => `{{${name}}}`).join(' '))).toEqual([]);
+		}
+	});
+
+	it('name a typo once, and know the umlaut spellings', () => {
+		expect(
+			unknownPlaceholders('{{kunde.nmae}} und {{ kunde.nmae }}, {{nummer}}, {{fällig}}')
+		).toEqual(['kunde.nmae']);
+		expect(unknownPlaceholders('')).toEqual([]);
+		expect(unknownPlaceholders('{{kunde}}')).toEqual(['kunde']);
 	});
 });

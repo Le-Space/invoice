@@ -7,6 +7,7 @@ import {
 	emptyDraft,
 	invoiceTotals,
 	issue,
+	requiredNoteCode,
 	upgradeInvoice
 } from '@le-space/invoice/records';
 import { paidUnits, paymentStatus } from '@le-space/invoice/payments';
@@ -140,9 +141,43 @@ export async function issueDraft(
 		issuer: settings.issuer,
 		issuedBy: did,
 		issuedAt: now.toISOString(),
-		template: withNetworkNotice(settings.template ?? '', upgraded, { language })
+		template: issuingTemplate(upgraded, settings, language)
 	});
 	return store.invoices.put(issued);
+}
+
+/**
+ * The wording a draft is issued with: the settings' template, with the
+ * sentence on currency and network when it is paid on a chain.
+ *
+ * @param {any} draft upgraded
+ * @param {any} settings
+ * @param {'de' | 'en'} language
+ */
+function issuingTemplate(draft, settings, language) {
+	return withNetworkNotice(settings?.template ?? '', draft, { language });
+}
+
+/**
+ * A draft as issuing it now would show it, for the preview: the issuer from
+ * the settings, the wording and the tax note issuing would freeze, but no
+ * number and still a draft, so the document and its PDF say that it is one.
+ * Nothing is stored.
+ *
+ * @param {any} draft
+ * @param {any} settings
+ * @param {{ language?: 'de' | 'en' }} [options]
+ */
+export function draftPreview(draft, settings, { language = 'de' } = {}) {
+	const upgraded = upgradeInvoice(draft);
+	return {
+		...upgraded,
+		state: 'draft',
+		number: '',
+		issuer: settings?.issuer ?? {},
+		template: issuingTemplate(upgraded, settings, language),
+		noteCode: requiredNoteCode(upgraded.taxMode)
+	};
 }
 
 /**

@@ -57,6 +57,16 @@ const invoice = issue(
 );
 
 describe('invoicePdfBytes', () => {
+	it('names an issued invoice by its number, and a draft as a draft', async () => {
+		const { PDFDocument } = await import('pdf-lib');
+		const issued = await PDFDocument.load(await invoicePdfBytes(invoice, LABELS));
+		expect(issued.getTitle()).toBe('Rechnung 2026-48213-001');
+		const draft = await PDFDocument.load(
+			await invoicePdfBytes({ ...invoice, state: 'draft', number: '' }, LABELS)
+		);
+		expect(draft.getTitle()).toBe('Rechnung Entwurf – keine gültige Rechnung');
+	});
+
 	it('makes a PDF', async () => {
 		const bytes = await invoicePdfBytes(invoice, LABELS);
 		expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
