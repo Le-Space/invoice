@@ -5,6 +5,7 @@
 // passkey prompt, a real WebAuthn assertion the address book checks), finds
 // a customer in the draft, takes the card over, says so when the address book
 // is closed, and disconnects. Made-up cards.
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { createLibp2p } from 'libp2p';
 import { noise } from '@chainsafe/libp2p-noise';
@@ -15,6 +16,7 @@ import { circuitRelayTransport } from '@libp2p/circuit-relay-v2';
 import { addVirtualAuthenticator, recordCeremonies, takeCeremonies } from './webauthn.js';
 import { relayAddr } from './relay.js';
 import { fakeAddressBook } from '../src/lib/contacts/fake-address-book.spec-helpers.js';
+import { BILLING_TEMPLATE_CID } from '../src/lib/contacts/form-link.js';
 
 /**
  * A node as an address book in a browser runs it: reachable through the
@@ -37,7 +39,7 @@ async function startAddressBookNode(relay) {
 	return node;
 }
 
-test('pairs with an address book, finds the customer in the draft, and takes the card over', async ({
+test('pairs with an address book, finds the customer in the draft, takes the card over, and asks a new customer by link', async ({
 	page
 }) => {
 	const relay = await relayAddr();
@@ -66,7 +68,12 @@ test('pairs with an address book, finds the customer in the draft, and takes the
 		const book = fakeAddressBook({ libp2p: bookNode });
 		await book.provider.start();
 		const { uri } = await book.provider.createInvitation({
-			scopes: ['contacts:card:search', 'contacts:card:read', 'contacts:card:create'],
+			scopes: [
+				'contacts:card:search',
+				'contacts:card:read',
+				'contacts:card:create',
+				'contacts:form-link:create'
+			],
 			addrs: bookNode
 				.getMultiaddrs()
 				.map(String)
@@ -83,11 +90,16 @@ test('pairs with an address book, finds the customer in the draft, and takes the
 		await expect(page.getByTestId('contacts-book')).toContainText('Verbunden mit Adressbuch');
 		await expect(page.getByTestId('contacts-reach')).toHaveAttribute('data-reach', 'online');
 		await expect(page.getByTestId('contacts-scopes')).toHaveText(
-			'Karten suchen, Ausgewählte Karte lesen'
+			'Karten suchen, Ausgewählte Karte lesen, Formular-Links erstellen'
 		);
-		// It asked for nothing but searching and reading, for the person behind the passkey.
+		await expect(page.getByTestId('contacts-template')).toBeVisible();
+		// It asked for nothing but searching, reading and form links, for the person behind the passkey.
 		expect(request.label).toBe('Le Space Rechnungen');
-		expect(request.scopes).toEqual(['contacts:card:search', 'contacts:card:read']);
+		expect(request.scopes).toEqual([
+			'contacts:card:search',
+			'contacts:card:read',
+			'contacts:form-link:create'
+		]);
 		expect(request.did).toMatch(/^did:key:zDn/);
 		const [grant] = await book.provider.grants();
 		expect(grant.did).toBe(request.did);
@@ -119,7 +131,7 @@ test('pairs with an address book, finds the customer in the draft, and takes the
 		await expect(page.getByTestId('customer-city')).toHaveValue('Musterstadt');
 		await expect(page.getByTestId('customer-from-contacts')).toBeVisible();
 		// One search once typing paused, one read for the card picked.
-		expect(book.calls).toEqual({ search: 1, get: 1 });
+		expect(book.calls).toEqual({ search: 1, get: 1, formLink: [] });
 
 		// A card without a country: the person is asked for it.
 		await search.fill('beispielhausen');
@@ -129,6 +141,58 @@ test('pairs with an address book, finds the customer in the draft, and takes the
 		await expect(page.getByTestId('customer-vat-id')).toHaveValue('');
 		await expect(page.getByTestId('customer-country')).toHaveValue('');
 		await expect(page.getByTestId('customer-from-contacts')).toContainText('nennt kein Land');
+
+		// A new customer by link. The address book cannot fetch this app's template (the app
+		// serves no block), so the person downloads the file and adds it there; then the link.
+		await page.getByTestId('form-link-open').click();
+		await page.getByTestId('form-link-label').fill('Wolkenfabrik');
+		await page.getByTestId('form-link-ask').click();
+		await expect(page.getByTestId('form-link-error')).toHaveAttribute(
+			'data-problem',
+			'template-unreachable'
+		);
+		const downloading = page.waitForEvent('download');
+		await page.getByTestId('form-link-template').click();
+		const download = await downloading;
+		expect(download.suggestedFilename()).toBe('rechnungsadresse.json');
+		const file = new Uint8Array(await readFile(await download.path()));
+		expect(await book.addTemplateFile(file)).toBe(BILLING_TEMPLATE_CID);
+		await page.getByTestId('form-link-ask').click();
+		const shown = page.getByTestId('form-link-link');
+		await expect(shown).toHaveValue(/^https:\/\/adressbuch\.example\/#/);
+		const link = await shown.inputValue();
+		expect(book.links).toHaveLength(1);
+		expect(book.links[0]).toMatchObject({
+			link,
+			cid: BILLING_TEMPLATE_CID,
+			label: 'Wolkenfabrik',
+			state: 'open'
+		});
+		expect(await page.getByTestId('form-link-mail').getAttribute('href')).toContain(
+			encodeURIComponent(link)
+		);
+		// The new customer fills the form in and sends it; the search finds their card.
+		book.fillForm(link, {
+			name: 'Wolfgang Beispiel',
+			organization: 'Wolkenfabrik Hosting GmbH',
+			addresses: [
+				{
+					label: 'work',
+					street: 'Musterstraße 1',
+					postalCode: '12345',
+					city: 'Musterstadt',
+					country: 'DE'
+				}
+			],
+			emails: [{ label: 'work', value: 'rechnung@wolkenfabrik.example' }],
+			extras: [{ key: 'vat-id', label: 'USt-IdNr.', value: 'DE000000000' }]
+		});
+		await search.fill('wolken');
+		await expect(matches).toHaveCount(1);
+		await matches.first().click();
+		await expect(page.getByTestId('customer-name')).toHaveValue('Wolkenfabrik Hosting GmbH');
+		await expect(page.getByTestId('customer-vat-id')).toHaveValue('DE000000000');
+		await expect(page.getByTestId('customer-email')).toHaveValue('rechnung@wolkenfabrik.example');
 
 		// The address book closes: the draft says so, and is typed by hand.
 		await book.provider.stop();

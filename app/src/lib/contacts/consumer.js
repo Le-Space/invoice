@@ -10,8 +10,12 @@
 //   The passkey provider spells that P-256 key with the uncompressed point;
 //   the library binds the compressed spelling (`canonicalDidKey`), the one an
 //   address book checks and shows.
-// - Only `contacts:card:search` and `contacts:card:read` are asked for. The
-//   address book may grant fewer; the app offers only what was granted.
+// - Only `contacts:card:search`, `contacts:card:read` and
+//   `contacts:form-link:create` are asked for. The address book may grant
+//   fewer; the app offers only what was granted.
+// - A new customer by link: `form-link` with this app's billing template
+//   (form-link.js), asked again while the address book fetches the template
+//   or asks its person.
 // - What the app keeps of the pairing – the address book's PeerId, the
 //   addresses it was reached at, the scopes granted, and the grant – is in the
 //   sealed settings. The catalogue of what peers serve lives in memory: after
@@ -39,6 +43,13 @@ import {
 	searchAnswerOf,
 	searchQuery
 } from './cards.js';
+import {
+	BILLING_TEMPLATE_CID,
+	FORM_LINK_PATIENCE,
+	formLinkAnswerOf,
+	formLinkLabel,
+	pendingWait
+} from './form-link.js';
 
 export { BOOK_SETTING, DEFAULT_CONTACTS_URL, GRANT_PREFIX } from './keys.js';
 
@@ -58,7 +69,8 @@ export { BOOK_SETTING, DEFAULT_CONTACTS_URL, GRANT_PREFIX } from './keys.js';
 export class ContactsProblem extends Error {
 	/**
 	 * @param {'offline' | 'revoked' | 'locked' | 'rate-limited' | 'unknown-card' | 'not-contacts' | 'no-grant' | 'answer'
-	 *   | 'denied' | 'expired' | 'timeout' | 'did' | 'passkey' | 'other'} kind
+	 *   | 'denied' | 'expired' | 'timeout' | 'did' | 'passkey' | 'template-pending' | 'template-unreachable'
+	 *   | 'template-declined' | 'template-invalid' | 'too-many-links' | 'other'} kind
 	 * @param {string} [message]
 	 * @param {{ cause?: unknown, retryAfterMs?: number }} [details]
 	 */
@@ -67,6 +79,13 @@ export class ContactsProblem extends Error {
 		this.name = 'ContactsProblem';
 		this.kind = kind;
 		if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
+		/**
+		 * For `form-link`: the requestId to ask with again. Set when no answer
+		 * came, which may have made a link: asking with the same id gets that
+		 * one, not a second. Absent after an answer, which made nothing.
+		 * @type {string | undefined}
+		 */
+		this.requestId = undefined;
 	}
 }
 
@@ -88,15 +107,29 @@ export function problemOf(error) {
 		case 'SCOPE_MISSING':
 			return new ContactsProblem('no-grant', message, { cause: error });
 		case 'UNAVAILABLE':
+			if (reason === 'template-pending' || reason === 'template-unreachable') {
+				return new ContactsProblem(reason, message, {
+					cause: error,
+					...(Number.isFinite(e?.data?.retryAfterMs) ? { retryAfterMs: e.data.retryAfterMs } : {})
+				});
+			}
 			return new ContactsProblem('locked', message, { cause: error });
 		case 'RATE_LIMITED':
-			return new ContactsProblem('rate-limited', message, {
-				cause: error,
-				...(Number.isFinite(e?.data?.retryAfterMs) ? { retryAfterMs: e.data.retryAfterMs } : {})
-			});
+			return new ContactsProblem(
+				reason === 'too-many-open-links' ? 'too-many-links' : 'rate-limited',
+				message,
+				{
+					cause: error,
+					...(Number.isFinite(e?.data?.retryAfterMs) ? { retryAfterMs: e.data.retryAfterMs } : {})
+				}
+			);
 		case 'INVALID_ARGUMENTS':
-			if (reason === 'unknown-card')
-				return new ContactsProblem('unknown-card', message, { cause: error });
+			if (
+				reason === 'unknown-card' ||
+				reason === 'template-declined' ||
+				reason === 'template-invalid'
+			)
+				return new ContactsProblem(reason, message, { cause: error });
 			return new ContactsProblem('other', message, { cause: error });
 		case 'UNKNOWN_EXTENSION':
 			return new ContactsProblem('offline', message, { cause: error });
@@ -352,13 +385,15 @@ export const granted = (book, scope) => Boolean(book?.scopes?.includes(scope));
  * @param {string} command
  * @param {Record<string, unknown>} args
  * @param {AbortSignal} [signal]
+ * @param {string} [requestId] for an idempotent command: the same id, the same answer
  */
-async function call(consumer, book, command, args, signal) {
+async function call(consumer, book, command, args, signal, requestId) {
 	if (!(await reachBook(consumer, book))) throw new ContactsProblem('offline');
 	try {
 		return await consumer.call(book.peerId, EXTENSION_ID, command, args, {
 			version: NEEDED_VERSION,
-			...(signal ? { signal } : {})
+			...(signal ? { signal } : {}),
+			...(requestId ? { requestId } : {})
 		});
 	} catch (error) {
 		throw problemOf(error);
@@ -399,5 +434,117 @@ export async function cardFromBook({ consumer, book, ref, signal }) {
 		return card;
 	} catch (error) {
 		throw problemOf(error);
+	}
+}
+
+/** A new requestId: 22 characters of base64url, well within the 128 bytes UCEP allows. */
+export function newRequestId() {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return btoa(String.fromCharCode(...bytes))
+		.replace(/\+/g, '-')
+		.replace(/\//g, '_')
+		.replace(/=+$/, '');
+}
+
+/**
+ * One `form-link` request for this app's billing template, the answer
+ * checked. The same `requestId` within a day gets the same link.
+ *
+ * @param {{ consumer: any, book: ContactsBook, label?: string, requestId: string, signal?: AbortSignal, now?: () => number }} params
+ * @returns {Promise<{ link: string, expiresAt: string }>}
+ */
+export async function formLinkFromBook({
+	consumer,
+	book,
+	label = '',
+	requestId,
+	signal,
+	now = Date.now
+}) {
+	if (!granted(book, SCOPES.formLink)) throw new ContactsProblem('no-grant');
+	const cleaned = formLinkLabel(label);
+	const args = { template: BILLING_TEMPLATE_CID, ...(cleaned ? { label: cleaned } : {}) };
+	const answer = await call(consumer, book, 'form-link', args, signal, requestId);
+	try {
+		return formLinkAnswerOf(answer, now());
+	} catch (error) {
+		throw problemOf(error);
+	}
+}
+
+/** @param {number} ms @param {AbortSignal} [signal] */
+function delay(ms, signal) {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) return reject(signal.reason);
+		const timer = setTimeout(resolve, ms);
+		signal?.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer);
+				reject(signal.reason);
+			},
+			{ once: true }
+		);
+	});
+}
+
+/**
+ * Ask for a form link until the address book gives one or says why not.
+ *
+ * - `template-pending`: the address book is fetching the template or asking
+ *   its person. Ask again after `retryAfterMs`, with a new requestId, since
+ *   that answer made nothing (extensions/contacts.md). `onPending` hears of
+ *   each wait. After FORM_LINK_PATIENCE.totalMs the pending problem is thrown.
+ * - No answer at all (the stream broke, the address book closed): thrown with
+ *   `requestId` set, so that asking again with it gets the link the lost
+ *   answer may have carried, not a second one.
+ * - Any other answer ends it: a link, or a problem to tell the person.
+ *
+ * @param {{
+ *   consumer: any,
+ *   book: ContactsBook,
+ *   label?: string,
+ *   requestId?: string,
+ *   onPending?: (waitMs: number) => void,
+ *   signal?: AbortSignal,
+ *   now?: () => number,
+ *   wait?: (ms: number, signal?: AbortSignal) => Promise<unknown>,
+ *   patienceMs?: number
+ * }} params
+ * @returns {Promise<{ link: string, expiresAt: string }>}
+ */
+export async function askFormLink({
+	consumer,
+	book,
+	label = '',
+	requestId = newRequestId(),
+	onPending,
+	signal,
+	now = Date.now,
+	wait = delay,
+	patienceMs = FORM_LINK_PATIENCE.totalMs
+}) {
+	const until = now() + patienceMs;
+	let id = requestId;
+	for (;;) {
+		try {
+			return await formLinkFromBook({ consumer, book, label, requestId: id, signal, now });
+		} catch (error) {
+			const problem = problemOf(error);
+			const answered = Boolean(/** @type {any} */ (problem.cause)?.code);
+			if (problem.kind !== 'template-pending') {
+				if (!answered && problem.kind !== 'no-grant' && problem.kind !== 'answer') {
+					problem.requestId = id;
+				}
+				throw problem;
+			}
+			const ms = pendingWait(problem.retryAfterMs);
+			if (now() + ms > until) throw problem;
+			onPending?.(ms);
+			signal?.throwIfAborted();
+			await wait(ms, signal);
+			signal?.throwIfAborted();
+			id = newRequestId();
+		}
 	}
 }

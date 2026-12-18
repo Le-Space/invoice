@@ -9,17 +9,44 @@
 // - an unknown `ref` is `unknown-card`, never a hint that a card exists;
 // - searches and reads are limited per grant and hour (RATE_LIMITED);
 // - answers in the spec's form: a match has nothing but ref, name,
-//   organization and city; a card keeps the spec's limits.
+//   organization and city; a card keeps the spec's limits;
+// - `form-link` as deContact's src/lib/apps/form-link-requests.js answers it:
+//   a template the person added gives a link at once, the same requestId
+//   within a day the same link; one they declined `template-declined`; any
+//   other is fetched (`fetchTemplate`, which fails by default: this app serves
+//   no block over Bitswap), checked, and the person asked, while the app hears
+//   `template-pending` with `retryAfterMs`; a fetch that fails is
+//   `template-unreachable`, a template that breaks a rule `template-invalid`;
+//   at most 50 open links per grant (`too-many-open-links`). A file the person
+//   adds is checked as deContact checks it (form-template.spec-helpers.js).
 //
 // The cards are made up.
 
 import { UcepError, createProvider } from '@le-space/ucep';
+import { parseTemplateCid, readTemplate, templateCidOf } from './form-template.spec-helpers.js';
 
 export const SCOPES = Object.freeze({
 	search: 'contacts:card:search',
 	read: 'contacts:card:read',
-	create: 'contacts:card:create'
+	create: 'contacts:card:create',
+	formLink: 'contacts:form-link:create'
 });
+
+/**
+ * deContact's times for `form-link` (form-link-requests.js), in ms.
+ * @type {Readonly<{ fetchWait: number, retryFetching: number, retryAsking: number }>}
+ */
+export const FORM_LINK_TIMES = Object.freeze({
+	/** how long a request waits for the template before it answers `template-pending` */
+	fetchWait: 3000,
+	/** when the app should ask again, while fetching and while the person decides */
+	retryFetching: 5000,
+	retryAsking: 10000
+});
+const MAX_OPEN_LINKS = 50;
+const LINK_DAYS = 14;
+const DAY = 24 * 60 * 60_000;
+const TEMPLATE_CID = /^b[a-z2-7]{20,120}$/;
 
 /**
  * deContact's limits per grant and hour.
@@ -125,6 +152,35 @@ function searchArgsOf(args) {
 	return { ok: true, query, limit };
 }
 
+/** deContact's contacts-cards.js `formLinkArgsOf`. @param {unknown} args */
+function formLinkArgsOf(args) {
+	if (!isRecord(args)) return { ok: false, field: 'template' };
+	for (const key of Object.keys(args)) {
+		if (key !== 'template' && key !== 'label') return { ok: false, field: key };
+	}
+	if (typeof args.template !== 'string' || !TEMPLATE_CID.test(args.template)) {
+		return { ok: false, field: 'template' };
+	}
+	const label = args.label === undefined ? '' : args.label;
+	if (typeof label !== 'string' || HAS_CONTROL.test(label)) return { ok: false, field: 'label' };
+	const trimmed = label.normalize('NFC').trim();
+	if (codePoints(trimmed) > 60) return { ok: false, field: 'label' };
+	return { ok: true, template: args.template, label: trimmed };
+}
+
+/** @param {string} code @param {string} reason @param {Record<string, any>} [more] */
+const refused = (code, reason, more = {}) =>
+	new UcepError(code, reason, { data: { field: 'template', reason, ...more } });
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** @param {number} length */
+const randomKey = (length) =>
+	Array.from(crypto.getRandomValues(new Uint8Array(length)), (b) =>
+		b.toString(16).padStart(2, '0')
+	).join('');
+
 /** @param {unknown} args */
 function getArgsOf(args) {
 	if (!isRecord(args)) return { ok: false, field: 'ref' };
@@ -196,21 +252,149 @@ function search(cards, query, limit) {
  *   cards?: readonly any[],
  *   now?: () => number,
  *   perHour?: Partial<typeof PER_HOUR>,
- *   answer?: { search?: (args: any) => any, get?: (args: any) => any }
- * }} init answer: replaces a command's answer, for a provider that breaks the rules
+ *   times?: Partial<typeof FORM_LINK_TIMES>,
+ *   answer?: { search?: (args: any) => any, get?: (args: any) => any, formLink?: (args: any) => any }
+ * }} init answer: replaces a command's answer, for a provider that breaks the
+ *   rules; times: deContact's for `form-link`, shorter in the specs
  */
 export function fakeAddressBook({
 	libp2p,
 	cards = CARDS,
 	now = Date.now,
 	perHour = {},
+	times = {},
 	answer = {}
 }) {
 	const limits = { ...PER_HOUR, ...perHour };
+	const waits = { ...FORM_LINK_TIMES, ...times };
+	/** the address book's cards: the given ones, and those filled in through a form link */
+	const book = [...cards];
 	/** @type {Map<string, number[]>} */
 	const seen = new Map();
-	/** How often each command ran, for the specs. */
-	const calls = { search: 0, get: 0 };
+	/** How often each command ran, for the specs; for `form-link`, each request. */
+	const calls = {
+		search: 0,
+		get: 0,
+		/** @type {{ requestId: string, template: string, label: string }[]} */
+		formLink: []
+	};
+
+	// form-link (deContact: form-link-requests.js, form-store.js)
+	/** @type {Map<string, Uint8Array>} templates the person added, by CID */
+	const templates = new Map();
+	/** @type {Set<string>} `${grantId} ${cid}` the person declined */
+	const declined = new Set();
+	/** @type {{ link: string, cid: string, label: string, grantId: string, requestId?: string, createdAt: number, expiresAt: number, state: 'open' | 'used' | 'cancelled' }[]} */
+	const links = [];
+	/** @type {Map<string, any>} the open question of each grant: fetching, or asking the person */
+	const questions = new Map();
+	/** @type {Map<string, [string, string]>} what fetching found, answered to the next request once */
+	const outcomes = new Map();
+	/** How the address book fetches a template it has not added: by default it cannot. */
+	const network = {
+		/** @type {(cid: string) => Promise<Uint8Array>} */
+		fetchTemplate: async () => {
+			throw new Error('no peer has the block');
+		}
+	};
+
+	/** @param {string} grantId */
+	const openFor = (grantId) =>
+		links.filter((it) => it.grantId === grantId && it.state === 'open' && it.expiresAt > now());
+
+	/** @param {typeof links[number]} made */
+	const answerOf = (made) => ({
+		link: made.link,
+		expiresAt: new Date(made.expiresAt).toISOString()
+	});
+
+	/** @param {any} question */
+	const pendingError = (question) =>
+		refused('UNAVAILABLE', 'template-pending', {
+			retryAfterMs: question.state === 'asking' ? waits.retryAsking : waits.retryFetching
+		});
+
+	/** @param {string} key */
+	function takeOutcome(key) {
+		const outcome = outcomes.get(key);
+		if (!outcome) return;
+		outcomes.delete(key);
+		throw refused(...outcome);
+	}
+
+	/** @param {any} question */
+	async function fetchAndAsk(question) {
+		const key = `${question.grantId} ${question.cid}`;
+		const done = (/** @type {[string, string]} */ outcome) => {
+			if (questions.get(question.grantId) !== question) return;
+			questions.delete(question.grantId);
+			outcomes.set(key, outcome);
+		};
+		let file;
+		try {
+			file = await network.fetchTemplate(question.cid);
+		} catch {
+			return done(['UNAVAILABLE', 'template-unreachable']);
+		}
+		try {
+			await readTemplate(question.cid, file);
+		} catch {
+			return done(['INVALID_ARGUMENTS', 'template-invalid']);
+		}
+		if (questions.get(question.grantId) !== question) return;
+		Object.assign(question, { state: 'asking', file });
+	}
+
+	/** @param {{ cid: string, label: string, grantId: string, requestId?: string }} request */
+	function makeLink({ cid, label, grantId, requestId }) {
+		const createdAt = now();
+		const made = {
+			link: `https://adressbuch.example/#/form/did:key:z6MkBeispiel?k=${randomKey(16)}`,
+			cid,
+			label,
+			grantId,
+			...(requestId ? { requestId } : {}),
+			createdAt,
+			expiresAt: createdAt + LINK_DAYS * DAY,
+			state: /** @type {const} */ ('open')
+		};
+		links.push(made);
+		return made;
+	}
+
+	/** @param {{ template: string, label: string, grant: any, requestId?: string }} request */
+	async function formLink({ template: cid, label, grant, requestId }) {
+		try {
+			parseTemplateCid(cid);
+		} catch {
+			throw refused('INVALID_ARGUMENTS', 'template-invalid');
+		}
+		const { grantId } = grant;
+		const earlier = requestId
+			? links.find(
+					(it) => it.grantId === grantId && it.requestId === requestId && it.createdAt > now() - DAY
+				)
+			: undefined;
+		if (earlier) return answerOf(earlier);
+		if (templates.has(cid)) {
+			if (openFor(grantId).length >= MAX_OPEN_LINKS) {
+				throw new UcepError('RATE_LIMITED', 'too-many-open-links', {
+					data: { reason: 'too-many-open-links' }
+				});
+			}
+			return answerOf(makeLink({ cid, label, grantId, requestId }));
+		}
+		const key = `${grantId} ${cid}`;
+		if (declined.has(key)) throw refused('INVALID_ARGUMENTS', 'template-declined');
+		takeOutcome(key);
+		const open = questions.get(grantId);
+		if (open) throw pendingError(open);
+		const question = { grantId, cid, app: grant.label ?? '', state: 'fetching' };
+		questions.set(grantId, question);
+		await Promise.race([fetchAndAsk(question), sleep(waits.fetchWait)]);
+		takeOutcome(key);
+		throw pendingError(questions.get(grantId) ?? question);
+	}
 	/** @param {string} grantId @param {'search' | 'get'} command */
 	function take(grantId, command) {
 		const at = now();
@@ -247,7 +431,7 @@ export function fakeAddressBook({
 					calls.search++;
 					if (answer.search) return answer.search(args);
 					return search(
-						cards,
+						book,
 						/** @type {string} */ (args.query),
 						/** @type {number} */ (args.limit)
 					);
@@ -262,9 +446,25 @@ export function fakeAddressBook({
 					take(grant.grantId, 'get');
 					calls.get++;
 					if (answer.get) return answer.get(args);
-					const card = cards.find((it) => it.ref === args.ref);
+					const card = book.find((it) => it.ref === args.ref);
 					if (!card) throw invalid('ref', 'unknown-card');
 					return structuredClone(card);
+				}
+			},
+			'form-link': {
+				scope: SCOPES.formLink,
+				idempotent: true,
+				/** @param {{ argsJson: any, grant: any, requestId: string }} ctx */
+				handler: async ({ argsJson, grant, requestId }) => {
+					const args = formLinkArgsOf(argsJson);
+					if (!args.ok) throw invalid(/** @type {string} */ (args.field));
+					const request = {
+						template: /** @type {string} */ (args.template),
+						label: /** @type {string} */ (args.label)
+					};
+					calls.formLink.push({ requestId, ...request });
+					if (answer.formLink) return answer.formLink(request);
+					return formLink({ ...request, grant, requestId });
 				}
 			}
 		},
@@ -283,6 +483,59 @@ export function fakeAddressBook({
 		provider,
 		calls,
 		pending,
+		network,
+		/** the links made, open or not */
+		links,
+		/**
+		 * The person adds a template from a file, in the address book's
+		 * settings: refused (TemplateRefused) when it breaks a rule.
+		 *
+		 * @param {Uint8Array} bytes
+		 * @returns {Promise<string>} its CID
+		 */
+		async addTemplateFile(bytes) {
+			const cid = await templateCidOf(bytes);
+			await readTemplate(cid, bytes);
+			templates.set(cid, bytes);
+			return cid;
+		},
+		/** @param {string} cid */
+		hasTemplate: (cid) => templates.has(cid),
+		/** The person removes a template; links made from it keep working. @param {string} cid */
+		removeTemplate: (cid) => templates.delete(cid),
+		/** the question the address book shows its person now, if any */
+		question: () => [...questions.values()].find((it) => it.state === 'asking') ?? null,
+		/**
+		 * The person answers the address book's question about a template:
+		 * add it, or decline it for this app.
+		 *
+		 * @param {boolean} add
+		 */
+		answerQuestion(add) {
+			const question = [...questions.values()].find((it) => it.state === 'asking');
+			if (!question) throw new Error('no question is open');
+			questions.delete(question.grantId);
+			if (add) templates.set(question.cid, question.file);
+			else declined.add(`${question.grantId} ${question.cid}`);
+		},
+		/**
+		 * The new contact fills in the form behind a link and saves: one card
+		 * in the address book, the link used up.
+		 *
+		 * @param {string} link
+		 * @param {Record<string, any>} card the card the form makes, without its ref
+		 * @returns {string} the new card's ref
+		 */
+		fillForm(link, card) {
+			const made = links.find((it) => it.link === link);
+			if (!made || made.state !== 'open' || made.expiresAt <= now()) {
+				throw new Error('the link is used up or unknown');
+			}
+			made.state = 'used';
+			const ref = randomKey(8);
+			book.push({ addresses: [], emails: [], phones: [], extras: [], ...card, ref });
+			return ref;
+		},
 		/**
 		 * The human types the code the app shows and says yes, with fewer
 		 * scopes if given.

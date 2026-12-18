@@ -13,22 +13,27 @@ export const EXTENSION_ID = 'contacts';
 /** The version of the extension this consumer is written after. */
 export const EXTENSION_VERSION = '0.2.0';
 /**
- * The oldest version that has what this consumer calls: `search` and `get`
- * are there since 0.1.0, so an address book on 0.1.0 or any later 0.x serves
- * them (ucep.md §3).
+ * The oldest version that has what this consumer calls: `search`, `get` and
+ * `form-link` are there since 0.1.0, so an address book on 0.1.0 or any later
+ * 0.x serves them (ucep.md §3).
  */
 export const NEEDED_VERSION = '0.1.0';
 
 export const SCOPES = Object.freeze({
 	search: 'contacts:card:search',
-	read: 'contacts:card:read'
+	read: 'contacts:card:read',
+	formLink: 'contacts:form-link:create'
 });
 
 /**
- * What pairing asks for: searching in the draft and reading the card picked. Nothing else.
+ * What pairing asks for: searching in the draft, reading the card picked, and
+ * one-time form links for a new customer (form-link.js). Nothing else: no
+ * `contacts:card:create` yet. An address book may grant fewer; an app paired
+ * before it asked for form links pairs again, and the new grant replaces the
+ * old one (extensions/contacts.md, "Pairing again replaces the grant").
  * @type {readonly string[]}
  */
-export const REQUESTED_SCOPES = Object.freeze([SCOPES.search, SCOPES.read]);
+export const REQUESTED_SCOPES = Object.freeze([SCOPES.search, SCOPES.read, SCOPES.formLink]);
 
 /** The limits of the spec's "Limits" this consumer reads by, in code points. */
 export const LIMITS = Object.freeze({

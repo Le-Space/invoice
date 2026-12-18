@@ -8,6 +8,8 @@
 
 import { t } from '../i18n/index.js';
 import { app, currentStore, currentUcep } from '../session.svelte.js';
+import billingTemplate from './billing-template.json?raw';
+import { BILLING_TEMPLATE_FILE } from './form-link.js';
 
 const load = () => import('./consumer.js');
 
@@ -179,4 +181,49 @@ export async function pickContact(ref) {
 		noteReach(error);
 		throw error;
 	}
+}
+
+/**
+ * A one-time form link for a new customer (`form-link`, contacts/form-link.js),
+ * asked again while the address book fetches the template or asks its person.
+ * The link stays with the caller, on screen: it is neither kept nor logged.
+ *
+ * @param {{ label?: string, requestId?: string, onPending?: (waitMs: number) => void, signal?: AbortSignal }} params
+ *   requestId: the one a problem without an answer gave back, to get the link a lost answer carried
+ * @returns {Promise<{ link: string, expiresAt: string }>}
+ */
+export async function askContactsFormLink({ label, requestId, onPending, signal }) {
+	const live = running();
+	const book = app.contacts.book;
+	const { ContactsProblem, askFormLink } = await load();
+	if (!live || !book) throw new ContactsProblem('offline');
+	try {
+		const made = await askFormLink({
+			consumer: live.contacts.consumer,
+			book: $state.snapshot(book),
+			label,
+			...(requestId ? { requestId } : {}),
+			onPending,
+			signal
+		});
+		app.contacts.reach = 'online';
+		return made;
+	} catch (error) {
+		noteReach(error);
+		throw error;
+	}
+}
+
+/**
+ * The billing template as a file, byte for byte as its CID names it: the
+ * person adds it in the address book (deContact: Settings → Form links).
+ */
+export function downloadBillingTemplate() {
+	const blob = new Blob([billingTemplate], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = BILLING_TEMPLATE_FILE;
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
