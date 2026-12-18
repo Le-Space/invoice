@@ -48,6 +48,8 @@
 	import { dueOn } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
+	import ContactSearch from '#lib/contacts/ContactSearch.svelte';
+	import { fillCustomer } from '#lib/contacts/cards.js';
 
 	let id = $derived(page.params.id);
 	let stored = $derived(app.invoices.find((invoice) => invoice.id === id) ?? null);
@@ -61,6 +63,8 @@
 	/** @type {string | null} */
 	let error = $state(null);
 	let previewOpen = $state(false);
+	/** The card picked in the address book, with what it does not say. */
+	let picked = $state(/** @type {{ noCountry: boolean, truncated: boolean } | null} */ (null));
 	/** The draft as issuing it now would show it; nothing of it is stored. */
 	let preview = $derived.by(() => {
 		if (draft?.state !== 'draft') return null;
@@ -79,6 +83,7 @@
 		if (stored && stored.id !== loadedId) {
 			loadedId = stored.id;
 			draft = structuredClone($state.snapshot(stored));
+			picked = null;
 			ensureRate();
 			priceText = (draft.lines ?? []).map((/** @type {any} */ line) =>
 				formatAmount(line.unitPrice, moneyUnit(draft))
@@ -210,6 +215,26 @@
 		customer.postcode = read.postcode;
 		customer.city = read.city;
 		customer.country ||= read.country || (read.postcode.length === 5 ? 'DE' : '');
+	}
+
+	/**
+	 * Fill the customer from the card picked in the address book; its `ref`
+	 * stays with the customer (`contact`), to refresh it from the card later.
+	 *
+	 * @param {import('#lib/contacts/cards.js').Card} card
+	 * @param {import('#lib/contacts/consumer.js').ContactsBook} book
+	 */
+	function takeCard(card, book) {
+		draft.customer = fillCustomer($state.snapshot(draft.customer), card, {
+			book: book.peerId,
+			homeCountry: app.settings?.issuer?.country || 'DE'
+		});
+		picked = { noCountry: !draft.customer.country, truncated: Boolean(card.truncated) };
+	}
+
+	function unlinkCard() {
+		delete draft.customer.contact;
+		picked = null;
 	}
 
 	/** @param {number} index */
@@ -641,6 +666,26 @@
 
 		<fieldset class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2">
 			<legend class="px-1 text-sm font-medium text-heading">{t('invoice.form.customer')}</legend>
+			<ContactSearch onpick={takeCard} />
+			{#if draft.customer.contact}
+				<div
+					class="space-y-1 text-xs text-faint sm:col-span-2"
+					data-testid="customer-from-contacts"
+				>
+					<p class="flex flex-wrap items-center gap-2">
+						<span>{t('contacts.search.taken')}</span>
+						<button type="button" class="underline hover:text-heading" onclick={unlinkCard}
+							>{t('contacts.search.unlink')}</button
+						>
+					</p>
+					{#if picked?.noCountry && wantsXRechnung(draft)}<p class="text-data-800" role="status">
+							{t('contacts.search.noCountry')}
+						</p>{/if}
+					{#if picked?.truncated}<p class="text-data-800" role="status">
+							{t('contacts.search.truncated')}
+						</p>{/if}
+				</div>
+			{/if}
 			<label class="text-sm"
 				><span class={label}>{t('invoice.form.customerName')}</span>
 				<input class={input} bind:value={draft.customer.name} data-testid="customer-name" /></label

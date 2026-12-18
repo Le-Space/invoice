@@ -23,6 +23,16 @@ Eine App wird per Einladung gekoppelt (ein Link oder ein QR-Code) oder mit einem
   - Es kommt auch über den Relay: Eine XRechnung unter 44 KiB passt in die 64 KiB, die eine Antwort über den Relay wiegen darf. Ein PDF kommt nur über eine direkte Verbindung.
 - **ZUGFeRD** (seit 0.5.0): Für einen Kunden, der ZUGFeRD bekommt, liefert `get-pdf` das Hybrid, ein PDF/A-3b mit dem XML als `factur-x.xml` darin ([e-invoices.de.md](e-invoices.de.md)). `list-issued` nennt es `"formats": ["pdf", "zugferd"]`. `get-xml` bleibt der XRechnung vorbehalten: Das XML einer ZUGFeRD-Rechnung steckt in ihrem PDF, und dieses PDF ist das Original.
 
+## Das Adressbuch: ein Kunde aus `contacts`
+
+Umgekehrt nutzt die App die Erweiterung `contacts` eines Adressbuchs (ucep-spec `extensions/contacts.md`; deContact bietet sie an). Unter „Verbindungen → Adressbuch“ fügt man die Einladung oder den Verbindungslink des Adressbuchs ein; der Passkey weist die DID nach (das Adressbuch verlangt eine), und im Adressbuch tippt man die sechs Ziffern ein, die die App zeigt.
+
+- **Erbeten:** `contacts:card:search` und `contacts:card:read`, sonst nichts. Erteilt das Adressbuch weniger, bietet die App nur an, was erteilt ist.
+- **Im Entwurf:** ein Suchfeld über den Kundenfeldern. Nach zwei Zeichen und einer Pause zeigt es bis zu zehn Treffer (Name, Organisation, Ort). Wer einen wählt, holt diese Karte (`get`) und füllt den Kunden: Organisation oder Name, die Anschrift, Postleitzahl, Ort und Land (ein ISO-Code), die Rechnungs-E-Mail sowie USt-IdNr. und Käuferreferenz aus den Zusatzfeldern `vat-id` und `buyer-reference`. Der `ref` der Karte bleibt als `contact` beim Kunden.
+- **Jede Antwort wird geprüft** gegen die Grenzen der Erweiterung und als Ganzes abgelehnt, wenn sie sie verletzt.
+- **Geschlossenes Adressbuch:** Es antwortet nur, solange es geöffnet ist. Der Entwurf bietet dann an, es zu öffnen und es erneut zu versuchen, und der Kunde wird von Hand eingetippt.
+- Die DID des Passkeys geht so hinaus, wie `did:key` einen P-256-Schlüssel schreibt: komprimiert. Der Passkey-Provider schreibt denselben Schlüssel unkomprimiert, und das liest ein Adressbuch nicht.
+
 ## Was der Relay sieht
 
-Die Peer-ID kommt aus dem Tresor der Bücher, und die Freigaben liegen versiegelt. Die App verbindet sich nur mit dem Relay, solange eine App gekoppelt ist oder unter „Verbindungen“ darum gebeten wird. Der Relay sieht die IP-Adresse des Geräts.
+Die Peer-ID kommt aus dem Tresor der Bücher, und die Freigaben liegen versiegelt. Die App verbindet sich nur mit dem Relay, solange eine App gekoppelt oder ein Adressbuch verbunden ist oder unter „Verbindungen“ darum gebeten wird. Der Relay sieht die IP-Adresse des Geräts. Was ins Suchfeld getippt wird, geht Ende zu Ende verschlüsselt an das Adressbuch.

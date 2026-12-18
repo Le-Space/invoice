@@ -23,6 +23,7 @@ This repository continues the invoice chapter `invoice01` of [Le-Space/simple-to
   - Eigenbelege;
   - the issued invoices, with their net, VAT breakdown and the customer's VAT ID, and their PDFs (ZUGFeRD ones with the XML inside) and XRechnungen;
   - payments reported back.
+  - the other way round, a customer from a paired address book (the `contacts` extension, e.g. deContact): searched in the draft, the card picked fills the customer.
 
 Not yet: offers, sync between one's own devices, sending by Peppol. See [docs/roadmap.md](docs/roadmap.md).
 
@@ -30,7 +31,7 @@ Not yet: offers, sync between one's own devices, sending by Peppol. See [docs/ro
 
 - **The books stay off the network.** OrbitDB and Helia run on an offline node. Only two things leave the device:
   - a sealed backup, to Aleph;
-  - while an app is paired, what that app asks for over UCEP, end-to-end encrypted through a relay.
+  - while an app or an address book is paired, what goes over UCEP, end-to-end encrypted through a relay.
 - **An issued invoice is never rewritten.** A correction is a Storno plus a new invoice.
 
 ## Read more
