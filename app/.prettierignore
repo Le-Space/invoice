@@ -7,3 +7,6 @@ pnpm-lock.yaml
 /test-results/
 /playwright-report/
 /static/
+
+# Copied byte for byte from Le-Space/ucep-spec (test-vectors/)
+/src/lib/contacts/form-templates-v1.json

@@ -1,0 +1,46 @@
+{
+	"v": 1,
+	"kind": "form-template",
+	"lang": "de",
+	"name": { "de": "Rechnungsadresse", "en": "Billing address" },
+	"fields": [
+		{ "field": "name", "required": true },
+		{ "field": "organization", "required": false },
+		{ "field": "street", "required": true },
+		{ "field": "postalCode", "required": true },
+		{ "field": "city", "required": true },
+		{ "field": "country", "required": true },
+		{ "field": "email", "required": true }
+	],
+	"extras": [
+		{
+			"key": "vat-id",
+			"kind": "text",
+			"required": false,
+			"label": { "de": "USt-IdNr.", "en": "VAT ID" },
+			"pattern": "[A-Z]{2}[0-9A-Z]{2,13}",
+			"hint": {
+				"de": "Mit Ländercode in Großbuchstaben, ohne Leerzeichen; leer, wenn Sie keine haben",
+				"en": "Country code in capitals, no spaces; leave it empty if you have none"
+			}
+		},
+		{
+			"key": "buyer-reference",
+			"kind": "text",
+			"required": false,
+			"label": { "de": "Käuferreferenz oder Leitweg-ID", "en": "Buyer reference" },
+			"hint": {
+				"de": "Bestellnummer oder Leitweg-ID, die auf der Rechnung stehen soll",
+				"en": "The order or reference number the invoice should carry"
+			}
+		}
+	],
+	"texts": {
+		"title": { "de": "Ihre Rechnungsadresse", "en": "Your billing address" },
+		"intro": {
+			"de": "{inviter} bittet um Ihre Rechnungsadresse, damit Rechnungen richtig adressiert bei Ihnen ankommen.",
+			"en": "{inviter} asks for your billing address, so that invoices reach you correctly addressed."
+		},
+		"button": { "de": "Senden", "en": "Send" }
+	}
+}

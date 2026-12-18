@@ -49,6 +49,7 @@
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
 	import ContactSearch from '#lib/contacts/ContactSearch.svelte';
+	import FormLinkRequest from '#lib/contacts/FormLinkRequest.svelte';
 	import { fillCustomer } from '#lib/contacts/cards.js';
 
 	let id = $derived(page.params.id);
@@ -667,6 +668,7 @@
 		<fieldset class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2">
 			<legend class="px-1 text-sm font-medium text-heading">{t('invoice.form.customer')}</legend>
 			<ContactSearch onpick={takeCard} />
+			<FormLinkRequest customerName={draft.customer.name} customerEmail={draft.customer.email} />
 			{#if draft.customer.contact}
 				<div
 					class="space-y-1 text-xs text-faint sm:col-span-2"

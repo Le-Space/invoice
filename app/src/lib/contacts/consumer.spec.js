@@ -3,6 +3,7 @@
 // strict as deContact's (fake-address-book.spec-helpers.js): pairing bound to
 // a passkey's DID, search, pick, fill the draft's customer, and what the
 // person is told when the address book refuses or is gone.
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLibp2p } from 'libp2p';
 import { memory } from '@libp2p/memory';
@@ -16,15 +17,19 @@ import { REQUESTED_SCOPES, SCOPES, fillCustomer } from './cards.js';
 import {
 	BOOK_SETTING,
 	GRANT_PREFIX,
+	askFormLink,
 	cardFromBook,
 	createContactsConsumer,
 	disconnectBook,
+	formLinkFromBook,
 	invitationHash,
+	newRequestId,
 	pairBook,
 	pairedBook,
 	pairingInput,
 	searchBook
 } from './consumer.js';
+import { BILLING_TEMPLATE_CID } from './form-link.js';
 import { passkeyDidSigner } from './did-proof.js';
 import { fakeAddressBook } from './fake-address-book.spec-helpers.js';
 
@@ -144,6 +149,16 @@ let boundDid;
 /** @type {Awaited<ReturnType<typeof fakePasskey>>} */ let passkey;
 const settings = /** @type {any} */ (memoryCollection());
 
+/** This app's billing template, as the person downloads it and adds it to the address book. */
+const templateFile = new Uint8Array(
+	readFileSync(new URL('./billing-template.json', import.meta.url))
+);
+const DAY = 24 * 60 * 60_000;
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The app's wait between `form-link` requests, short: it ignores how long it was asked to wait. */
+const quickly = () => sleep(20);
+
 /** The address book shows an invitation, for every scope it has. */
 async function invitation() {
 	const { uri } = await book.provider.createInvitation({
@@ -187,7 +202,11 @@ async function pair(text, approval) {
 
 beforeAll(async () => {
 	[bookNode, appNode] = await Promise.all([node('address-book'), node('invoice')]);
-	book = fakeAddressBook({ libp2p: bookNode });
+	// deContact's times for `form-link`, shorter
+	book = fakeAddressBook({
+		libp2p: bookNode,
+		times: { fetchWait: 30, retryFetching: 50, retryAsking: 50 }
+	});
 	await book.provider.start();
 	passkey = await fakePasskey();
 	signer = passkeyDidSigner({
@@ -381,6 +400,10 @@ describe('search, pick, fill', () => {
 					phones: [],
 					extras: [],
 					secret: 1
+				}),
+				formLink: () => ({
+					link: 'http://adressbuch.example/#/form/did:key:z6MkBeispiel?k=geheim',
+					expiresAt: new Date(Date.now() + 14 * DAY).toISOString()
 				})
 			}
 		});
@@ -420,6 +443,14 @@ describe('search, pick, fill', () => {
 		expect(
 			await cardFromBook({ consumer: own.consumer, book: paired, ref: 'r1' })
 		).not.toHaveProperty('secret');
+		// a form link that is no https URL; the problem does not repeat it
+		const refused = await formLinkFromBook({
+			consumer: own.consumer,
+			book: paired,
+			requestId: newRequestId()
+		}).catch((error) => error);
+		expect(refused).toMatchObject({ kind: 'answer' });
+		expect(String(refused.message)).not.toContain('geheim');
 		await liar.provider.stop();
 		await liarNode.stop();
 	});
@@ -464,6 +495,169 @@ describe('search, pick, fill', () => {
 	});
 });
 
+describe('a new customer by link', () => {
+	it('is not fetched from the app: the address book says so, and the person adds the file', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		expect(paired.scopes).toContain(SCOPES.formLink);
+		// this app serves no block over Bitswap, so the address book cannot fetch the template
+		await expect(
+			askFormLink({ consumer, book: paired, label: 'Wolkenfabrik', wait: quickly })
+		).rejects.toMatchObject({ kind: 'template-unreachable' });
+		expect(book.calls.formLink.at(-1)).toMatchObject({
+			template: BILLING_TEMPLATE_CID,
+			label: 'Wolkenfabrik'
+		});
+		expect(book.links).toHaveLength(0);
+		// the person adds the file the app offers, in the address book's settings
+		expect(await book.addTemplateFile(templateFile)).toBe(BILLING_TEMPLATE_CID);
+		const made = await askFormLink({
+			consumer,
+			book: paired,
+			label: '  Wolkenfabrik Hosting GmbH\n',
+			wait: quickly
+		});
+		expect(made.link).toMatch(/^https:\/\/adressbuch\.example\/#/);
+		expect(Date.parse(made.expiresAt) - Date.now()).toBeGreaterThan(13 * DAY);
+		expect(book.links.at(-1)).toMatchObject({
+			link: made.link,
+			cid: BILLING_TEMPLATE_CID,
+			label: 'Wolkenfabrik Hosting GmbH',
+			state: 'open'
+		});
+	});
+
+	it('gets the same link for the same requestId, and another for another request', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		const before = book.links.length;
+		const requestId = newRequestId();
+		const first = await formLinkFromBook({ consumer, book: paired, requestId });
+		const again = await formLinkFromBook({ consumer, book: paired, requestId });
+		expect(again).toEqual(first);
+		const other = await formLinkFromBook({ consumer, book: paired, requestId: newRequestId() });
+		expect(other.link).not.toBe(first.link);
+		expect(book.links).toHaveLength(before + 2);
+	});
+
+	it('finds the card the new customer filled in, by search, and fills the draft from it', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		const made = await askFormLink({
+			consumer,
+			book: paired,
+			label: 'Wolkenfabrik',
+			wait: quickly
+		});
+		const ref = book.fillForm(made.link, {
+			name: 'Wolfgang Beispiel',
+			organization: 'Wolkenfabrik Hosting GmbH',
+			addresses: [
+				{
+					label: 'work',
+					street: 'Musterstraße 1',
+					postalCode: '12345',
+					city: 'Musterstadt',
+					country: 'DE'
+				}
+			],
+			emails: [{ label: 'work', value: 'rechnung@wolkenfabrik.example' }],
+			extras: [
+				{ key: 'vat-id', label: 'USt-IdNr.', value: 'DE000000000' },
+				{ key: 'buyer-reference', label: 'Käuferreferenz oder Leitweg-ID', value: 'PO-0000-02' }
+			]
+		});
+		const found = await searchBook({ consumer, book: paired, query: 'wolken' });
+		expect(found.cards).toEqual([
+			{
+				ref,
+				name: 'Wolfgang Beispiel',
+				organization: 'Wolkenfabrik Hosting GmbH',
+				city: 'Musterstadt'
+			}
+		]);
+		const card = await cardFromBook({ consumer, book: paired, ref });
+		const customer = fillCustomer(emptyDraft().customer, card, { book: paired.peerId });
+		expect(customer).toMatchObject({
+			name: 'Wolkenfabrik Hosting GmbH',
+			vatId: 'DE000000000',
+			buyerReference: 'PO-0000-02',
+			email: 'rechnung@wolkenfabrik.example',
+			country: 'DE'
+		});
+	});
+
+	it('waits while the address book fetches the template and asks its person, asking with a new requestId each time', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		book.removeTemplate(BILLING_TEMPLATE_CID);
+		// another peer has the block, slower than the address book waits
+		book.network.fetchTemplate = async () => {
+			await sleep(80);
+			return templateFile;
+		};
+		const firstCall = book.calls.formLink.length;
+		/** @type {number[]} */
+		const waits = [];
+		const asked = askFormLink({
+			consumer,
+			book: paired,
+			label: 'Wolkenfabrik',
+			onPending: (ms) => waits.push(ms),
+			wait: quickly
+		});
+		while (!book.question()) await sleep(10);
+		book.answerQuestion(true);
+		const made = await asked;
+		expect(made.link).toMatch(/^https:/);
+		expect(waits.length).toBeGreaterThanOrEqual(2);
+		// the address book's 50 ms are raised to the app's floor of a second
+		expect(waits.every((ms) => ms === 1000)).toBe(true);
+		const ids = book.calls.formLink.slice(firstCall).map((call) => call.requestId);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(book.hasTemplate(BILLING_TEMPLATE_CID)).toBe(true);
+	});
+
+	it('gives up after a while when the address book keeps asking to wait', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		book.removeTemplate(BILLING_TEMPLATE_CID);
+		/** @type {() => void} */
+		let release = () => {};
+		book.network.fetchTemplate = () =>
+			new Promise((resolve) => (release = () => resolve(templateFile)));
+		await expect(
+			askFormLink({ consumer, book: paired, wait: quickly, patienceMs: 1500 })
+		).rejects.toMatchObject({ kind: 'template-pending' });
+		// the fetch ends later, and the person adds the template
+		release();
+		while (!book.question()) await sleep(10);
+		book.answerQuestion(true);
+	});
+
+	it('stops when the person declines the template, and says so', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		book.removeTemplate(BILLING_TEMPLATE_CID);
+		book.network.fetchTemplate = async () => templateFile;
+		const asked = askFormLink({ consumer, book: paired, wait: quickly });
+		while (!book.question()) await sleep(10);
+		book.answerQuestion(false);
+		await expect(asked).rejects.toMatchObject({ kind: 'template-declined' });
+		// declined for this app until the person adds it in the address book's settings
+		await book.addTemplateFile(templateFile);
+		book.network.fetchTemplate = async () => {
+			throw new Error('no peer has the block');
+		};
+		expect((await askFormLink({ consumer, book: paired, wait: quickly })).link).toMatch(/^https:/);
+	});
+
+	it('says when the address book holds as many open links for this app as it allows', async () => {
+		const paired = /** @type {any} */ (await pairedBook(settings));
+		const open = book.links.filter((it) => it.state === 'open').length;
+		for (let i = open; i < 50; i++) {
+			await formLinkFromBook({ consumer, book: paired, requestId: newRequestId() });
+		}
+		await expect(askFormLink({ consumer, book: paired, wait: quickly })).rejects.toMatchObject({
+			kind: 'too-many-links'
+		});
+	});
+});
+
 describe('grants', () => {
 	it('offers only what was granted, when the address book grants fewer scopes', async () => {
 		// pairing again: the address book replaces the old grant
@@ -477,6 +671,28 @@ describe('grants', () => {
 			}
 		);
 		expect(book.calls.get).toBe(before);
+		// no form links either: nothing is asked
+		const asked = book.calls.formLink.length;
+		await expect(askFormLink({ consumer, book: paired, wait: quickly })).rejects.toMatchObject({
+			kind: 'no-grant'
+		});
+		expect(book.calls.formLink).toHaveLength(asked);
+	});
+
+	it('pairs again for form links: the new grant replaces the old one', async () => {
+		const { paired: old } = await pair(await invitation(), {
+			scopes: [SCOPES.search, SCOPES.read]
+		});
+		expect(old.scopes).not.toContain(SCOPES.formLink);
+		const [oldGrant] = await book.provider.grants();
+		const { paired } = await pair(await invitation());
+		expect(paired.scopes).toEqual([...REQUESTED_SCOPES]);
+		const grantsNow = await book.provider.grants();
+		expect(grantsNow).toHaveLength(1);
+		expect(grantsNow[0].grantId).not.toBe(oldGrant.grantId);
+		expect(
+			(await formLinkFromBook({ consumer, book: paired, requestId: newRequestId() })).link
+		).toMatch(/^https:/);
 	});
 
 	it('pairs in-band through the address book’s provider link', async () => {
@@ -552,6 +768,10 @@ describe('when the address book is closed', () => {
 		).rejects.toMatchObject({
 			kind: 'offline'
 		});
+		// no answer came: asking again with the same requestId gets a link a lost answer carried
+		await expect(
+			askFormLink({ consumer: own.consumer, book: paired, requestId: 'asked-before-0001' })
+		).rejects.toMatchObject({ kind: 'offline', requestId: 'asked-before-0001' });
 		await disconnectBook({ consumer: own.consumer, grants: own.grants, settings: goneSettings });
 		expect(await pairedBook(goneSettings)).toBeNull();
 		expect(await own.consumer.grants()).toHaveLength(0);

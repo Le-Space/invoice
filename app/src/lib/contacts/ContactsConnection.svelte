@@ -3,7 +3,12 @@
 	// `contacts` (contacts/consumer.js), show what it granted, disconnect.
 	import { t } from '#lib/i18n/index.js';
 	import { app } from '#lib/session.svelte.js';
-	import { checkContacts, disconnectContacts, pairContacts } from './book.svelte.js';
+	import {
+		checkContacts,
+		disconnectContacts,
+		downloadBillingTemplate,
+		pairContacts
+	} from './book.svelte.js';
 	import { SCOPES } from './cards.js';
 	import { DEFAULT_CONTACTS_URL } from './keys.js';
 
@@ -12,6 +17,7 @@
 
 	let book = $derived(app.contacts.book);
 	let canRead = $derived(Boolean(book?.scopes.includes(SCOPES.read)));
+	let canFormLink = $derived(Boolean(book?.scopes.includes(SCOPES.formLink)));
 	let openUrl = $derived(book?.publicUrl ?? DEFAULT_CONTACTS_URL);
 
 	async function connect() {
@@ -78,7 +84,9 @@
 								? t('contacts.pair.scopeNames.search')
 								: scope === SCOPES.read
 									? t('contacts.pair.scopeNames.read')
-									: scope
+									: scope === SCOPES.formLink
+										? t('contacts.pair.scopeNames.formLink')
+										: scope
 						)
 						.join(', ')}</span
 				>
@@ -86,6 +94,20 @@
 			<p class="font-mono text-xs break-all text-faint">{book.peerId}</p>
 			{#if !canRead}
 				<p class="text-xs text-danger" role="status">{t('contacts.pair.scopesFewer')}</p>
+			{:else if !canFormLink}
+				<p class="text-xs text-text" role="status" data-testid="contacts-repair">
+					{t('contacts.pair.repairForLinks')}
+				</p>
+			{:else}
+				<p class="text-xs text-text">
+					{t('contacts.pair.template')}
+					<button
+						type="button"
+						class="underline hover:text-heading"
+						onclick={downloadBillingTemplate}
+						data-testid="contacts-template">{t('contacts.pair.templateDownload')}</button
+					>
+				</p>
 			{/if}
 			{#if app.contacts.reach === 'revoked'}
 				<p class="text-xs text-danger" role="status">{t('contacts.problem.revoked')}</p>
@@ -115,7 +137,7 @@
 		</div>
 	{/if}
 
-	{#if !book || !canRead || app.contacts.reach === 'revoked'}
+	{#if !book || !canRead || !canFormLink || app.contacts.reach === 'revoked'}
 		<p class="text-xs text-faint">{t('contacts.pair.howTo')}</p>
 		<p class="text-xs text-faint">{t('contacts.pair.scopesAsked')}</p>
 		{#if app.ucep.status !== 'running'}

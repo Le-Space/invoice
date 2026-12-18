@@ -98,7 +98,7 @@ export default {
 		pair: {
 			heading: 'Adressbuch',
 			intro:
-				'Verbinde ein Adressbuch – zum Beispiel deContact –, dann findest du Kunden im Entwurf per Suche, statt die Adresse abzutippen. Das Adressbuch antwortet nur, solange es geöffnet ist.',
+				'Verbinde ein Adressbuch – zum Beispiel deContact –, dann findest du Kunden im Entwurf per Suche, statt die Adresse abzutippen, und bittest neue Kunden per Link, ihre Rechnungsadresse selbst einzutragen. Das Adressbuch antwortet nur, solange es geöffnet ist.',
 			howTo:
 				'Lass im Adressbuch eine App verbinden: Es zeigt einen Link oder QR-Code (oder, bei der Kopplung per Code, seinen Verbindungslink). Füg ihn hier ein. Danach fragt dein Passkey, damit das Adressbuch sieht, wer sich verbindet; dann tippst du dort die sechs Ziffern ein, die hier erscheinen.',
 			paste: 'Link aus dem Adressbuch',
@@ -107,7 +107,7 @@ export default {
 			code: 'Tipp diese Ziffern im Adressbuch ein:',
 			did: 'Das Adressbuch sieht dich unter der DID deines Passkeys, in der Schreibweise, die Adressbücher prüfen und zeigen:',
 			scopesAsked:
-				'Die App bittet nur darum, Karten zu suchen (Name, Organisation, Ort von bis zu zehn Treffern) und die ausgewählte Karte zu lesen.',
+				'Die App bittet nur darum, Karten zu suchen (Name, Organisation, Ort von bis zu zehn Treffern), die ausgewählte Karte zu lesen und Formular-Links zu erstellen, über die ein neuer Kunde seine Rechnungsadresse selbst einträgt.',
 			startFirst: 'Bau zuerst oben unter „Diese App“ die Verbindung auf.',
 			connected: 'Verbunden mit {name}',
 			unnamed: 'einem Adressbuch',
@@ -115,13 +115,19 @@ export default {
 			scopes: 'Rechte',
 			scopeNames: {
 				search: 'Karten suchen',
-				read: 'Ausgewählte Karte lesen'
+				read: 'Ausgewählte Karte lesen',
+				formLink: 'Formular-Links erstellen'
 			},
+			repairForLinks:
+				'Diese Verbindung erlaubt noch keine Formular-Links („Neuer Kunde per Link“). Wenn du sie nutzen willst, verbinde das Adressbuch neu: Die neue Verbindung ersetzt die alte.',
+			template:
+				'Für „Neuer Kunde per Link“ braucht das Adressbuch die Vorlage „Rechnungsadresse“ dieser App. Füg sie dort einmal hinzu – bei deContact unter Einstellungen → Formular-Links → „Aus einer Datei hinzufügen“.',
+			templateDownload: 'Vorlage herunterladen',
 			scopesFewer:
 				'Das Adressbuch hat nicht alle Rechte erteilt. Ohne „Ausgewählte Karte lesen“ kann der Entwurf keine Adresse übernehmen – verbinde es neu, um sie zu erteilen.',
 			disconnect: 'Trennen',
 			privacy:
-				'Was du im Entwurf ins Suchfeld tippst, geht an das Adressbuch – verschlüsselt, über das Relay oder direkt. Die Rechnungs-App speichert nur den Kunden, den du übernimmst, mit einem Verweis auf seine Karte. Sie liest nie das ganze Adressbuch. Im Adressbuch siehst du die Verbindung und kannst sie dort jederzeit widerrufen.'
+				'Was du im Entwurf ins Suchfeld tippst, geht an das Adressbuch – verschlüsselt, über das Relay oder direkt. Die Rechnungs-App speichert nur den Kunden, den du übernimmst, mit einem Verweis auf seine Karte. Sie liest nie das ganze Adressbuch. Einen Formular-Link zeigt sie nur an, bis du die Seite verlässt; sie speichert ihn nicht. Im Adressbuch siehst du die Verbindung und kannst sie dort jederzeit widerrufen.'
 		},
 		reach: {
 			online: 'Erreichbar',
@@ -146,6 +152,41 @@ export default {
 			noCountry:
 				'Die Karte nennt kein Land. Für eine XRechnung trag es unten ein (zweistelliger Code, z. B. DE).',
 			truncated: 'Die Karte war länger, als das Adressbuch übermittelt; prüf die Angaben.'
+		},
+		formLink: {
+			open: 'Neuer Kunde? Per Link fragen',
+			close: 'Schließen',
+			intro:
+				'Das Adressbuch erstellt einen Link, der einmal gilt. Wer ihn öffnet, sieht deine Visitenkarte und ein Formular für die Rechnungsadresse; was er einträgt, wird eine Karte in deinem Adressbuch.',
+			label: 'Bezeichnung im Adressbuch (optional)',
+			labelHint:
+				'Steht im Adressbuch neben dem offenen Link und auf der neuen Karte, nicht beim Kunden.',
+			ask: 'Link erstellen',
+			asking: 'Frage das Adressbuch …',
+			pending:
+				'Das Adressbuch holt die Vorlage oder fragt, ob es sie hinzufügen soll. Die App fragt gleich noch einmal …',
+			cancel: 'Abbrechen',
+			made: 'Der Link gilt einmal, bis {when}. Schick ihn deinem Kunden:',
+			copy: 'Link kopieren',
+			copied: 'Kopiert',
+			mail: 'Per E-Mail senden',
+			mailSubject: 'Ihre Rechnungsadresse',
+			mailBody:
+				'Guten Tag,\n\nbitte tragen Sie Ihre Rechnungsadresse über diesen Link ein (er gilt einmal):\n\n{link}\n\nVielen Dank!',
+			next: 'Sobald der Kunde das Formular abgeschickt hat, findest du ihn oben in der Suche.',
+			another: 'Weiteren Link erstellen',
+			noGrant:
+				'„Neuer Kunde per Link“: Dafür braucht das Adressbuch ein weiteres Recht. Verbinde es unter „Verbindungen“ neu.',
+			unreachable:
+				'Dein Adressbuch kennt die Vorlage „Rechnungsadresse“ dieser App noch nicht und kann sie von hier nicht holen. Lad sie herunter und füg sie im Adressbuch hinzu – bei deContact unter Einstellungen → Formular-Links → „Aus einer Datei hinzufügen“. Dann erstell den Link noch einmal.',
+			declined:
+				'Im Adressbuch wurde die Vorlage „Rechnungsadresse“ für diese App abgelehnt. Du kannst sie dort trotzdem hinzufügen – bei deContact unter Einstellungen → Formular-Links → „Aus einer Datei hinzufügen“.',
+			stillPending:
+				'Das Adressbuch hat noch nicht entschieden. Bestätig dort die Vorlage und erstell den Link noch einmal.',
+			invalid: 'Das Adressbuch lehnt die Vorlage dieser App ab. Bitte melde das.',
+			tooMany:
+				'Im Adressbuch sind schon 50 Links dieser App offen. Brich dort welche ab oder warte, bis sie benutzt werden oder ablaufen.',
+			retry: 'Noch einmal versuchen'
 		},
 		problem: {
 			offline: 'Das Adressbuch ist nicht erreichbar. Ist es geöffnet?',
