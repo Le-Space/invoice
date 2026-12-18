@@ -7,6 +7,9 @@
 //   code text), or its provider link while it lets apps ask by code. Either
 //   way the address book's human compares six digits and says yes. The grant
 //   is bound to the passkey's DID (did-proof.js): `contacts` requires one.
+//   The passkey provider spells that P-256 key with the uncompressed point;
+//   the library binds the compressed spelling (`canonicalDidKey`), the one an
+//   address book checks and shows.
 // - Only `contacts:card:search` and `contacts:card:read` are asked for. The
 //   address book may grant fewer; the app offers only what was granted.
 // - What the app keeps of the pairing – the address book's PeerId, the
@@ -17,6 +20,7 @@
 //   reached, the draft is typed by hand, as always.
 
 import {
+	canonicalDidKey,
 	createConsumer,
 	invitationTranscript,
 	parseInvitation,
@@ -132,12 +136,14 @@ export function problemOf(error) {
  *   did: string,
  *   signDid: (transcriptHash: Uint8Array) => Promise<any>
  * }} init label: what the address book shows of this app; did, signDid: the
- *   passkey's DID and its proof (did-proof.js)
+ *   passkey's DID, as the passkey provider spells it, and its proof (did-proof.js)
+ * @returns {{ consumer: ReturnType<typeof createConsumer>, grants: any, did: string }} did:
+ *   the DID the address book knows this app by, in the spelling it checks and shows
  */
 export function createContactsConsumer({ libp2p, settings, label, did, signDid }) {
 	const grants = collectionKeyValue(settings, GRANT_PREFIX);
 	const consumer = createConsumer({ libp2p, label, did, signDid, store: { grants } });
-	return { consumer, grants };
+	return { consumer, grants, did: canonicalDidKey(did) };
 }
 
 /** @param {Collection} settings @returns {Promise<ContactsBook | null>} */

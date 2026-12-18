@@ -9,7 +9,7 @@ import { memory } from '@libp2p/memory';
 import { noise } from '@chainsafe/libp2p-noise';
 import { yamux } from '@chainsafe/libp2p-yamux';
 import { identify, identifyPush } from '@libp2p/identify';
-import { createConsumer, encodeProviderLink } from '@le-space/ucep';
+import { canonicalDidKey, createConsumer, encodeProviderLink } from '@le-space/ucep';
 import { base58btc } from 'multiformats/bases/base58';
 import { emptyDraft } from '@le-space/invoice/records';
 import { REQUESTED_SCOPES, SCOPES, fillCustomer } from './cards.js';
@@ -25,7 +25,7 @@ import {
 	pairingInput,
 	searchBook
 } from './consumer.js';
-import { canonicalP256DidKey, passkeyDidSigner } from './did-proof.js';
+import { passkeyDidSigner } from './did-proof.js';
 import { fakeAddressBook } from './fake-address-book.spec-helpers.js';
 
 /** A collection that keeps records in memory, the way store/repository.js does. */
@@ -138,6 +138,8 @@ async function fakePasskey() {
 /** @type {ReturnType<typeof fakeAddressBook>} */ let book;
 /** @type {any} */ let consumer;
 /** @type {any} */ let grants;
+/** @type {string} the DID the address book knows the app by, as createContactsConsumer gives it */
+let boundDid;
 /** @type {any} */ let signer;
 /** @type {Awaited<ReturnType<typeof fakePasskey>>} */ let passkey;
 const settings = /** @type {any} */ (memoryCollection());
@@ -165,7 +167,7 @@ async function pair(text, approval) {
 			await invitationHash({
 				invitation: input.invitation,
 				consumerPeerId: appNode.peerId.toString(),
-				did: passkey.did
+				did: boundDid
 			})
 		);
 	}
@@ -193,12 +195,16 @@ beforeAll(async () => {
 		rpId: 'rechnung.example',
 		get: passkey.get
 	});
-	({ consumer, grants } = createContactsConsumer({
+	({
+		consumer,
+		grants,
+		did: boundDid
+	} = createContactsConsumer({
 		libp2p: appNode,
 		settings,
 		label: 'Le Space Rechnungen',
-		// as the session does: the passkey's DID as the provider spells it, made canonical
-		did: canonicalP256DidKey(passkey.providerDid),
+		// as the session does: the passkey's DID as the webauthn-did provider spells it
+		did: passkey.providerDid,
 		signDid: signer.signDid
 	}));
 	await consumer.start();
@@ -211,14 +217,12 @@ afterAll(async () => {
 });
 
 describe('pairing', () => {
-	it('spells the passkey’s DID as did:key does, so the address book can check it', () => {
+	it('names the DID the address book knows the app by as did:key spells it: compressed', () => {
+		// the webauthn-did provider spells the passkey's P-256 key with the uncompressed point
 		expect(passkey.providerDid).not.toBe(passkey.did);
-		expect(canonicalP256DidKey(passkey.providerDid)).toBe(passkey.did);
-		expect(canonicalP256DidKey(passkey.did)).toBe(passkey.did);
-		expect(() =>
-			canonicalP256DidKey('did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK')
-		).toThrow();
-		expect(() => canonicalP256DidKey('did:web:example.org')).toThrow();
+		expect(passkey.did).toMatch(/^did:key:zDn/);
+		expect(boundDid).toBe(passkey.did);
+		expect(canonicalDidKey(passkey.did)).toBe(passkey.did);
 	});
 
 	it('refuses a consumer that binds no DID, as deContact does', async () => {
@@ -230,27 +234,29 @@ describe('pairing', () => {
 		});
 	});
 
-	it('is refused with the DID as the webauthn-did provider spells it', async () => {
-		const own = passkeyDidSigner({
-			credentialId: passkey.credentialId,
+	it('is refused when another passkey signs than the DID names', async () => {
+		const other = await fakePasskey();
+		const wrong = passkeyDidSigner({
+			credentialId: other.credentialId,
 			rpId: 'rechnung.example',
-			get: passkey.get
+			get: other.get
 		});
-		const uncompressed = createConsumer({
+		const impostor = createConsumer({
 			libp2p: appNode,
 			label: 'Le Space Rechnungen',
 			did: passkey.providerDid,
-			signDid: own.signDid
+			signDid: wrong.signDid
 		});
 		await expect(
-			uncompressed.pairWithInvitation(await invitation(), { scopes: [...REQUESTED_SCOPES] })
+			impostor.pairWithInvitation(await invitation(), { scopes: [...REQUESTED_SCOPES] })
 		).rejects.toMatchObject({ code: 'DID_SIGNATURE_INVALID' });
 	});
 
 	it('pairs with an invitation, bound to the passkey’s DID, asking only to search and read', async () => {
 		passkey.asked.length = 0;
 		const { paired, request } = await pair(await invitation());
-		// the person behind the app, as the address book's human sees it
+		// the person behind the app, as the address book's human sees it: the consumer was given
+		// the provider's uncompressed spelling, the library bound the compressed one
 		expect(request).toMatchObject({
 			mode: 'invitation',
 			label: 'Le Space Rechnungen',

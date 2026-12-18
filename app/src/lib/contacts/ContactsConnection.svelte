@@ -48,6 +48,14 @@
 <div class={box} data-testid="contacts-connection">
 	<h2 class={heading}>{t('contacts.pair.heading')}</h2>
 	<p class="text-sm text-text">{t('contacts.pair.intro')}</p>
+	{#if app.contacts.did}
+		<p class="text-xs text-faint">
+			{t('contacts.pair.did')}
+			<span class="font-mono break-all text-text" data-testid="contacts-did"
+				>{app.contacts.did}</span
+			>
+		</p>
+	{/if}
 
 	{#if book}
 		<div class="space-y-2 text-sm" data-testid="contacts-book">

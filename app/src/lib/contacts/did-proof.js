@@ -9,32 +9,6 @@
 // later finds the proof waiting. In-band, the transcript holds the address
 // book's nonce, so the passkey is asked once that has arrived.
 
-import { base58btc } from 'multiformats/bases/base58';
-
-/**
- * The passkey's DID as `did:key` writes a P-256 key: compressed, 33 bytes
- * after the multicodec `p256-pub` (0x1200). The webauthn-did provider names
- * the same key with the uncompressed point (65 bytes), which @le-space/ucep,
- * like the did:key method, does not read: a pairing bound to it would fail
- * the address book's check. Same key, same passkey signature; only the
- * spelling differs.
- *
- * @param {string} did a P-256 did:key, compressed or not
- * @returns {string} the compressed spelling
- */
-export function canonicalP256DidKey(did) {
-	if (typeof did !== 'string' || !did.startsWith('did:key:z') || did.length > 128) {
-		throw new Error('not a did:key');
-	}
-	const bytes = base58btc.decode(did.slice('did:key:'.length));
-	if (bytes[0] !== 0x80 || bytes[1] !== 0x24) throw new Error('not a P-256 did:key');
-	if (bytes.length === 35 && (bytes[2] === 2 || bytes[2] === 3)) return did;
-	if (bytes.length !== 67 || bytes[2] !== 4) throw new Error('not a P-256 did:key');
-	const x = bytes.slice(3, 35);
-	const yOdd = bytes[66] & 1;
-	return `did:key:${base58btc.encode(Uint8Array.of(0x80, 0x24, 2 + yOdd, ...x))}`;
-}
-
 /** @param {string} text base64url */
 export function fromBase64url(text) {
 	const base64 = text.replace(/-/g, '+').replace(/_/g, '/');
