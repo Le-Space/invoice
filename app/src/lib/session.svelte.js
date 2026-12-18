@@ -54,6 +54,8 @@ import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
 import { payoutClient } from './payout.js';
 import { foldCancellations, upgradeInvoice } from '@le-space/invoice/records';
 import { t } from './i18n/index.js';
+import { BOOK_SETTING, bookOf } from './contacts/keys.js';
+import { rpIdOf } from './relying-party.js';
 
 /** @typedef {import('./node.js').Session} Session */
 /** @typedef {import('./store/repository.js').StoredRecord} StoredRecord */
@@ -133,19 +135,42 @@ export const app = $state({
 		pending: [],
 		/** @type {any[]} the apps paired with this one (Grant) */
 		grants: []
+	},
+	/**
+	 * The address book this app is paired with as a consumer (contacts/): the
+	 * draft searches it for the customer.
+	 */
+	contacts: {
+		/** @type {import('./contacts/consumer.js').ContactsBook | null} */
+		book: null,
+		/** @type {'unknown' | 'reaching' | 'online' | 'offline' | 'revoked'} what the last try found */
+		reach: 'unknown',
+		/** while pairing: the six digits the address book's human types */
+		/** @type {string | null} */
+		code: null,
+		pairing: false,
+		/** @type {string | null} */
+		error: null
 	}
 });
 
-/** @type {{ node: any, provider: any, relays: string[] } | null} */
+/**
+ * @typedef {{ consumer: any, grants: any, signer: ReturnType<typeof import('./contacts/did-proof.js').passkeyDidSigner>, did: string }} ContactsConsumer
+ * @type {{ node: any, provider: any, relays: string[], contacts: ContactsConsumer | null } | null}
+ */
 let ucep = null;
 
-/** Only when an app is paired: a grant is kept in the sealed settings. */
+/**
+ * Only when an app is paired with this one, or this one with an address
+ * book: either is kept in the sealed settings.
+ */
 async function startUcepIfPaired() {
 	if (!session) return;
 	const grants = await session.store.settings.list({
 		where: (r) => typeof r.key === 'string' && r.key.startsWith('ucep/grant/') && r.value
 	});
-	if (grants.length > 0) await startUcep();
+	const book = bookOf(await getSetting(session.store.settings, BOOK_SETTING));
+	if (grants.length > 0 || book) await startUcep();
 }
 
 /** The running provider, for the pairing page. */
@@ -153,7 +178,7 @@ export function currentProvider() {
 	return ucep?.provider ?? null;
 }
 
-/** The node and its relays, for the addresses an invitation carries. */
+/** The node and its relays, for the addresses an invitation carries; the address book consumer. */
 export function currentUcep() {
 	return ucep;
 }
@@ -188,7 +213,8 @@ export async function startUcep() {
 			t
 		});
 		await provider.start();
-		ucep = { node, provider, relays };
+		const contacts = await startContactsConsumer(node, session);
+		ucep = { node, provider, relays, contacts };
 		app.ucep.peerId = node.peerId.toString();
 		const online = () => (app.ucep.online = reachable(node));
 		node.addEventListener('connection:open', online);
@@ -209,6 +235,39 @@ export async function startUcep() {
 		console.error('UCEP did not start:', error);
 		app.ucep.status = 'failed';
 		app.ucep.error = error instanceof Error ? error.message : String(error);
+	}
+}
+
+/**
+ * The consumer of an address book's `contacts`, on the same node: its grant
+ * bound to the passkey's DID, proved by the passkey (contacts/did-proof.js).
+ * Without it the provider still runs; the draft is typed by hand.
+ *
+ * @param {any} node
+ * @param {Session} current
+ * @returns {Promise<ContactsConsumer | null>}
+ */
+async function startContactsConsumer(node, current) {
+	try {
+		const { createContactsConsumer } = await import('./contacts/consumer.js');
+		const { canonicalP256DidKey, passkeyDidSigner } = await import('./contacts/did-proof.js');
+		const did = canonicalP256DidKey(current.did);
+		const signer = passkeyDidSigner({
+			credentialId: current.credentialId,
+			rpId: rpIdOf({ credentialId: current.credentialId })
+		});
+		const { consumer, grants } = createContactsConsumer({
+			libp2p: node,
+			settings: current.store.settings,
+			label: t('contacts.label'),
+			did,
+			signDid: signer.signDid
+		});
+		await consumer.start();
+		return { consumer, grants, signer, did };
+	} catch (error) {
+		console.error('The address book consumer did not start:', error);
+		return null;
 	}
 }
 
@@ -502,6 +561,7 @@ export async function refresh() {
 	);
 	app.customers = customers;
 	app.settings = normaliseInvoiceSettings(stored, app.did);
+	app.contacts.book = bookOf(await getSetting(session.store.settings, BOOK_SETTING));
 }
 
 /** @type {ReturnType<typeof setTimeout> | null} */
@@ -711,6 +771,9 @@ export async function lock() {
 	session = null;
 	ucep = null;
 	app.ucep = { status: 'off', peerId: null, online: false, error: null, pending: [], grants: [] };
+	app.contacts = { book: null, reach: 'unknown', code: null, pairing: false, error: null };
+	closingUcep?.contacts?.signer.clear();
+	await closingUcep?.contacts?.consumer.stop().catch(() => {});
 	await closingUcep?.provider.stop().catch(() => {});
 	await closingUcep?.node.stop().catch(() => {});
 	app.status = 'locked';

@@ -42,7 +42,7 @@ export default {
 			copied: 'Kopiert',
 			start: 'Verbindung aufbauen',
 			offHint:
-				'Erst wenn du hier klickst, geht die App ins Netz; danach nur, solange eine App gekoppelt ist. Was dabei wer sieht, steht unten unter „Datenschutz und Sicherheit“.',
+				'Erst wenn du hier klickst, geht die App ins Netz; danach nur, solange eine App gekoppelt oder ein Adressbuch verbunden ist. Was dabei wer sieht, steht unten unter „Datenschutz und Sicherheit“.',
 			starting: 'Verbindung wird aufgebaut …',
 			failed: 'Die Verbindung konnte nicht aufgebaut werden:',
 			invitationHeading: 'Einladung',
@@ -65,7 +65,7 @@ export default {
 				heading: 'Datenschutz und Sicherheit',
 				points: [
 					'**Auf diesem Gerät:** Rechnungen, Kunden, Eigenbelege und Kopplungen sind verschlüsselt gespeichert (AES-GCM), mit einem Schlüssel, der bei jedem Entsperren aus deinem Passkey abgeleitet und nie gespeichert wird. Ohne den Passkey kann sie niemand lesen – auch wir nicht.',
-					'**Wann die App ins Netz geht:** nur nach „Verbindung aufbauen“, und danach nur, solange eine App gekoppelt ist. Deine Rechnungen werden dabei nie übertragen; die Datenbanken bleiben auf diesem Gerät – außer du sicherst sie unter Einstellungen → Sicherung: Dann geht eine versiegelte Datei zu Aleph Cloud.',
+					'**Wann die App ins Netz geht:** nur nach „Verbindung aufbauen“, und danach nur, solange eine App gekoppelt oder ein Adressbuch verbunden ist. Deine Rechnungen werden dabei nie übertragen; die Datenbanken bleiben auf diesem Gerät – außer du sicherst sie unter Einstellungen → Sicherung: Dann geht eine versiegelte Datei zu Aleph Cloud.',
 					'**Welches Relay:** Die App fragt api.aleph.im nach den aktuellen Adressen der Le-Space-Relays und nimmt nur Einträge der beiden Le-Space-Wallets an. Aleph sieht dabei die IP-Adresse dieses Geräts.',
 					'**Was das Relay sieht:** die IP-Adresse dieses Geräts und der gekoppelten App, beider Peer-IDs, wann sie verbunden sind und wie viele Bytes fließen. Nicht den Inhalt: Jede Verbindung ist Ende zu Ende verschlüsselt (Noise), und das Relay kann sich nicht als diese App ausgeben.',
 					'**Direkte Verbindung:** Damit das PDF direkt fließt, handeln die beiden Geräte WebRTC aus und fragen dafür öffentliche STUN-Server (Google, Twilio, Cloudflare, Mozilla) nach ihrer öffentlichen Adresse. Diese Server sehen die IP-Adresse, keine Inhalte.',
@@ -89,6 +89,83 @@ export default {
 			listIssued: 'Die ausgestellten Rechnungen auflisten, mit Beträgen und gemeldeten Zahlungen.',
 			recordPayment:
 				'Eine Zahlung zu einer ausgestellten Rechnung melden, ändern oder zurücknehmen.'
+		}
+	},
+	// The address book this app is paired with as a consumer (lib/contacts/).
+	contacts: {
+		/** What the address book shows of this app when pairing. */
+		label: 'Le Space Rechnungen',
+		pair: {
+			heading: 'Adressbuch',
+			intro:
+				'Verbinde ein Adressbuch – zum Beispiel deContact –, dann findest du Kunden im Entwurf per Suche, statt die Adresse abzutippen. Das Adressbuch antwortet nur, solange es geöffnet ist.',
+			howTo:
+				'Lass im Adressbuch eine App verbinden: Es zeigt einen Link oder QR-Code (oder, bei der Kopplung per Code, seinen Verbindungslink). Füg ihn hier ein. Danach fragt dein Passkey, damit das Adressbuch sieht, wer sich verbindet; dann tippst du dort die sechs Ziffern ein, die hier erscheinen.',
+			paste: 'Link aus dem Adressbuch',
+			connect: 'Adressbuch verbinden',
+			connecting: 'Verbinde …',
+			code: 'Tipp diese Ziffern im Adressbuch ein:',
+			scopesAsked:
+				'Die App bittet nur darum, Karten zu suchen (Name, Organisation, Ort von bis zu zehn Treffern) und die ausgewählte Karte zu lesen.',
+			startFirst: 'Bau zuerst oben unter „Diese App“ die Verbindung auf.',
+			connected: 'Verbunden mit {name}',
+			unnamed: 'einem Adressbuch',
+			since: 'seit {when}',
+			scopes: 'Rechte',
+			scopeNames: {
+				search: 'Karten suchen',
+				read: 'Ausgewählte Karte lesen'
+			},
+			scopesFewer:
+				'Das Adressbuch hat nicht alle Rechte erteilt. Ohne „Ausgewählte Karte lesen“ kann der Entwurf keine Adresse übernehmen – verbinde es neu, um sie zu erteilen.',
+			disconnect: 'Trennen',
+			privacy:
+				'Was du im Entwurf ins Suchfeld tippst, geht an das Adressbuch – verschlüsselt, über das Relay oder direkt. Die Rechnungs-App speichert nur den Kunden, den du übernimmst, mit einem Verweis auf seine Karte. Sie liest nie das ganze Adressbuch. Im Adressbuch siehst du die Verbindung und kannst sie dort jederzeit widerrufen.'
+		},
+		reach: {
+			online: 'Erreichbar',
+			offline: 'Nicht erreichbar',
+			reaching: 'Wird gesucht …',
+			revoked: 'Im Adressbuch getrennt',
+			unknown: 'Noch nicht gefragt'
+		},
+		search: {
+			label: 'Kunde aus dem Adressbuch',
+			placeholder: 'Name, Firma oder Ort …',
+			searching: 'Suche …',
+			none: 'Keine Karte gefunden.',
+			more: 'Es gibt weitere Treffer – tipp weiter, um sie einzugrenzen.',
+			starting: 'Verbindung zum Adressbuch wird aufgebaut …',
+			offline:
+				'Das Adressbuch ist nicht erreichbar. Es antwortet nur, solange es geöffnet ist – auf diesem oder einem anderen Gerät. Du kannst den Kunden auch hier eintippen.',
+			open: 'Adressbuch öffnen',
+			retry: 'Erneut versuchen',
+			taken: 'Aus dem Adressbuch übernommen.',
+			unlink: 'Verweis auf die Karte lösen',
+			noCountry:
+				'Die Karte nennt kein Land. Für eine XRechnung trag es unten ein (zweistelliger Code, z. B. DE).',
+			truncated: 'Die Karte war länger, als das Adressbuch übermittelt; prüf die Angaben.'
+		},
+		problem: {
+			offline: 'Das Adressbuch ist nicht erreichbar. Ist es geöffnet?',
+			revoked: 'Das Adressbuch hat die Verbindung getrennt. Verbinde es unter „Verbindungen“ neu.',
+			locked: 'Das Adressbuch ist gesperrt. Entsperr es und versuch es noch einmal.',
+			'rate-limited': 'Das Adressbuch bittet um eine Pause. Versuch es gleich noch einmal.',
+			'unknown-card': 'Diese Karte gibt es im Adressbuch nicht mehr. Such noch einmal.',
+			'not-contacts':
+				'Das ist kein Link eines Adressbuchs. Füg den Link ein, den das Adressbuch zum Verbinden zeigt.',
+			'no-grant':
+				'Dafür hat das Adressbuch kein Recht erteilt. Verbinde es unter „Verbindungen“ neu.',
+			answer: 'Das Adressbuch hat etwas geantwortet, das die App nicht annimmt.',
+			denied: 'Das Adressbuch hat die Verbindung abgelehnt.',
+			expired:
+				'Der Link gilt nicht mehr. Lass im Adressbuch einen neuen zeigen und füg ihn hier ein.',
+			timeout:
+				'Im Adressbuch hat niemand rechtzeitig zugestimmt. Versuch es noch einmal und tipp dort die sechs Ziffern ein.',
+			did: 'Das Adressbuch konnte deinen Passkey nicht prüfen.',
+			passkey: 'Der Passkey wurde nicht bestätigt. Ohne ihn verbindet sich das Adressbuch nicht.',
+			notRunning: 'Die Verbindung ist noch nicht aufgebaut.',
+			other: 'Das hat nicht geklappt. Versuch es noch einmal.'
 		}
 	},
 	onboarding: {

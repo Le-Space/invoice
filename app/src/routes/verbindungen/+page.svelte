@@ -7,6 +7,7 @@
 	import { app, currentProvider, currentUcep, startUcep } from '#lib/session.svelte.js';
 	import { invitationAddrs } from '#lib/ucep/net.js';
 	import { SCOPE_TEXT } from '#lib/ucep/scopes.js';
+	import ContactsConnection from '#lib/contacts/ContactsConnection.svelte';
 
 	// Every scope is offered unless the human unticks it: Belege asks for all
 	// of them, and an invitation that lacks one it asks for is refused.
@@ -124,6 +125,8 @@
 			<p class="text-sm text-faint">{t('ucep.pairing.starting')}</p>
 		{/if}
 	</div>
+
+	<ContactsConnection />
 
 	<div class={box}>
 		<h2 class={heading}>{t('ucep.pairing.invitationHeading')}</h2>

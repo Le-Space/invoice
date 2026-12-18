@@ -23,6 +23,16 @@ An app is paired by invitation (a link or a QR code) or by a six-digit code. A s
   - It comes through the relay too: an XRechnung below 44 KiB fits the 64 KiB a relayed answer may weigh. A PDF comes only on a direct connection.
 - **ZUGFeRD** (since 0.5.0): for a customer who gets ZUGFeRD, `get-pdf` returns the hybrid, a PDF/A-3b with the XML embedded as `factur-x.xml` ([e-invoices.md](e-invoices.md)). `list-issued` names it `"formats": ["pdf", "zugferd"]`. `get-xml` stays for an XRechnung: the XML of a ZUGFeRD invoice is inside its PDF, and that PDF is the original.
 
+## The address book: a customer from `contacts`
+
+The other way round, the app is a consumer of an address book's `contacts` extension (ucep-spec `extensions/contacts.md`; deContact offers it). Under "Verbindungen → Adressbuch" the user pastes the address book's invitation or provider link; the passkey proves the user's DID (the address book requires one), and the address book's human types the six digits the app shows.
+
+- **Asked for:** `contacts:card:search` and `contacts:card:read`, nothing else. Granted fewer, the app offers only what was granted.
+- **In the draft:** a search box above the customer fields. After two characters and a pause it shows up to ten matches (name, organization, city). Picking one fetches that card (`get`) and fills the customer: organization or name, the address, post code, city and country (an ISO code), the invoice e-mail, and the VAT ID and buyer reference from the extra fields `vat-id` and `buyer-reference`. The card's `ref` stays with the customer as `contact`.
+- **Every answer is checked** against the extension's limits and refused as a whole when it breaks them.
+- **Closed address book:** it answers only while it is open. The draft then offers to open it and to try again, and the customer is typed by hand.
+- The passkey's DID is sent as `did:key` spells a P-256 key, compressed. The passkey provider spells the same key uncompressed, which an address book does not read.
+
 ## What the relay sees
 
-The peer id comes from the books' vault, and the grants are kept sealed. The app connects to the relay only while an app is paired, or when asked to under "Verbindungen". The relay sees the device's IP address.
+The peer id comes from the books' vault, and the grants are kept sealed. The app connects to the relay only while an app is paired or an address book is connected, or when asked to under "Verbindungen". The relay sees the device's IP address. What is typed into the search box goes to the address book, end-to-end encrypted.
