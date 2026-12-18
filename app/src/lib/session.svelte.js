@@ -150,7 +150,13 @@ export const app = $state({
 		code: null,
 		pairing: false,
 		/** @type {string | null} */
-		error: null
+		error: null,
+		/**
+		 * the DID the address book knows this app by: the passkey's, spelled
+		 * as the address book checks and shows it; null until the consumer runs
+		 * @type {string | null}
+		 */
+		did: null
 	}
 });
 
@@ -250,20 +256,22 @@ export async function startUcep() {
 async function startContactsConsumer(node, current) {
 	try {
 		const { createContactsConsumer } = await import('./contacts/consumer.js');
-		const { canonicalP256DidKey, passkeyDidSigner } = await import('./contacts/did-proof.js');
-		const did = canonicalP256DidKey(current.did);
+		const { passkeyDidSigner } = await import('./contacts/did-proof.js');
 		const signer = passkeyDidSigner({
 			credentialId: current.credentialId,
 			rpId: rpIdOf({ credentialId: current.credentialId })
 		});
-		const { consumer, grants } = createContactsConsumer({
+		// The passkey's DID as the passkey provider spells it; `did` comes back
+		// as the library binds it (contacts/consumer.js).
+		const { consumer, grants, did } = createContactsConsumer({
 			libp2p: node,
 			settings: current.store.settings,
 			label: t('contacts.label'),
-			did,
+			did: current.did,
 			signDid: signer.signDid
 		});
 		await consumer.start();
+		app.contacts.did = did;
 		return { consumer, grants, signer, did };
 	} catch (error) {
 		console.error('The address book consumer did not start:', error);
@@ -771,7 +779,14 @@ export async function lock() {
 	session = null;
 	ucep = null;
 	app.ucep = { status: 'off', peerId: null, online: false, error: null, pending: [], grants: [] };
-	app.contacts = { book: null, reach: 'unknown', code: null, pairing: false, error: null };
+	app.contacts = {
+		book: null,
+		reach: 'unknown',
+		code: null,
+		pairing: false,
+		error: null,
+		did: null
+	};
 	closingUcep?.contacts?.signer.clear();
 	await closingUcep?.contacts?.consumer.stop().catch(() => {});
 	await closingUcep?.provider.stop().catch(() => {});

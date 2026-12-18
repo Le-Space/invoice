@@ -7,7 +7,7 @@ that section as its notes.
 ## [Unreleased]
 
 - A euro invoice can also be paid in Bitcoin ("Auch in Bitcoin zahlbar" in the settings, with the payout service's address). Issuing registers the invoice with the service — number, amount due, due date and a random token, nothing about the customer — and freezes the link to its payment page into the invoice. The PDF shows the link, clickable, and a QR code beside the GiroCode; a Storno closes the page. If the service cannot be reached, the invoice is issued without the link and the page says so; the bank transfer always works. Invoices without a link print byte for byte as before.
-- The customer from an address book: under "Verbindungen → Adressbuch" the app pairs with an address book that offers UCEP `contacts` (deContact), asking only to search and to read the card picked, bound to the passkey's DID. In the draft a search box finds customers by name, company or city; the card picked fills name, address, post code, city, country, invoice e-mail, VAT ID and buyer reference, and its reference stays with the draft. When the address book is closed, the draft says so and is typed by hand as before.
+- The customer from an address book: under "Verbindungen → Adressbuch" the app pairs with an address book that offers UCEP `contacts` (deContact), asking only to search and to read the card picked, bound to the passkey's DID, which the box shows as the address book sees it. In the draft a search box finds customers by name, company or city; the card picked fills name, address, post code, city, country, invoice e-mail, VAT ID and buyer reference, and its reference stays with the draft. When the address book is closed, the draft says so and is typed by hand as before.
 
 ## [0.3.0] – 2026-12-16
 

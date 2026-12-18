@@ -105,6 +105,7 @@ export default {
 			connect: 'Adressbuch verbinden',
 			connecting: 'Verbinde …',
 			code: 'Tipp diese Ziffern im Adressbuch ein:',
+			did: 'Das Adressbuch sieht dich unter der DID deines Passkeys, in der Schreibweise, die Adressbücher prüfen und zeigen:',
 			scopesAsked:
 				'Die App bittet nur darum, Karten zu suchen (Name, Organisation, Ort von bis zu zehn Treffern) und die ausgewählte Karte zu lesen.',
 			startFirst: 'Bau zuerst oben unter „Diese App“ die Verbindung auf.',

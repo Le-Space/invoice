@@ -31,7 +31,7 @@ The other way round, the app is a consumer of an address book's `contacts` exten
 - **In the draft:** a search box above the customer fields. After two characters and a pause it shows up to ten matches (name, organization, city). Picking one fetches that card (`get`) and fills the customer: organization or name, the address, post code, city and country (an ISO code), the invoice e-mail, and the VAT ID and buyer reference from the extra fields `vat-id` and `buyer-reference`. The card's `ref` stays with the customer as `contact`.
 - **Every answer is checked** against the extension's limits and refused as a whole when it breaks them.
 - **Closed address book:** it answers only while it is open. The draft then offers to open it and to try again, and the customer is typed by hand.
-- The passkey's DID is sent as `did:key` spells a P-256 key, compressed. The passkey provider spells the same key uncompressed, which an address book does not read.
+- **The DID:** the passkey provider spells the passkey's P-256 key with the uncompressed point; `@le-space/ucep` binds it as `did:key` spells it, compressed, which is what an address book checks and shows. The box under "Verbindungen → Adressbuch" shows it in that spelling, to compare with the address book's pairing dialog. The badge in the header still shows the provider's spelling of the same key.
 
 ## What the relay sees
 

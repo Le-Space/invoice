@@ -91,6 +91,8 @@ test('pairs with an address book, finds the customer in the draft, and takes the
 		expect(request.did).toMatch(/^did:key:zDn/);
 		const [grant] = await book.provider.grants();
 		expect(grant.did).toBe(request.did);
+		// The app shows the DID as the address book knows it, so the person can compare.
+		await expect(page.getByTestId('contacts-did')).toHaveText(request.did);
 		// One passkey prompt: the proof of the DID.
 		expect((await takeCeremonies(page)).map((c) => c.kind)).toEqual(['get']);
 
