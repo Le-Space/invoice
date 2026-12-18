@@ -1,15 +1,18 @@
 // What the pages do with the paired address book (contacts/consumer.js), on
 // the session's UCEP node: pair under "Verbindungen", search and pick in the
-// draft. The consumer module is loaded when first needed, so the draft page
-// does not carry @le-space/ucep and libp2p until someone searches.
+// draft, ask for a form link, and send the cards of customers typed in the
+// draft (outbox.js). The consumer module is loaded when first needed, so the
+// draft page does not carry @le-space/ucep and libp2p until someone searches.
 //
 // Every failure ends in `app.contacts` as something the person can be told;
-// none of it keeps the draft from being typed by hand.
+// none of it keeps the draft from being typed by hand, or from being issued.
 
 import { t } from '../i18n/index.js';
 import { app, currentStore, currentUcep } from '../session.svelte.js';
 import billingTemplate from './billing-template.json?raw';
 import { BILLING_TEMPLATE_FILE } from './form-link.js';
+import { newCardId } from './added-card.js';
+import { forgetCard, linkSentCard, queueCard, sendWaiting, waitingCards } from './outbox.js';
 
 const load = () => import('./consumer.js');
 
@@ -36,6 +39,12 @@ function running() {
 function noteReach(problem) {
 	if (problem?.kind === 'offline') app.contacts.reach = 'offline';
 	else if (problem?.kind === 'revoked') app.contacts.reach = 'revoked';
+}
+
+/** The address book answered: the cards waiting for it go now. */
+function answered() {
+	app.contacts.reach = 'online';
+	sendIfWaiting();
 }
 
 /**
@@ -74,7 +83,8 @@ export async function pairContacts(text) {
 			text,
 			onCode: (code) => (app.contacts.code = code)
 		});
-		app.contacts.reach = 'online';
+		// paired again, perhaps with the scope a waiting card needed
+		answered();
 		return true;
 	} catch (error) {
 		live.contacts.signer.clear();
@@ -127,7 +137,8 @@ export async function checkContacts() {
 	app.contacts.reach = 'reaching';
 	const { reachBook } = await load();
 	const ok = await reachBook(live.contacts.consumer, $state.snapshot(book)).catch(() => false);
-	app.contacts.reach = ok ? 'online' : 'offline';
+	if (ok) answered();
+	else app.contacts.reach = 'offline';
 	return ok;
 }
 
@@ -150,7 +161,7 @@ export async function searchContacts(query, signal) {
 			query,
 			signal
 		});
-		app.contacts.reach = 'online';
+		answered();
 		return found;
 	} catch (error) {
 		noteReach(error);
@@ -175,7 +186,7 @@ export async function pickContact(ref) {
 			book: $state.snapshot(book),
 			ref
 		});
-		app.contacts.reach = 'online';
+		answered();
 		return card;
 	} catch (error) {
 		noteReach(error);
@@ -206,7 +217,7 @@ export async function askContactsFormLink({ label, requestId, onPending, signal 
 			onPending,
 			signal
 		});
-		app.contacts.reach = 'online';
+		answered();
 		return made;
 	} catch (error) {
 		noteReach(error);
@@ -226,4 +237,131 @@ export function downloadBillingTemplate() {
 	a.download = BILLING_TEMPLATE_FILE;
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Whether a card waits for the paired address book. */
+function cardsWaiting() {
+	const book = app.contacts.book;
+	return Boolean(
+		book &&
+		app.contacts.outbox.some((card) => card.book === book.peerId && card.state === 'waiting')
+	);
+}
+
+/**
+ * Queue the card of a customer typed in the draft for the paired address book
+ * (`add`, outbox.js), checked by `addArgsOf` already, and try to send it at
+ * once. Neither the draft nor issuing waits for it.
+ *
+ * @param {{ card: import('./added-card.js').AddedCard, invoice?: string }} params invoice: the
+ *   draft it was typed in, which gets the card's `ref` once the address book has taken it
+ * @returns {Promise<string | null>} the card's id; null without a paired address book
+ */
+export async function saveCardInContacts({ card, invoice }) {
+	const store = currentStore();
+	const book = app.contacts.book;
+	if (!store || !book) return null;
+	const id = newCardId();
+	await queueCard(store.settings, { id, book: book.peerId, card, ...(invoice ? { invoice } : {}) });
+	app.contacts.outbox = await waitingCards(store.settings);
+	void sendWaitingCards();
+	return id;
+}
+
+/** @type {Promise<void> | null} */
+let sending = null;
+let again = false;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let pauseTimer = null;
+const HOUR = 60 * 60_000;
+
+/**
+ * Send the cards waiting for the address book, oldest first: when one is
+ * queued, when UCEP starts, whenever the address book answered something
+ * else, when the person comes back to this tab, after a pause the address
+ * book asked for, and when the person asks. One round at a time.
+ */
+export function sendWaitingCards() {
+	if (sending) {
+		again = true;
+		return sending;
+	}
+	sending = (async () => {
+		try {
+			do {
+				again = false;
+				await sendRound();
+			} while (again);
+		} finally {
+			sending = null;
+			app.contacts.sending = false;
+		}
+	})();
+	return sending;
+}
+
+/** Send now if a card waits for the paired address book. */
+export function sendIfWaiting() {
+	if (cardsWaiting()) void sendWaitingCards();
+}
+
+async function sendRound() {
+	const live = running();
+	const store = currentStore();
+	const book = app.contacts.book;
+	if (!live || !store || !book) return;
+	app.contacts.outbox = await waitingCards(store.settings);
+	if (!cardsWaiting()) return;
+	app.contacts.sending = true;
+	const { addToBook } = await load();
+	const from = $state.snapshot(book);
+	/** @type {{ sent: number, stopped?: string, retryAt?: number }} */
+	let result = { sent: 0 };
+	try {
+		result = await sendWaiting({
+			settings: store.settings,
+			book: from.peerId,
+			send: (waiting) =>
+				addToBook({
+					consumer: live.contacts.consumer,
+					book: from,
+					id: waiting.id,
+					card: waiting.card
+				}),
+			onSent: async (waiting, ref) => {
+				await linkSentCard(store.invoices, waiting, ref);
+				app.contacts.sent = { ...app.contacts.sent, [waiting.id]: { book: waiting.book, ref } };
+			}
+		});
+	} catch (error) {
+		// the store failed: the cards stay where they are. Nothing of them is logged.
+		console.warn(
+			'The cards waiting for the address book were not sent:',
+			/** @type {any} */ (error)?.name
+		);
+	}
+	app.contacts.outbox = await waitingCards(store.settings);
+	if (result.sent > 0) app.contacts.reach = 'online';
+	if (result.stopped) noteReach({ kind: result.stopped });
+	if (result.retryAt) {
+		if (pauseTimer) clearTimeout(pauseTimer);
+		const wait = Math.min(Math.max(result.retryAt - Date.now(), 1000), HOUR);
+		pauseTimer = setTimeout(() => {
+			pauseTimer = null;
+			void sendWaitingCards();
+		}, wait);
+	}
+}
+
+/**
+ * The person discards a waiting card: it goes from the queue and is never
+ * sent. The customer stays in the draft.
+ *
+ * @param {string} id
+ */
+export async function discardWaitingCard(id) {
+	const store = currentStore();
+	if (!store) return;
+	await forgetCard(store.settings, id);
+	app.contacts.outbox = await waitingCards(store.settings);
 }

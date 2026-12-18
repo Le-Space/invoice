@@ -98,7 +98,7 @@ export default {
 		pair: {
 			heading: 'Adressbuch',
 			intro:
-				'Verbinde ein Adressbuch – zum Beispiel deContact –, dann findest du Kunden im Entwurf per Suche, statt die Adresse abzutippen, und bittest neue Kunden per Link, ihre Rechnungsadresse selbst einzutragen. Das Adressbuch antwortet nur, solange es geöffnet ist.',
+				'Verbinde ein Adressbuch – zum Beispiel deContact –, dann findest du Kunden im Entwurf per Suche, statt die Adresse abzutippen, bittest neue Kunden per Link, ihre Rechnungsadresse selbst einzutragen, und speicherst Kunden, die du im Entwurf eintippst, auch im Adressbuch. Das Adressbuch antwortet nur, solange es geöffnet ist.',
 			howTo:
 				'Lass im Adressbuch eine App verbinden: Es zeigt einen Link oder QR-Code (oder, bei der Kopplung per Code, seinen Verbindungslink). Füg ihn hier ein. Danach fragt dein Passkey, damit das Adressbuch sieht, wer sich verbindet; dann tippst du dort die sechs Ziffern ein, die hier erscheinen.',
 			paste: 'Link aus dem Adressbuch',
@@ -107,7 +107,7 @@ export default {
 			code: 'Tipp diese Ziffern im Adressbuch ein:',
 			did: 'Das Adressbuch sieht dich unter der DID deines Passkeys, in der Schreibweise, die Adressbücher prüfen und zeigen:',
 			scopesAsked:
-				'Die App bittet nur darum, Karten zu suchen (Name, Organisation, Ort von bis zu zehn Treffern), die ausgewählte Karte zu lesen und Formular-Links zu erstellen, über die ein neuer Kunde seine Rechnungsadresse selbst einträgt.',
+				'Die App bittet nur darum, Karten zu suchen (Name, Organisation, Ort von bis zu zehn Treffern), die ausgewählte Karte zu lesen, neue Karten anzulegen (nur für Kunden, die du im Entwurf eintippst und mit „Auch in Kontakte speichern“ übernimmst) und Formular-Links zu erstellen, über die ein neuer Kunde seine Rechnungsadresse selbst einträgt. Jedes dieser Rechte kannst du im Adressbuch abwählen.',
 			startFirst: 'Bau zuerst oben unter „Diese App“ die Verbindung auf.',
 			connected: 'Verbunden mit {name}',
 			unnamed: 'einem Adressbuch',
@@ -116,10 +116,11 @@ export default {
 			scopeNames: {
 				search: 'Karten suchen',
 				read: 'Ausgewählte Karte lesen',
+				create: 'Neue Karten anlegen',
 				formLink: 'Formular-Links erstellen'
 			},
-			repairForLinks:
-				'Diese Verbindung erlaubt noch keine Formular-Links („Neuer Kunde per Link“). Wenn du sie nutzen willst, verbinde das Adressbuch neu: Die neue Verbindung ersetzt die alte.',
+			repair:
+				'Diese Verbindung erlaubt noch nicht alles, was die App anbietet – es fehlt: {missing}. Wenn du das nutzen willst, verbinde das Adressbuch neu: Die neue Verbindung ersetzt die alte.',
 			template:
 				'Für „Neuer Kunde per Link“ braucht das Adressbuch die Vorlage „Rechnungsadresse“ dieser App. Füg sie dort einmal hinzu – bei deContact unter Einstellungen → Formular-Links → „Aus einer Datei hinzufügen“.',
 			templateDownload: 'Vorlage herunterladen',
@@ -127,7 +128,7 @@ export default {
 				'Das Adressbuch hat nicht alle Rechte erteilt. Ohne „Ausgewählte Karte lesen“ kann der Entwurf keine Adresse übernehmen – verbinde es neu, um sie zu erteilen.',
 			disconnect: 'Trennen',
 			privacy:
-				'Was du im Entwurf ins Suchfeld tippst, geht an das Adressbuch – verschlüsselt, über das Relay oder direkt. Die Rechnungs-App speichert nur den Kunden, den du übernimmst, mit einem Verweis auf seine Karte. Sie liest nie das ganze Adressbuch. Einen Formular-Link zeigt sie nur an, bis du die Seite verlässt; sie speichert ihn nicht. Im Adressbuch siehst du die Verbindung und kannst sie dort jederzeit widerrufen.'
+				'Was du im Entwurf ins Suchfeld tippst, geht an das Adressbuch – verschlüsselt, über das Relay oder direkt. Die Rechnungs-App speichert nur den Kunden, den du übernimmst, mit einem Verweis auf seine Karte. Sie liest nie das ganze Adressbuch. Einen Formular-Link zeigt sie nur an, bis du die Seite verlässt; sie speichert ihn nicht. Eine Karte schickt sie dem Adressbuch nur, wenn du einen neuen Kunden im Entwurf eintippst und „Auch in Kontakte speichern“ angehakt lässt; bis das Adressbuch sie angenommen hat, wartet sie versiegelt bei deinen Büchern. Im Adressbuch siehst du die Verbindung und kannst sie dort jederzeit widerrufen.'
 		},
 		reach: {
 			online: 'Erreichbar',
@@ -188,11 +189,67 @@ export default {
 				'Im Adressbuch sind schon 50 Links dieser App offen. Brich dort welche ab oder warte, bis sie benutzt werden oder ablaufen.',
 			retry: 'Noch einmal versuchen'
 		},
+		newCustomer: {
+			open: 'Neuer Kunde? Hier eintippen',
+			intro:
+				'Tipp den Kunden in eigenen Feldern ein – so passt er auch für eine XRechnung. Während du den Namen tippst, schaut die App im Adressbuch nach, ob es ihn schon gibt.',
+			fields: {
+				name: 'Name oder Firma',
+				givenName: 'Vorname',
+				familyName: 'Nachname',
+				organization: 'Firma',
+				street: 'Straße und Hausnummer',
+				postalCode: 'PLZ',
+				city: 'Ort',
+				country: 'Land',
+				email: 'Rechnungs-E-Mail',
+				vatId: 'USt-IdNr.',
+				buyerReference: 'Käuferreferenz oder Leitweg-ID'
+			},
+			noCountry: '– kein Land –',
+			existing: 'Schon in deinem Adressbuch – übernimm die Karte, statt eine zweite anzulegen:',
+			save: 'Auch in Kontakte speichern',
+			saveHint:
+				'Die Karte geht an dein Adressbuch, gekennzeichnet mit dieser App. Ist es gerade geschlossen, wartet sie versiegelt hier und geht beim nächsten Kontakt. Die Rechnung wartet nicht darauf.',
+			noGrant: 'Um neue Kunden auch im Adressbuch zu speichern, verbinde es neu:',
+			take: 'Übernehmen',
+			cancel: 'Abbrechen',
+			needName: 'Gib einen Namen oder eine Firma ein.',
+			badEmail: 'Das ist keine E-Mail-Adresse, die das Adressbuch annimmt.',
+			tooLong: '{field}: zu lang oder mit Zeichen, die das Adressbuch nicht annimmt.'
+		},
+		outbox: {
+			heading: 'Wartet auf das Adressbuch',
+			waiting: '{name}: geht an dein Adressbuch, sobald es antwortet.',
+			offline:
+				'{name}: Das Adressbuch ist geschlossen. Die Karte wartet hier und geht beim nächsten Kontakt.',
+			revoked:
+				'{name}: Das Adressbuch hat die Verbindung getrennt. Verbinde es unter „Verbindungen“ neu, dann geht die Karte.',
+			'no-grant':
+				'{name}: Die Verbindung erlaubt keine neuen Karten. Verbinde das Adressbuch unter „Verbindungen“ neu, dann geht die Karte.',
+			locked: '{name}: Das Adressbuch ist gesperrt. Entsperr es, dann geht die Karte.',
+			paused:
+				'{name}: Das Adressbuch nimmt gerade keine neuen Karten an. Die Karte geht ab {when} Uhr.',
+			pausedSoon:
+				'{name}: Das Adressbuch nimmt gerade keine neuen Karten an. Die Karte geht später.',
+			other:
+				'{name}: Das hat noch nicht geklappt. Die App versucht es beim nächsten Kontakt wieder.',
+			refused:
+				'{name}: Das Adressbuch hat die Karte abgelehnt ({field}). Sie wird nicht noch einmal gesendet; verwirf sie und tipp den Kunden neu ein.',
+			answer:
+				'{name}: Das Adressbuch hat etwas geantwortet, das die App nicht annimmt. Die Karte wird nicht noch einmal gesendet.',
+			otherBook: '{name}: wartet auf ein Adressbuch, mit dem die App nicht mehr verbunden ist.',
+			send: 'Jetzt senden',
+			sending: 'Sende …',
+			discard: 'Verwerfen'
+		},
 		problem: {
 			offline: 'Das Adressbuch ist nicht erreichbar. Ist es geöffnet?',
 			revoked: 'Das Adressbuch hat die Verbindung getrennt. Verbinde es unter „Verbindungen“ neu.',
 			locked: 'Das Adressbuch ist gesperrt. Entsperr es und versuch es noch einmal.',
 			'rate-limited': 'Das Adressbuch bittet um eine Pause. Versuch es gleich noch einmal.',
+			'too-many-cards': 'Das Adressbuch nimmt gerade keine neuen Karten an.',
+			'card-invalid': 'Das Adressbuch hat die Karte abgelehnt.',
 			'unknown-card': 'Diese Karte gibt es im Adressbuch nicht mehr. Such noch einmal.',
 			'not-contacts':
 				'Das ist kein Link eines Adressbuchs. Füg den Link ein, den das Adressbuch zum Verbinden zeigt.',

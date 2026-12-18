@@ -16,6 +16,13 @@
 	const shortDid = (did) => (did.length > 24 ? `${did.slice(0, 14)}…${did.slice(-6)}` : did);
 
 	let ready = $derived(app.status === 'ready');
+
+	/** Back from another tab – perhaps the address book's: the cards waiting for it go. */
+	function backToTab() {
+		if (app.contacts.outbox.length) {
+			import('#lib/contacts/book.svelte.js').then((book) => book.sendIfWaiting());
+		}
+	}
 	const tabs = /** @type {const} */ ([
 		{
 			href: '/',
@@ -34,6 +41,8 @@
 		}
 	]);
 </script>
+
+<svelte:window onfocus={backToTab} />
 
 <div class="mx-auto max-w-5xl px-4 pt-4 pb-10 sm:px-6 sm:pt-6">
 	<header class="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">

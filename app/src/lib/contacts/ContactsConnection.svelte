@@ -1,6 +1,7 @@
 <script>
 	// Verbindungen → Adressbuch: pair this app with an address book that offers
-	// `contacts` (contacts/consumer.js), show what it granted, disconnect.
+	// `contacts` (contacts/consumer.js), show what it granted and the cards that
+	// wait for it (outbox.js), disconnect.
 	import { t } from '#lib/i18n/index.js';
 	import { app } from '#lib/session.svelte.js';
 	import {
@@ -9,8 +10,9 @@
 		downloadBillingTemplate,
 		pairContacts
 	} from './book.svelte.js';
-	import { SCOPES } from './cards.js';
+	import { REQUESTED_SCOPES, SCOPES } from './cards.js';
 	import { DEFAULT_CONTACTS_URL } from './keys.js';
+	import WaitingCards from './WaitingCards.svelte';
 
 	let text = $state('');
 	let busy = $state(false);
@@ -18,6 +20,16 @@
 	let book = $derived(app.contacts.book);
 	let canRead = $derived(Boolean(book?.scopes.includes(SCOPES.read)));
 	let canFormLink = $derived(Boolean(book?.scopes.includes(SCOPES.formLink)));
+	/** What the app asks for and this grant lacks: connecting again gives it. */
+	let missing = $derived(
+		book ? REQUESTED_SCOPES.filter((scope) => !book.scopes.includes(scope)) : []
+	);
+
+	/** A scope's name for the person. @param {string} scope */
+	function scopeName(scope) {
+		const key = Object.entries(SCOPES).find(([, name]) => name === scope)?.[0];
+		return key ? t(`contacts.pair.scopeNames.${key}`) : scope;
+	}
 	let openUrl = $derived(book?.publicUrl ?? DEFAULT_CONTACTS_URL);
 
 	async function connect() {
@@ -77,28 +89,17 @@
 			</p>
 			<p class="text-xs text-faint">
 				{t('contacts.pair.since', { when: when(book.pairedAt) })} · {t('contacts.pair.scopes')}:
-				<span data-testid="contacts-scopes"
-					>{book.scopes
-						.map((scope) =>
-							scope === SCOPES.search
-								? t('contacts.pair.scopeNames.search')
-								: scope === SCOPES.read
-									? t('contacts.pair.scopeNames.read')
-									: scope === SCOPES.formLink
-										? t('contacts.pair.scopeNames.formLink')
-										: scope
-						)
-						.join(', ')}</span
-				>
+				<span data-testid="contacts-scopes">{book.scopes.map(scopeName).join(', ')}</span>
 			</p>
 			<p class="font-mono text-xs break-all text-faint">{book.peerId}</p>
 			{#if !canRead}
 				<p class="text-xs text-danger" role="status">{t('contacts.pair.scopesFewer')}</p>
-			{:else if !canFormLink}
+			{:else if missing.length}
 				<p class="text-xs text-text" role="status" data-testid="contacts-repair">
-					{t('contacts.pair.repairForLinks')}
+					{t('contacts.pair.repair', { missing: missing.map(scopeName).join(', ') })}
 				</p>
-			{:else}
+			{/if}
+			{#if canRead && canFormLink}
 				<p class="text-xs text-text">
 					{t('contacts.pair.template')}
 					<button
@@ -137,7 +138,9 @@
 		</div>
 	{/if}
 
-	{#if !book || !canRead || !canFormLink || app.contacts.reach === 'revoked'}
+	<WaitingCards />
+
+	{#if !book || missing.length || app.contacts.reach === 'revoked'}
 		<p class="text-xs text-faint">{t('contacts.pair.howTo')}</p>
 		<p class="text-xs text-faint">{t('contacts.pair.scopesAsked')}</p>
 		{#if app.ucep.status !== 'running'}

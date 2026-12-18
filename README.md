@@ -23,7 +23,7 @@ This repository continues the invoice chapter `invoice01` of [Le-Space/simple-to
   - Eigenbelege;
   - the issued invoices, with their net, VAT breakdown and the customer's VAT ID, and their PDFs (ZUGFeRD ones with the XML inside) and XRechnungen;
   - payments reported back.
-  - the other way round, a customer from a paired address book (the `contacts` extension, e.g. deContact): searched in the draft, the card picked fills the customer. A new customer gets a one-time link to a form for their billing address, made from this app's template; the address book keeps what they enter, and the search finds it.
+  - the other way round, a customer from a paired address book (the `contacts` extension, e.g. deContact): searched in the draft, the card picked fills the customer. A new customer gets a one-time link to a form for their billing address, made from this app's template; the address book keeps what they enter, and the search finds it. A new customer typed in the draft goes to the address book as a card too, unless the person unticks "Auch in Kontakte speichern"; while the address book is closed, the card waits, sealed, and goes on the next contact.
 
 Not yet: offers, sync between one's own devices, sending by Peppol. See [docs/roadmap.md](docs/roadmap.md).
 

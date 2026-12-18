@@ -10,9 +10,11 @@
 //   The passkey provider spells that P-256 key with the uncompressed point;
 //   the library binds the compressed spelling (`canonicalDidKey`), the one an
 //   address book checks and shows.
-// - Only `contacts:card:search`, `contacts:card:read` and
-//   `contacts:form-link:create` are asked for. The address book may grant
-//   fewer; the app offers only what was granted.
+// - Only `contacts:card:search`, `contacts:card:read`,
+//   `contacts:card:create` and `contacts:form-link:create` are asked for. The
+//   address book may grant fewer; the app offers only what was granted.
+// - A new customer typed in the draft: `add` with a card checked before it
+//   was queued (added-card.js) and the id the app chose for it (outbox.js).
 // - A new customer by link: `form-link` with this app's billing template
 //   (form-link.js), asked again while the address book fetches the template
 //   or asks its person.
@@ -34,6 +36,7 @@ import {
 import { getSetting, setSetting } from '../store/settings.js';
 import { collectionKeyValue } from '../ucep/store.js';
 import { BOOK_SETTING, GRANT_PREFIX, bookOf } from './keys.js';
+import { ADD_VERSION, addAnswerOf } from './added-card.js';
 import {
 	EXTENSION_ID,
 	NEEDED_VERSION,
@@ -70,15 +73,18 @@ export class ContactsProblem extends Error {
 	/**
 	 * @param {'offline' | 'revoked' | 'locked' | 'rate-limited' | 'unknown-card' | 'not-contacts' | 'no-grant' | 'answer'
 	 *   | 'denied' | 'expired' | 'timeout' | 'did' | 'passkey' | 'template-pending' | 'template-unreachable'
-	 *   | 'template-declined' | 'template-invalid' | 'too-many-links' | 'other'} kind
+	 *   | 'template-declined' | 'template-invalid' | 'too-many-links' | 'card-invalid' | 'too-many-cards'
+	 *   | 'other'} kind
 	 * @param {string} [message]
-	 * @param {{ cause?: unknown, retryAfterMs?: number }} [details]
+	 * @param {{ cause?: unknown, retryAfterMs?: number, field?: string }} [details] field: for
+	 *   `card-invalid`, the JSON Pointer of what the address book refused
 	 */
-	constructor(kind, message = kind, { cause, retryAfterMs } = {}) {
+	constructor(kind, message = kind, { cause, retryAfterMs, field } = {}) {
 		super(message, { cause });
 		this.name = 'ContactsProblem';
 		this.kind = kind;
 		if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
+		if (field !== undefined) this.field = field;
 		/**
 		 * For `form-link`: the requestId to ask with again. Set when no answer
 		 * came, which may have made a link: asking with the same id gets that
@@ -116,7 +122,11 @@ export function problemOf(error) {
 			return new ContactsProblem('locked', message, { cause: error });
 		case 'RATE_LIMITED':
 			return new ContactsProblem(
-				reason === 'too-many-open-links' ? 'too-many-links' : 'rate-limited',
+				reason === 'too-many-open-links'
+					? 'too-many-links'
+					: reason === 'too-many-cards'
+						? 'too-many-cards'
+						: 'rate-limited',
 				message,
 				{
 					cause: error,
@@ -130,6 +140,12 @@ export function problemOf(error) {
 				reason === 'template-invalid'
 			)
 				return new ContactsProblem(reason, message, { cause: error });
+			if (reason === 'card-invalid') {
+				return new ContactsProblem('card-invalid', message, {
+					cause: error,
+					...(typeof e?.data?.field === 'string' ? { field: e.data.field } : {})
+				});
+			}
 			return new ContactsProblem('other', message, { cause: error });
 		case 'UNKNOWN_EXTENSION':
 			return new ContactsProblem('offline', message, { cause: error });
@@ -386,12 +402,13 @@ export const granted = (book, scope) => Boolean(book?.scopes?.includes(scope));
  * @param {Record<string, unknown>} args
  * @param {AbortSignal} [signal]
  * @param {string} [requestId] for an idempotent command: the same id, the same answer
+ * @param {string} [version] the oldest version of `contacts` that has the command
  */
-async function call(consumer, book, command, args, signal, requestId) {
+async function call(consumer, book, command, args, signal, requestId, version = NEEDED_VERSION) {
 	if (!(await reachBook(consumer, book))) throw new ContactsProblem('offline');
 	try {
 		return await consumer.call(book.peerId, EXTENSION_ID, command, args, {
-			version: NEEDED_VERSION,
+			version,
 			...(signal ? { signal } : {}),
 			...(requestId ? { requestId } : {})
 		});
@@ -546,5 +563,25 @@ export async function askFormLink({
 			signal?.throwIfAborted();
 			id = newRequestId();
 		}
+	}
+}
+
+/**
+ * Add the card of a customer typed in the draft (`add`): checked before it
+ * was queued (added-card.js), sent with the id the app chose for it once, so
+ * that sending it again after a lost answer gets the same card's `ref`, never
+ * a second card. The address book always adds and never says that a similar
+ * card exists; the draft searches first.
+ *
+ * @param {{ consumer: any, book: ContactsBook, id: string, card: import('./added-card.js').AddedCard, signal?: AbortSignal }} params
+ * @returns {Promise<string>} the new card's `ref`
+ */
+export async function addToBook({ consumer, book, id, card, signal }) {
+	if (!granted(book, SCOPES.create)) throw new ContactsProblem('no-grant');
+	const answer = await call(consumer, book, 'add', { id, card }, signal, undefined, ADD_VERSION);
+	try {
+		return addAnswerOf(answer);
+	} catch (error) {
+		throw problemOf(error);
 	}
 }
