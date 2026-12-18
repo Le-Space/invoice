@@ -55,6 +55,7 @@ import { payoutClient } from './payout.js';
 import { foldCancellations, upgradeInvoice } from '@le-space/invoice/records';
 import { t } from './i18n/index.js';
 import { BOOK_SETTING, bookOf } from './contacts/keys.js';
+import { waitingCards } from './contacts/outbox.js';
 import { rpIdOf } from './relying-party.js';
 
 /** @typedef {import('./node.js').Session} Session */
@@ -156,7 +157,21 @@ export const app = $state({
 		 * as the address book checks and shows it; null until the consumer runs
 		 * @type {string | null}
 		 */
-		did: null
+		did: null,
+		/**
+		 * the cards of customers typed in the draft, waiting for the address
+		 * book (contacts/outbox.js), oldest first
+		 * @type {import('./contacts/outbox.js').WaitingCard[]}
+		 */
+		outbox: [],
+		/** while a round of sending them runs */
+		sending: false,
+		/**
+		 * the cards sent on this visit: id → the address book and the card's
+		 * `ref`, for a draft open while its card went out
+		 * @type {Record<string, { book: string, ref: string }>}
+		 */
+		sent: {}
 	}
 });
 
@@ -221,6 +236,10 @@ export async function startUcep() {
 		await provider.start();
 		const contacts = await startContactsConsumer(node, session);
 		ucep = { node, provider, relays, contacts };
+		// cards typed in while the address book could not be reached go now, if it answers
+		if (contacts && app.contacts.outbox.length) {
+			import('./contacts/book.svelte.js').then((book) => book.sendIfWaiting());
+		}
 		app.ucep.peerId = node.peerId.toString();
 		const online = () => (app.ucep.online = reachable(node));
 		node.addEventListener('connection:open', online);
@@ -570,6 +589,7 @@ export async function refresh() {
 	app.customers = customers;
 	app.settings = normaliseInvoiceSettings(stored, app.did);
 	app.contacts.book = bookOf(await getSetting(session.store.settings, BOOK_SETTING));
+	app.contacts.outbox = await waitingCards(session.store.settings);
 }
 
 /** @type {ReturnType<typeof setTimeout> | null} */
@@ -785,7 +805,10 @@ export async function lock() {
 		code: null,
 		pairing: false,
 		error: null,
-		did: null
+		did: null,
+		outbox: [],
+		sending: false,
+		sent: {}
 	};
 	closingUcep?.contacts?.signer.clear();
 	await closingUcep?.contacts?.consumer.stop().catch(() => {});

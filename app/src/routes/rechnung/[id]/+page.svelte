@@ -50,6 +50,8 @@
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
 	import ContactSearch from '#lib/contacts/ContactSearch.svelte';
 	import FormLinkRequest from '#lib/contacts/FormLinkRequest.svelte';
+	import NewCustomer from '#lib/contacts/NewCustomer.svelte';
+	import WaitingCards from '#lib/contacts/WaitingCards.svelte';
 	import { fillCustomer } from '#lib/contacts/cards.js';
 
 	let id = $derived(page.params.id);
@@ -237,6 +239,34 @@
 		delete draft.customer.contact;
 		picked = null;
 	}
+
+	/**
+	 * Fill the customer typed in the draft's own fields (NewCustomer.svelte).
+	 * When its card waits for the address book, the customer says which
+	 * (`contactPending`); the card's `ref` replaces it once the address book has
+	 * taken it (contacts/outbox.js), while this is still a draft.
+	 *
+	 * @param {import('#lib/contacts/added-card.js').AddedCard} card
+	 * @param {import('#lib/contacts/consumer.js').ContactsBook} book
+	 * @param {string | null} waitingId
+	 */
+	function takeTyped(card, book, waitingId) {
+		draft.customer = fillCustomer($state.snapshot(draft.customer), card, {
+			book: book.peerId,
+			homeCountry: app.settings?.issuer?.country || 'DE'
+		});
+		if (waitingId) draft.customer.contactPending = waitingId;
+		picked = null;
+	}
+
+	// The card typed in this draft went out while it is open: its ref, as a picked card's.
+	$effect(() => {
+		const waitingId = draft?.state === 'draft' ? draft.customer?.contactPending : undefined;
+		const sent = waitingId ? app.contacts.sent[waitingId] : undefined;
+		if (!sent) return;
+		draft.customer.contact = { book: sent.book, ref: sent.ref };
+		delete draft.customer.contactPending;
+	});
 
 	/** @param {number} index */
 	function removeLine(index) {
@@ -552,6 +582,8 @@
 				{/if}
 			</div>
 		{/if}
+		<!-- the customer's card, typed in the draft, still on its way to the address book -->
+		<WaitingCards invoice={stored.id} />
 		<dl
 			class="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface p-4 text-sm sm:grid-cols-4"
 		>
@@ -668,7 +700,14 @@
 		<fieldset class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2">
 			<legend class="px-1 text-sm font-medium text-heading">{t('invoice.form.customer')}</legend>
 			<ContactSearch onpick={takeCard} />
+			<NewCustomer
+				invoiceId={draft.id}
+				homeCountry={app.settings?.issuer?.country || 'DE'}
+				onpick={takeCard}
+				ontake={takeTyped}
+			/>
 			<FormLinkRequest customerName={draft.customer.name} customerEmail={draft.customer.email} />
+			<WaitingCards invoice={draft.id} />
 			{#if draft.customer.contact}
 				<div
 					class="space-y-1 text-xs text-faint sm:col-span-2"

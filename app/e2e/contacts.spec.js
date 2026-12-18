@@ -4,7 +4,8 @@
 // Node; the app pairs with its invitation, bound to the passkey's DID (one
 // passkey prompt, a real WebAuthn assertion the address book checks), finds
 // a customer in the draft, takes the card over, says so when the address book
-// is closed, and disconnects. Made-up cards.
+// is closed, and disconnects; and a customer typed in while the address book
+// is closed reaches it, once, when it opens again. Made-up cards.
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { createLibp2p } from 'libp2p';
@@ -13,8 +14,10 @@ import { yamux } from '@chainsafe/libp2p-yamux';
 import { identify, identifyPush } from '@libp2p/identify';
 import { webSockets } from '@libp2p/websockets';
 import { circuitRelayTransport } from '@libp2p/circuit-relay-v2';
+import { generateKeyPair } from '@libp2p/crypto/keys';
 import { addVirtualAuthenticator, recordCeremonies, takeCeremonies } from './webauthn.js';
 import { relayAddr } from './relay.js';
+import { everythingStoredAsText } from './storage-scan.js';
 import { fakeAddressBook } from '../src/lib/contacts/fake-address-book.spec-helpers.js';
 import { BILLING_TEMPLATE_CID } from '../src/lib/contacts/form-link.js';
 
@@ -23,9 +26,11 @@ import { BILLING_TEMPLATE_CID } from '../src/lib/contacts/form-link.js';
  * relay, with a reservation there.
  *
  * @param {string} relay
+ * @param {any} [privateKey] the same key again: the same address book, opened again
  */
-async function startAddressBookNode(relay) {
+async function startAddressBookNode(relay, privateKey) {
 	const node = await createLibp2p({
+		...(privateKey ? { privateKey } : {}),
 		addresses: { listen: [`${relay}/p2p-circuit`] },
 		transports: [webSockets(), circuitRelayTransport()],
 		connectionEncrypters: [noise()],
@@ -37,6 +42,39 @@ async function startAddressBookNode(relay) {
 		.poll(() => node.getMultiaddrs().some((addr) => String(addr).includes('/p2p-circuit/')))
 		.toBe(true);
 	return node;
+}
+
+/**
+ * Pair the app with the address book: its invitation pasted, the passkey asked,
+ * the six digits typed there. UCEP runs already.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ReturnType<typeof fakeAddressBook>} book
+ * @param {any} bookNode
+ */
+async function pairWith(page, book, bookNode) {
+	const { uri } = await book.provider.createInvitation({
+		scopes: [
+			'contacts:card:search',
+			'contacts:card:read',
+			'contacts:card:create',
+			'contacts:form-link:create'
+		],
+		addrs: bookNode
+			.getMultiaddrs()
+			.map(String)
+			.filter((/** @type {string} */ addr) => addr.includes('/p2p-circuit/'))
+	});
+	await takeCeremonies(page);
+	await page.getByTestId('contacts-link').fill(uri);
+	await page.getByTestId('contacts-connect').click();
+	// The address book's human types the six digits the app shows.
+	const code = page.getByTestId('contacts-code');
+	await expect(code).toHaveText(/^\d{6}$/);
+	const request = await book.approveLatest(/** @type {string} */ (await code.textContent()));
+	await expect(page.getByTestId('contacts-book')).toContainText('Verbunden mit Adressbuch');
+	await expect(page.getByTestId('contacts-reach')).toHaveAttribute('data-reach', 'online');
+	return request;
 }
 
 test('pairs with an address book, finds the customer in the draft, takes the card over, and asks a new customer by link', async ({
@@ -67,37 +105,19 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		bookNode = await startAddressBookNode(relay);
 		const book = fakeAddressBook({ libp2p: bookNode });
 		await book.provider.start();
-		const { uri } = await book.provider.createInvitation({
-			scopes: [
-				'contacts:card:search',
-				'contacts:card:read',
-				'contacts:card:create',
-				'contacts:form-link:create'
-			],
-			addrs: bookNode
-				.getMultiaddrs()
-				.map(String)
-				.filter((/** @type {string} */ addr) => addr.includes('/p2p-circuit/'))
-		});
-
-		await takeCeremonies(page);
-		await page.getByTestId('contacts-link').fill(uri);
-		await page.getByTestId('contacts-connect').click();
-		// The address book's human types the six digits the app shows.
-		const code = page.getByTestId('contacts-code');
-		await expect(code).toHaveText(/^\d{6}$/);
-		const request = await book.approveLatest(/** @type {string} */ (await code.textContent()));
-		await expect(page.getByTestId('contacts-book')).toContainText('Verbunden mit Adressbuch');
-		await expect(page.getByTestId('contacts-reach')).toHaveAttribute('data-reach', 'online');
+		const request = await pairWith(page, book, bookNode);
 		await expect(page.getByTestId('contacts-scopes')).toHaveText(
-			'Karten suchen, Ausgewählte Karte lesen, Formular-Links erstellen'
+			'Karten suchen, Ausgewählte Karte lesen, Neue Karten anlegen, Formular-Links erstellen'
 		);
 		await expect(page.getByTestId('contacts-template')).toBeVisible();
-		// It asked for nothing but searching, reading and form links, for the person behind the passkey.
+		await expect(page.getByTestId('contacts-repair')).toHaveCount(0);
+		// It asked for nothing but searching, reading, adding cards and form links, for the person
+		// behind the passkey.
 		expect(request.label).toBe('Le Space Rechnungen');
 		expect(request.scopes).toEqual([
 			'contacts:card:search',
 			'contacts:card:read',
+			'contacts:card:create',
 			'contacts:form-link:create'
 		]);
 		expect(request.did).toMatch(/^did:key:zDn/);
@@ -131,7 +151,7 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		await expect(page.getByTestId('customer-city')).toHaveValue('Musterstadt');
 		await expect(page.getByTestId('customer-from-contacts')).toBeVisible();
 		// One search once typing paused, one read for the card picked.
-		expect(book.calls).toEqual({ search: 1, get: 1, formLink: [] });
+		expect(book.calls).toEqual({ search: 1, get: 1, formLink: [], add: [] });
 
 		// A card without a country: the person is asked for it.
 		await search.fill('beispielhausen');
@@ -211,6 +231,135 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		await page.getByTestId('contacts-disconnect').click();
 		await expect(page.getByTestId('contacts-book')).toHaveCount(0);
 		await expect(page.getByTestId('contacts-link')).toBeVisible();
+	} finally {
+		await bookNode?.stop();
+	}
+});
+
+test('a customer typed in while the address book is closed reaches it once it opens, once', async ({
+	page
+}) => {
+	const relay = await relayAddr();
+	// the address book's key: closed and opened again, it is the same address book
+	const key = await generateKeyPair('Ed25519');
+	/** @type {any} */
+	let bookNode;
+	try {
+		await addVirtualAuthenticator(page);
+		await recordCeremonies(page);
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Passkey anlegen' }).click();
+		const didBadge = page.getByTestId('own-did');
+		await expect(didBadge).toBeVisible();
+		const did = await didBadge.getAttribute('data-did');
+		await page.getByRole('link', { name: 'Einstellungen' }).click();
+		await page.getByTestId('issuer-name').fill('Beispiel Software UG');
+		await page.getByTestId('issuer-address').fill('Beispielweg 2\n54321 Beispielstadt');
+		await page.getByTestId('save-settings').click();
+		await expect(page.getByRole('status')).toContainText('Gespeichert');
+
+		await page.getByRole('link', { name: 'Verbindungen' }).click();
+		await page.getByTestId('ucep-start').click();
+		await expect(page.getByTestId('ucep-online')).toHaveAttribute('data-online', 'true');
+		bookNode = await startAddressBookNode(relay, key);
+		const book = fakeAddressBook({ libp2p: bookNode });
+		await book.provider.start();
+		await pairWith(page, book, bookNode);
+
+		// The address book closes.
+		await book.provider.stop();
+		await bookNode.stop();
+		bookNode = null;
+
+		// A new customer, typed in the draft's own fields; "Also save in Contacts" is ticked.
+		await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+		await page.getByTestId('new-invoice').click();
+		await expect(page.getByTestId('draft-editor')).toBeVisible();
+		await page.getByTestId('new-customer-open').click();
+		await page.getByTestId('new-customer-given-name').fill('Wolfgang');
+		await page.getByTestId('new-customer-family-name').fill('Beispiel');
+		await page.getByTestId('new-customer-organization').fill('Wolkenfabrik Hosting GmbH');
+		await page.getByTestId('new-customer-street').fill('Musterstraße 1');
+		await page.getByTestId('new-customer-postcode').fill('12345');
+		await page.getByTestId('new-customer-city').fill('Musterstadt');
+		await expect(page.getByTestId('new-customer-country')).toHaveValue('DE');
+		await page.getByTestId('new-customer-email').fill('rechnung@wolkenfabrik.example');
+		await page.getByTestId('new-customer-vat-id').fill('DE000000000');
+		await expect(page.getByTestId('new-customer-save')).toBeChecked();
+		await page.getByTestId('new-customer-take').click();
+		await expect(page.getByTestId('new-customer-panel')).toHaveCount(0);
+		await expect(page.getByTestId('customer-name')).toHaveValue('Wolkenfabrik Hosting GmbH');
+		await expect(page.getByTestId('customer-address')).toHaveValue(
+			'Wolfgang Beispiel\nMusterstraße 1\n12345 Musterstadt'
+		);
+		await expect(page.getByTestId('customer-vat-id')).toHaveValue('DE000000000');
+		// It went for the address book at once, which is closed: the card waits.
+		const waiting = page.getByTestId('waiting-card');
+		await expect(waiting).toHaveCount(1);
+		await expect(waiting).toHaveAttribute('data-problem', 'offline', { timeout: 30_000 });
+		await expect(waiting).toContainText('Wolkenfabrik Hosting GmbH');
+
+		// The invoice does not wait for it.
+		await page.getByTestId('line-description').fill('Serverbetrieb');
+		await page.getByTestId('line-price').fill('100');
+		await expect(page.getByTestId('problems')).toHaveCount(0);
+		page.once('dialog', (dialog) => dialog.accept());
+		await page.getByTestId('issue').click();
+		await expect(page.getByTestId('issued-invoice')).toBeVisible();
+		await expect(waiting).toHaveCount(1);
+
+		// Sealed: the card in the queue is nowhere on disk as it is.
+		const { text } = await everythingStoredAsText(page);
+		expect(text).not.toContain('Wolkenfabrik');
+		expect(text).not.toContain('rechnung@wolkenfabrik.example');
+
+		// A reload: the card still waits, kept with the books.
+		await page.reload();
+		await page.getByRole('button', { name: 'Mit gespeichertem Passkey entsperren' }).click();
+		await expect(didBadge).toHaveAttribute('data-did', /** @type {string} */ (did));
+		await page.getByRole('link', { name: 'Verbindungen' }).click();
+		await expect(waiting).toHaveCount(1);
+		await expect(waiting).toContainText('Wolkenfabrik Hosting GmbH');
+
+		// The address book opens again: the card goes, once.
+		bookNode = await startAddressBookNode(relay, key);
+		await book.reopen(bookNode);
+		const send = page.getByTestId('waiting-send');
+		await expect(send).toBeEnabled({ timeout: 30_000 });
+		await send.click();
+		await expect(waiting).toHaveCount(0, { timeout: 30_000 });
+		expect(book.calls.add).toHaveLength(1);
+		const added = book.added();
+		expect(added).toHaveLength(1);
+		expect(added[0]).toMatchObject({
+			label: 'Le Space Rechnungen',
+			card: {
+				name: 'Wolfgang Beispiel',
+				organization: 'Wolkenfabrik Hosting GmbH',
+				addresses: [
+					{
+						label: 'work',
+						street: 'Musterstraße 1',
+						postalCode: '12345',
+						city: 'Musterstadt',
+						country: 'DE'
+					}
+				],
+				emails: [{ label: 'work', value: 'rechnung@wolkenfabrik.example' }],
+				extras: [{ key: 'vat-id', label: 'USt-IdNr.', value: 'DE000000000' }]
+			}
+		});
+
+		// The search finds it, like any card.
+		await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+		await page.getByTestId('new-invoice').click();
+		await page.getByTestId('contact-search-input').fill('wolken');
+		const matches = page.getByTestId('contact-match');
+		await expect(matches).toHaveCount(1);
+		await matches.first().click();
+		await expect(page.getByTestId('customer-name')).toHaveValue('Wolkenfabrik Hosting GmbH');
+		await expect(page.getByTestId('customer-from-contacts')).toBeVisible();
+		expect(book.calls.add).toHaveLength(1);
 	} finally {
 		await bookNode?.stop();
 	}

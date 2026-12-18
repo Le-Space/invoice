@@ -18,11 +18,23 @@
 //   `template-pending` with `retryAfterMs`; a fetch that fails is
 //   `template-unreachable`, a template that breaks a rule `template-invalid`;
 //   at most 50 open links per grant (`too-many-open-links`). A file the person
-//   adds is checked as deContact checks it (form-template.spec-helpers.js).
+//   adds is checked as deContact checks it (form-template.spec-helpers.js);
+// - `add` as deContact's contacts-provider.js answers it: the card checked by
+//   the spec's rules (added-card.js, which runs the spec's contacts-add-v1.json),
+//   refused at its first offending member with `card-invalid`, never
+//   repaired; always a new card, marked with the grant's label, also when a
+//   similar one exists; a known id (per app PeerId, also after pairing again
+//   and after the address book was closed and opened) answers its card's ref
+//   and adds nothing; at most 100 per grant and hour (`too-many-cards`).
+//
+// `reopen` opens the same address book again on another node with the same
+// key: its grants, cards and the ids apps added under stay, as deContact
+// keeps them across restarts.
 //
 // The cards are made up.
 
-import { UcepError, createProvider } from '@le-space/ucep';
+import { UcepError, createProvider, memoryStore } from '@le-space/ucep';
+import { addArgsOf } from './added-card.js';
 import { parseTemplateCid, readTemplate, templateCidOf } from './form-template.spec-helpers.js';
 
 export const SCOPES = Object.freeze({
@@ -50,9 +62,9 @@ const TEMPLATE_CID = /^b[a-z2-7]{20,120}$/;
 
 /**
  * deContact's limits per grant and hour.
- * @type {Readonly<{ search: number, get: number }>}
+ * @type {Readonly<{ search: number, get: number, add: number }>}
  */
-export const PER_HOUR = Object.freeze({ search: 600, get: 100 });
+export const PER_HOUR = Object.freeze({ search: 600, get: 100, add: 100 });
 const HOUR = 60 * 60_000;
 const REF = /^[A-Za-z0-9_-]{1,64}$/;
 const HAS_CONTROL = /[\p{Cc}\u2028\u2029]/u;
@@ -253,7 +265,7 @@ function search(cards, query, limit) {
  *   now?: () => number,
  *   perHour?: Partial<typeof PER_HOUR>,
  *   times?: Partial<typeof FORM_LINK_TIMES>,
- *   answer?: { search?: (args: any) => any, get?: (args: any) => any, formLink?: (args: any) => any }
+ *   answer?: { search?: (args: any) => any, get?: (args: any) => any, formLink?: (args: any) => any, add?: (args: any) => any }
  * }} init answer: replaces a command's answer, for a provider that breaks the
  *   rules; times: deContact's for `form-link`, shorter in the specs
  */
@@ -276,8 +288,20 @@ export function fakeAddressBook({
 		search: 0,
 		get: 0,
 		/** @type {{ requestId: string, template: string, label: string }[]} */
-		formLink: []
+		formLink: [],
+		/** @type {{ id: string, peerId: string }[]} each `add` that reached the command */
+		add: []
 	};
+
+	// add (deContact: contacts-provider.js)
+	/** @type {Map<string, { ref: string, at: number }>} `${peerId} ${id}` -> the card added for it */
+	const added = new Map();
+	/** @type {Map<string, Promise<{ ref: string }>>} an `add` still running: sent twice at once is one card */
+	const adding = new Map();
+	/** @type {Map<string, { label: string, at: number }>} ref -> the app that added the card, and when */
+	const marks = new Map();
+	/** the grants and invitations, kept when the address book is opened again */
+	const store = { grants: memoryStore(), invitations: memoryStore() };
 
 	// form-link (deContact: form-link-requests.js, form-store.js)
 	/** @type {Map<string, Uint8Array>} templates the person added, by CID */
@@ -395,7 +419,7 @@ export function fakeAddressBook({
 		takeOutcome(key);
 		throw pendingError(questions.get(grantId) ?? question);
 	}
-	/** @param {string} grantId @param {'search' | 'get'} command */
+	/** @param {string} grantId @param {'search' | 'get' | 'add'} command */
 	function take(grantId, command) {
 		const at = now();
 		const key = `${grantId} ${command}`;
@@ -403,85 +427,152 @@ export function fakeAddressBook({
 		if (times.length >= limits[command]) {
 			seen.set(key, times);
 			throw new UcepError('RATE_LIMITED', `at most ${limits[command]} an hour`, {
-				data: { retryAfterMs: times[0] + HOUR - at }
+				data: {
+					...(command === 'add' ? { reason: 'too-many-cards' } : {}),
+					retryAfterMs: times[0] + HOUR - at
+				}
 			});
 		}
 		times.push(at);
 		seen.set(key, times);
 	}
 
-	const provider = createProvider({
-		libp2p,
-		manifest: {
-			id: 'contacts',
-			name: 'Adressbuch',
-			version: '0.2.0',
-			description: 'The cards of an address book, for the apps its owner pairs with it',
-			scopes: Object.values(SCOPES).map((name) => ({ name, description: name }))
-		},
-		commands: {
-			help: { handler: () => ({ commands: [] }) },
-			search: {
-				scope: SCOPES.search,
-				/** @param {{ argsJson: any, grant: any }} ctx */
-				handler: async ({ argsJson, grant }) => {
-					const args = searchArgsOf(argsJson);
-					if (!args.ok) throw invalid(/** @type {string} */ (args.field));
-					take(grant.grantId, 'search');
-					calls.search++;
-					if (answer.search) return answer.search(args);
-					return search(
-						book,
-						/** @type {string} */ (args.query),
-						/** @type {number} */ (args.limit)
-					);
-				}
-			},
-			get: {
-				scope: SCOPES.read,
-				/** @param {{ argsJson: any, grant: any }} ctx */
-				handler: async ({ argsJson, grant }) => {
-					const args = getArgsOf(argsJson);
-					if (!args.ok) throw invalid(/** @type {string} */ (args.field));
-					take(grant.grantId, 'get');
-					calls.get++;
-					if (answer.get) return answer.get(args);
-					const card = book.find((it) => it.ref === args.ref);
-					if (!card) throw invalid('ref', 'unknown-card');
-					return structuredClone(card);
-				}
-			},
-			'form-link': {
-				scope: SCOPES.formLink,
-				idempotent: true,
-				/** @param {{ argsJson: any, grant: any, requestId: string }} ctx */
-				handler: async ({ argsJson, grant, requestId }) => {
-					const args = formLinkArgsOf(argsJson);
-					if (!args.ok) throw invalid(/** @type {string} */ (args.field));
-					const request = {
-						template: /** @type {string} */ (args.template),
-						label: /** @type {string} */ (args.label)
-					};
-					calls.formLink.push({ requestId, ...request });
-					if (answer.formLink) return answer.formLink(request);
-					return formLink({ ...request, grant, requestId });
-				}
+	/**
+	 * `add`, as deContact answers it.
+	 * @param {{ argsJson: any, grant: any, peerId: string }} ctx
+	 */
+	async function add({ argsJson, grant, peerId }) {
+		const args = addArgsOf(argsJson);
+		if (!args.ok) throw invalid(args.field, args.reason);
+		calls.add.push({ id: args.id, peerId });
+		if (answer.add) return answer.add(args);
+		// kept per app (its PeerId), not per grant: pairing again keeps them
+		const key = `${peerId} ${args.id}`;
+		const running = adding.get(key);
+		if (running) return running;
+		const made = (async () => {
+			const known = added.get(key);
+			if (known) return { ref: known.ref };
+			take(grant.grantId, 'add');
+			const at = now();
+			const card = args.card;
+			const joined = [card.givenName, card.familyName].filter(Boolean).join(' ');
+			const ref = randomKey(8);
+			book.push({ ...card, ...(card.name || !joined ? {} : { name: joined }), ref });
+			marks.set(ref, { label: String(grant.label ?? ''), at });
+			added.set(key, { ref, at });
+			return { ref };
+		})();
+		adding.set(key, made);
+		try {
+			return await made;
+		} finally {
+			adding.delete(key);
+		}
+	}
+
+	const commands = {
+		help: { handler: () => ({ commands: [] }) },
+		search: {
+			scope: SCOPES.search,
+			/** @param {{ argsJson: any, grant: any }} ctx */
+			handler: async ({ argsJson, grant }) => {
+				const args = searchArgsOf(argsJson);
+				if (!args.ok) throw invalid(/** @type {string} */ (args.field));
+				take(grant.grantId, 'search');
+				calls.search++;
+				if (answer.search) return answer.search(args);
+				return search(book, /** @type {string} */ (args.query), /** @type {number} */ (args.limit));
 			}
 		},
-		pairingModes: ['INVITATION', 'IN_BAND'],
-		confirmInvitations: true,
-		requireDid: true
-	});
+		get: {
+			scope: SCOPES.read,
+			/** @param {{ argsJson: any, grant: any }} ctx */
+			handler: async ({ argsJson, grant }) => {
+				const args = getArgsOf(argsJson);
+				if (!args.ok) throw invalid(/** @type {string} */ (args.field));
+				take(grant.grantId, 'get');
+				calls.get++;
+				if (answer.get) return answer.get(args);
+				const card = book.find((it) => it.ref === args.ref);
+				if (!card) throw invalid('ref', 'unknown-card');
+				return structuredClone(card);
+			}
+		},
+		'form-link': {
+			scope: SCOPES.formLink,
+			idempotent: true,
+			/** @param {{ argsJson: any, grant: any, requestId: string }} ctx */
+			handler: async ({ argsJson, grant, requestId }) => {
+				const args = formLinkArgsOf(argsJson);
+				if (!args.ok) throw invalid(/** @type {string} */ (args.field));
+				const request = {
+					template: /** @type {string} */ (args.template),
+					label: /** @type {string} */ (args.label)
+				};
+				calls.formLink.push({ requestId, ...request });
+				if (answer.formLink) return answer.formLink(request);
+				return formLink({ ...request, grant, requestId });
+			}
+		},
+		add: { scope: SCOPES.create, idempotent: true, handler: add }
+	};
 
 	/** @type {any[]} pairings waiting for the human */
 	const pending = [];
-	provider.events.addEventListener('pairing:pending', (/** @type {any} */ e) => {
-		pending.push(e.detail);
-	});
+
+	/** The address book open on `node`. @param {any} node */
+	function providerOn(node) {
+		const made = createProvider({
+			libp2p: node,
+			manifest: {
+				id: 'contacts',
+				name: 'Adressbuch',
+				version: '0.2.0',
+				description: 'The cards of an address book, for the apps its owner pairs with it',
+				scopes: Object.values(SCOPES).map((name) => ({ name, description: name }))
+			},
+			commands,
+			pairingModes: ['INVITATION', 'IN_BAND'],
+			confirmInvitations: true,
+			requireDid: true,
+			store
+		});
+		made.events.addEventListener('pairing:pending', (/** @type {any} */ e) => {
+			pending.push(e.detail);
+		});
+		return made;
+	}
+	let provider = providerOn(libp2p);
 
 	return {
-		provider,
+		get provider() {
+			return provider;
+		},
+		/**
+		 * The address book opened again, on `node`, which has the same key: its
+		 * grants, cards and the ids apps added under stay. Started.
+		 *
+		 * @param {any} node
+		 */
+		async reopen(node) {
+			provider = providerOn(node);
+			await provider.start();
+			return provider;
+		},
+		/** The commands, for specs that run the spec's sequences without a network. */
+		commands,
 		calls,
+		/** the cards, as the address book holds them now */
+		cards: () => book,
+		/** the cards apps added: each with the label of the app that added it, and when */
+		added: () =>
+			book
+				.filter((card) => marks.has(card.ref))
+				.map((card) => ({
+					card,
+					.../** @type {{ label: string, at: number }} */ (marks.get(card.ref))
+				})),
 		pending,
 		network,
 		/** the links made, open or not */

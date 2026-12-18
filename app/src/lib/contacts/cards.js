@@ -15,25 +15,32 @@ export const EXTENSION_VERSION = '0.2.0';
 /**
  * The oldest version that has what this consumer calls: `search`, `get` and
  * `form-link` are there since 0.1.0, so an address book on 0.1.0 or any later
- * 0.x serves them (ucep.md §3).
+ * 0.x serves them (ucep.md §3). `add` came with 0.2.0 (added-card.js).
  */
 export const NEEDED_VERSION = '0.1.0';
 
 export const SCOPES = Object.freeze({
 	search: 'contacts:card:search',
 	read: 'contacts:card:read',
+	create: 'contacts:card:create',
 	formLink: 'contacts:form-link:create'
 });
 
 /**
- * What pairing asks for: searching in the draft, reading the card picked, and
- * one-time form links for a new customer (form-link.js). Nothing else: no
- * `contacts:card:create` yet. An address book may grant fewer; an app paired
- * before it asked for form links pairs again, and the new grant replaces the
- * old one (extensions/contacts.md, "Pairing again replaces the grant").
+ * What pairing asks for: searching in the draft, reading the card picked,
+ * adding the card of a customer typed in the draft (added-card.js), and
+ * one-time form links for a new customer (form-link.js). Nothing else. An
+ * address book may grant fewer; an app paired before it asked for these pairs
+ * again, and the new grant replaces the old one (extensions/contacts.md,
+ * "Pairing again replaces the grant").
  * @type {readonly string[]}
  */
-export const REQUESTED_SCOPES = Object.freeze([SCOPES.search, SCOPES.read, SCOPES.formLink]);
+export const REQUESTED_SCOPES = Object.freeze([
+	SCOPES.search,
+	SCOPES.read,
+	SCOPES.create,
+	SCOPES.formLink
+]);
 
 /** The limits of the spec's "Limits" this consumer reads by, in code points. */
 export const LIMITS = Object.freeze({
@@ -279,7 +286,10 @@ export function cardOf(answer) {
 export const matchLine = (match) =>
 	[match.name, match.organization, match.city].filter(Boolean).join(' · ');
 
-/** The card's name: as it shows it, else made from its parts. @param {Card} card */
+/**
+ * The card's name: as it shows it, else made from its parts.
+ * @param {{ name?: string, givenName?: string, familyName?: string }} card
+ */
 const personOf = (card) =>
 	card.name || [card.givenName, card.familyName].filter(Boolean).join(' ') || '';
 
@@ -313,9 +323,11 @@ export function countryName(code, locale = 'de') {
  * emptied, so nothing of the customer picked before stays behind.
  *
  * `contact` names the card (its `ref`) and the address book it came from, so
- * the customer can be refreshed from it later.
+ * the customer can be refreshed from it later. A card this app adds
+ * (added-card.js) has no `ref` until the address book has taken it, and no
+ * `contact` either.
  *
- * @param {Card} card checked by `cardOf`
+ * @param {Omit<Card, 'ref'> & { ref?: string }} card checked by `cardOf`, or by `addArgsOf`
  * @param {{ book: string, homeCountry?: string, locale?: string }} options
  *   book: the address book's PeerId; homeCountry: the issuer's country, which
  *   the address block leaves out
@@ -345,18 +357,23 @@ export function customerFromCard(card, { book, homeCountry = 'DE', locale = 'de'
 		postcode: address?.postalCode ?? '',
 		city: address?.city ?? '',
 		country,
-		contact: { book, ref: card.ref }
+		...(card.ref ? { contact: { book, ref: card.ref } } : {})
 	};
 }
 
 /**
  * The draft's customer with a card filled in. What is the invoice app's own –
  * the customer number in the books and the format the customer gets – stays.
+ * The card of the customer before goes: its `contact`, and the card that was
+ * waiting for the address book (`contactPending`, outbox.js).
  *
  * @param {Record<string, any>} customer the draft's customer
- * @param {Card} card
+ * @param {Omit<Card, 'ref'> & { ref?: string }} card
  * @param {{ book: string, homeCountry?: string, locale?: string }} options
  */
 export function fillCustomer(customer, card, options) {
-	return { ...customer, ...customerFromCard(card, options) };
+	const kept = { ...customer };
+	delete kept.contact;
+	delete kept.contactPending;
+	return { ...kept, ...customerFromCard(card, options) };
 }
