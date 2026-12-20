@@ -73,9 +73,10 @@ test('a paired app gets an Eigenbeleg through the relay, a stranger does not', a
 		await page.getByTestId('create-invitation').click();
 		const uri = await page.getByTestId('invitation-uri').inputValue();
 		expect(uri).toMatch(/^web\+ucep:pair\?/);
-		// Every scope is offered, the ones of 0.2.0 too.
+		// Every scope is offered, the ones of 0.2.0 and the drafts of 0.5.0 too.
 		expect(parseInvitation(uri).scopes).toEqual([
 			'invoice:eigenbeleg:create',
+			'invoice:draft:create',
 			'invoice:document:read',
 			'invoice:issued:read',
 			'invoice:payment:record'
