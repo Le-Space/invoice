@@ -123,10 +123,7 @@ describe('what the service is told', () => {
 		expect(paymentPageRequest(invoice, '')).toBeNull();
 		// Already paid when it was written: nothing to pay, no payment page.
 		expect(
-			paymentPageRequest(
-				issued({ paidOn: '2026-11-30', paidVia: 'Überweisung' }),
-				'2026-00001-005'
-			)
+			paymentPageRequest(issued({ paidOn: '2026-11-30', paidVia: 'Überweisung' }), '2026-00001-005')
 		).toBeNull();
 	});
 
