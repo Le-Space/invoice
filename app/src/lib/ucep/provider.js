@@ -29,6 +29,8 @@ import {
 	upgradeInvoice
 } from '@le-space/invoice/records';
 import { documentLabels } from '@le-space/invoice/labels';
+import { invoiceLanguage } from '@le-space/invoice/presentation';
+import { invoiceLabels } from '../invoice-labels.js';
 import { draftFromProposal, proposalProblems } from '@le-space/invoice/proposal';
 import { hasZugferd } from '@le-space/invoice/facturx';
 import { invoicePdfBytes } from '@le-space/invoice/pdf';
@@ -147,9 +149,11 @@ export async function eigenbelegFile(record, t) {
  * @param {(key: string) => string} t
  */
 export async function invoiceFile(record, t) {
+	// In the invoice's language; German from `t`, as the app downloads it.
+	const invoice = upgradeInvoice(record);
 	const bytes = await invoicePdfBytes(
-		upgradeInvoice(record),
-		documentLabels((key) => t(key))
+		invoice,
+		invoiceLanguage(invoice) === 'en' ? invoiceLabels(invoice) : documentLabels((key) => t(key))
 	);
 	return { bytes, meta: await fileMeta(bytes) };
 }

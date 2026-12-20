@@ -110,7 +110,8 @@ export function encodable(value, embedded = false) {
 /** @param {any} invoice */
 export function invoiceFileName(invoice) {
 	const number = String(invoice?.number ?? 'Entwurf').replace(/[^A-Za-z0-9._-]/g, '-');
-	return `Rechnung-${number}.pdf`;
+	// An invoice written in English is named in English (`presentation.js`).
+	return invoice?.language === 'en' ? `Invoice-${number}.pdf` : `Rechnung-${number}.pdf`;
 }
 
 /**
@@ -122,13 +123,13 @@ export function invoiceFileName(invoice) {
  *
  * @param {any} invoice an issued invoice
  * @param {Record<string, string>} labels
- * @param {{ locale?: string }} [options]
+ * @param {{ locale?: string }} [options] the dates' locale; the invoice's language's by default
  * @returns {Promise<Uint8Array>}
  */
-export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}) {
+export async function invoicePdfBytes(invoice, labels, { locale } = {}) {
 	const lib = await import('pdf-lib');
 	const { PDFDocument, StandardFonts, rgb } = lib;
-	const model = documentModel(invoice, labels, { locale });
+	const model = documentModel(invoice, labels, locale ? { locale } : {});
 	// The XML first: an invoice that cannot be a Factur-X fails before anything is drawn.
 	// A draft is drawn as a plain PDF: only an issued invoice has its XML.
 	const facturx = wantsZugferd(invoice) && invoice?.state === 'issued' ? facturxOf(invoice) : null;
@@ -155,6 +156,16 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 
 	let page = pdf.addPage([A4.width, A4.height]);
 	let y = A4.height - MARGIN.top;
+	// The layout the invoice was issued in (`presentation.js`); a draft is
+	// drawn in the current one. Layout 1 is drawn exactly as it always was.
+	const v2 = model.layout >= 2;
+	/** Long words break where a URL can (layout 2), not anywhere. */
+	const wrapAt = (
+		/** @type {string} */ text,
+		/** @type {any} */ font,
+		size = SIZE.body,
+		width = 0
+	) => wrap(text, font, size, width, { urls: v2 });
 
 	/**
 	 * @param {string} text
@@ -287,34 +298,60 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		y -= 14;
 	});
 
+	if (v2) {
+		// The information block beside the address field (DIN 5008): the
+		// dates, the customer number, whom to ask.
+		const addressBottom = y;
+		y = A4.height - 168 + 2;
+		const INFO = { label: 362, value: COLUMN.net };
+		for (const [label, value] of model.meta) {
+			write(label, { x: INFO.label, size: SIZE.small, color: faint });
+			write(value, { size: SIZE.small, alignRight: INFO.value });
+			y -= 13;
+		}
+		y = Math.min(y, addressBottom) - 26;
+		write(model.heading, { size: SIZE.title, font: bold });
+		if (model.draft) {
+			write(model.draft, {
+				size: SIZE.lead,
+				font: bold,
+				color: rgb(0.7, 0.16, 0.12),
+				alignRight: COLUMN.net
+			});
+		}
+		y -= 22;
+	}
+
 	// Title and the dates beside it, right-aligned as a pair of columns.
-	y = A4.height - 250;
+	if (!v2) y = A4.height - 250;
 	// Measured rather than guessed: "Rechnung:" sat on top of a number that was
 	// wider than the space left for it.
 	const numberWidth = model.number
 		? bold.widthOfTextAtSize(encodable(model.number), SIZE.title)
 		: bold.widthOfTextAtSize(encodable(model.draft), SIZE.lead);
-	write(`${model.title}:`, {
-		size: SIZE.title,
-		font: bold,
-		alignRight: COLUMN.net - numberWidth - 14
-	});
-	write(model.number, { size: SIZE.title, font: bold, alignRight: COLUMN.net });
-	// Where the number goes, a draft says that it is one. Drawn only for a
-	// draft, so an issued invoice stays the same bytes it always was.
-	if (model.draft) {
-		write(model.draft, {
-			size: SIZE.lead,
+	if (!v2) {
+		write(`${model.title}:`, {
+			size: SIZE.title,
 			font: bold,
-			color: rgb(0.7, 0.16, 0.12),
-			alignRight: COLUMN.net
+			alignRight: COLUMN.net - numberWidth - 14
 		});
-	}
-	y -= 22;
-	for (const [label, value] of model.meta) {
-		write(`${label}:`, { size: SIZE.small, color: faint, alignRight: 432 });
-		write(value, { size: SIZE.small, alignRight: COLUMN.net });
-		y -= 13;
+		write(model.number, { size: SIZE.title, font: bold, alignRight: COLUMN.net });
+		// Where the number goes, a draft says that it is one. Drawn only for a
+		// draft, so an issued invoice stays the same bytes it always was.
+		if (model.draft) {
+			write(model.draft, {
+				size: SIZE.lead,
+				font: bold,
+				color: rgb(0.7, 0.16, 0.12),
+				alignRight: COLUMN.net
+			});
+		}
+		y -= 22;
+		for (const [label, value] of model.meta) {
+			write(`${label}:`, { size: SIZE.small, color: faint, alignRight: 432 });
+			write(value, { size: SIZE.small, alignRight: COLUMN.net });
+			y -= 13;
+		}
 	}
 
 	/**
@@ -324,15 +361,17 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 	 */
 	const writeBlock = (block) => {
 		for (const item of block) {
+			// Layout 2 keeps the blank line somebody typed between paragraphs.
+			if (v2 && /** @type {any} */ (item).gap) y -= 8;
 			const indent = item.kind === 'bullet' ? 12 : 0;
 			const width = A4.width - MARGIN.right - MARGIN.left - indent;
 			// Bold runs are measured with the bold font, so a wrapped line is
 			// wrapped where it actually ends.
 			const text = item.runs.map((run) => run.text).join('');
-			const lines = wrap(text, regular, SIZE.body, width);
+			const lines = wrapAt(text, regular, SIZE.body, width);
 			let consumed = 0;
 			lines.forEach((line, index) => {
-				room(30);
+				room(v2 ? 16 : 30);
 				let cursor = MARGIN.left + indent;
 				if (item.kind === 'bullet' && index === 0) {
 					page.drawText('-', { x: MARGIN.left, y, size: SIZE.body, font: regular, color: ink });
@@ -355,10 +394,13 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 					consumed += piece.length;
 					remaining -= piece.length;
 				}
-				consumed += 1; // the space the wrap consumed
+				// The space the wrap consumed — in layout 2 only where there was
+				// one: a word broken in two has none, and skipping a character
+				// there dropped a letter from a long URL.
+				if (!v2 || text[consumed] === ' ') consumed += 1;
 				y -= 14;
 			});
-			y -= 4;
+			y -= v2 ? 2 : 4;
 		}
 	};
 
@@ -372,18 +414,19 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 			const indent = item.kind === 'bullet' ? 12 : 0;
 			const width = A4.width - MARGIN.right - MARGIN.left - indent;
 			const text = item.runs.map((/** @type {any} */ run) => run.text).join('');
-			return sum + wrap(text, regular, SIZE.body, width).length * 14 + 4;
+			const gap = v2 ? (item.gap ? 10 : 2) : 4;
+			return sum + wrapAt(text, regular, SIZE.body, width).length * 14 + gap;
 		}, 0);
 
 	// The letter above the lines.
 	if (model.intro.length > 0) {
-		y = Math.min(y - 8, A4.height - 322);
+		y = v2 ? y : Math.min(y - 8, A4.height - 322);
 		writeBlock(model.intro);
-		y -= 6;
+		y -= v2 ? 12 : 6;
 	}
 
 	// The lines.
-	y = Math.min(y, A4.height - 330);
+	if (!v2) y = Math.min(y, A4.height - 330);
 	const column = fitColumns(
 		model,
 		(text, font, size) => font.widthOfTextAtSize(encodable(text, embedded), size),
@@ -482,7 +525,7 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 	if (model.deliveryNote) {
 		write(model.deliveryNote, { size: SIZE.small, color: faint, alignRight: COLUMN.net });
 	}
-	y -= 28;
+	y -= v2 ? 20 : 28;
 
 	// The sum, right under the lines it sums.
 	room(120);
@@ -543,7 +586,7 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 	// in Bitcoin (Le-Space/invoice#88) adds a sentence and a link to the text,
 	// which then needs more room.
 	room(model.payPage ? 170 : 110);
-	y -= 10;
+	y -= v2 ? 4 : 10;
 	// The GiroCode for euros, a wallet's code for a crypto currency: one or
 	// the other, in the same place.
 	const scan = model.giro ?? model.payCode;
@@ -575,9 +618,27 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		giroBottom = giroBottom === null ? y - 6 : Math.min(giroBottom, y - 6);
 		y = resume;
 	}
-	for (const line of wrap(model.payment, regular, SIZE.body, textWidth)) {
+	for (const line of wrapAt(model.payment, regular, SIZE.body, textWidth)) {
 		write(line, { x: textLeft, size: SIZE.body });
 		y -= 14;
+	}
+	// The account, where the sentence asks for the transfer, as large as the
+	// sentence: the IBAN is what somebody types (layout 2).
+	if (model.account?.length > 0) {
+		y -= 4;
+		const valueX =
+			textLeft +
+			Math.max(
+				...model.account.map((/** @type {{ label: string }} */ row) =>
+					regular.widthOfTextAtSize(encodable(row.label, embedded), SIZE.small)
+				)
+			) +
+			10;
+		for (const row of model.account) {
+			write(row.label, { x: textLeft, size: SIZE.small, color: faint });
+			write(row.value, { x: valueX, size: SIZE.body, font: bold });
+			y -= 14;
+		}
 	}
 	// The address written out, for whoever types rather than scans.
 	if (model.payCode) {
@@ -622,8 +683,8 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 		if (giroBottom !== null) y = Math.min(y, giroBottom);
 		// The closing stays together: a signature alone on a page of its own
 		// is what the fixed guess of 60 points produced.
-		room(18 + blockHeight(model.closing));
-		y -= 18;
+		room((v2 ? 14 : 18) + blockHeight(model.closing));
+		y -= v2 ? 14 : 18;
 		writeBlock(model.closing);
 	}
 
@@ -638,6 +699,26 @@ export async function invoicePdfBytes(invoice, labels, { locale = 'de-DE' } = {}
 			thickness: 0.5,
 			color: rule
 		});
+		// Layout 2: the company in columns across the foot.
+		const columns = model.footerColumns ?? [];
+		if (columns.length > 0) {
+			const width = (A4.width - MARGIN.left - MARGIN.right) / columns.length;
+			const top = y;
+			let lowest = y;
+			columns.forEach((/** @type {{ label: string, value: string }[]} */ column, index) => {
+				y = top;
+				for (const cell of column) {
+					writeRun([cell], {
+						size: SIZE.tiny,
+						x: MARGIN.left + index * width,
+						color: faint
+					});
+					y -= 9;
+				}
+				lowest = Math.min(lowest, y);
+			});
+			y = lowest - 3;
+		}
 		for (const line of model.footer) {
 			writeRun(line, { size: SIZE.tiny, center: A4.width / 2, color: faint });
 			y -= 10;
@@ -808,12 +889,14 @@ function runAt(runs, index) {
  * @param {number} size
  * @param {number} width
  */
-export function wrap(text, font, size, width) {
+export function wrap(text, font, size, width, { urls = false } = {}) {
 	/** @type {string[]} */
 	const lines = [];
 	for (const paragraph of String(text).split('\n')) {
 		let line = '';
-		for (const word of paragraph.split(/\s+/).flatMap((w) => breakLong(w, font, size, width))) {
+		for (const word of paragraph
+			.split(/\s+/)
+			.flatMap((w) => breakLong(w, font, size, width, urls))) {
 			const candidate = line ? `${line} ${word}` : word;
 			if (line && font.widthOfTextAtSize(encodable(candidate), size) > width) {
 				lines.push(line);
@@ -838,15 +921,23 @@ export function wrap(text, font, size, width) {
  * @param {number} width
  * @returns {string[]}
  */
-function breakLong(word, font, size, width) {
+function breakLong(word, font, size, width, urls = false) {
 	if (font.widthOfTextAtSize(encodable(word), size) <= width) return [word];
 	/** @type {string[]} */
 	const pieces = [];
 	let piece = '';
 	for (const char of word) {
 		if (piece && font.widthOfTextAtSize(encodable(piece + char), size) > width) {
-			pieces.push(piece);
-			piece = char;
+			// A URL breaks after a slash, a dot, a hyphen, `?`, `&` or `=` where
+			// one is near enough: "…/zugang?" "ref=…", not "…ref=rech" "nung…".
+			const at = urls ? Math.max(...[...'/.-?&=_#'].map((c) => piece.lastIndexOf(c))) : -1;
+			if (at > piece.length / 2) {
+				pieces.push(piece.slice(0, at + 1));
+				piece = piece.slice(at + 1) + char;
+			} else {
+				pieces.push(piece);
+				piece = char;
+			}
 		} else {
 			piece += char;
 		}

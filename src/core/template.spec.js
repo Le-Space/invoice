@@ -110,8 +110,21 @@ describe('renderBlock', () => {
 					{ text: ' Satz.', bold: false }
 				]
 			},
-			{ kind: 'bullet', runs: [{ text: 'erster Punkt', bold: false }] },
+			// After the blank line: set apart where the layout keeps it (layout 2).
+			{ kind: 'bullet', runs: [{ text: 'erster Punkt', bold: false }], gap: true },
 			{ kind: 'bullet', runs: [{ text: 'zweiter', bold: false }] }
+		]);
+	});
+
+	it('marks the paragraph after a blank line, and only that one', () => {
+		const items = renderBlock(
+			'\nSehr geehrte Damen und Herren,\n\nvielen Dank.\nZweite Zeile.\n\n\nGruß'
+		);
+		expect(items.map((item) => [item.runs[0].text, item.gap ?? false])).toEqual([
+			['Sehr geehrte Damen und Herren,', false],
+			['vielen Dank.', true],
+			['Zweite Zeile.', false],
+			['Gruß', true]
 		]);
 	});
 

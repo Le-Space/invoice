@@ -17,6 +17,7 @@ import { cryptoPaymentCode, cryptoShown } from './payment-code.js';
 import { fillPlaceholders, parseTemplate, renderBlock, templateContext } from './template.js';
 import { VAT_CURRENCY, currencyOf } from './currency.js';
 import { formatAmount, formatMoney } from './money.js';
+import { invoiceLanguage, layoutOf, localeOf } from './presentation.js';
 import {
 	invoiceTotals,
 	moneyUnit,
@@ -138,9 +139,13 @@ function pair(label, value) {
  *
  * @param {any} invoice an issued invoice
  * @param {Labels} labels
- * @param {{ locale?: string }} [options]
+ * @param {{ locale?: string }} [options] the dates' locale; the invoice's language's by default
  */
-export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
+export function documentModel(
+	invoice,
+	labels,
+	{ locale = localeOf(invoiceLanguage(invoice)) } = {}
+) {
 	invoice = upgradeInvoice(invoice);
 	const totals = invoiceTotals(invoice);
 	const currency = invoice.currency;
@@ -165,6 +170,33 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 
 	const registerEntry = [register.court, register.number].filter(Boolean).join(', ');
 	const reference = remittanceFor(invoice.number, labels);
+	// Frozen with the invoice (`presentation.js`): an invoice issued in layout 1
+	// says what it said, where it said it.
+	const layout = layoutOf(invoice);
+	const v2 = layout >= 2;
+	const title = invoice.cancels ? labels.titleCancellation : labels.title;
+	const number = String(invoice.number ?? '');
+	const contact = String(issuer.contactName ?? '').trim();
+	/**
+	 * The account to transfer to, in the payment block where the sentence
+	 * asks for the transfer (layout 2): a euro invoice with something to pay.
+	 */
+	const account =
+		v2 &&
+		!paid &&
+		currency === VAT_CURRENCY &&
+		String(bank.iban ?? '').trim() &&
+		due &&
+		BigInt(totals.due) > 0n
+			? /** @type {{ label: string, value: string }[]} */ (
+					[
+						pair(labels.accountHolder, issuer.name),
+						pair(labels.iban, formatIban(bank.iban)),
+						pair(labels.bic, bank.bic),
+						pair(labels.bank, bank.name)
+					].filter(Boolean)
+				)
+			: [];
 
 	/**
 	 * The code a wallet scans, for an invoice in a crypto currency: the
@@ -208,16 +240,27 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		 * @type {{ label: string, value: string, strong?: boolean }[]}
 		 */
 		header: /** @type {{ label: string, value: string, strong?: boolean }[]} */ (
-			[
-				{ label: '', value: String(issuer.name ?? ''), strong: true },
-				...address.map((line) => ({ label: '', value: line })),
-				pair(labels.register, registerEntry),
-				pair(labels.vatId, issuer.vatId),
-				pair(labels.taxNumber, issuer.taxNumber),
-				pair(labels.email, issuer.email),
-				pair(labels.phone, issuer.phone),
-				pair(labels.web, issuer.web)
-			].filter(Boolean)
+			(v2
+				? // Who is charging and how to reach them; the register and the
+					// tax numbers are in the foot, once.
+					[
+						{ label: '', value: String(issuer.name ?? ''), strong: true },
+						...address.map((line) => ({ label: '', value: line })),
+						pair('', issuer.phone),
+						pair('', issuer.email),
+						pair('', issuer.web)
+					]
+				: [
+						{ label: '', value: String(issuer.name ?? ''), strong: true },
+						...address.map((line) => ({ label: '', value: line })),
+						pair(labels.register, registerEntry),
+						pair(labels.vatId, issuer.vatId),
+						pair(labels.taxNumber, issuer.taxNumber),
+						pair(labels.email, issuer.email),
+						pair(labels.phone, issuer.phone),
+						pair(labels.web, issuer.web)
+					]
+			).filter(Boolean)
 		),
 		/** The line above the address field, as the post expects it. */
 		sender: [issuer.name, ...address].filter(Boolean).join(' · '),
@@ -229,20 +272,39 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 			customer.address,
 			customer.vatId && `${labels.vatId} ${customer.vatId}`
 		]),
-		title: invoice.cancels ? labels.titleCancellation : labels.title,
-		number: String(invoice.number ?? ''),
+		/** 1 or 2, as `presentation.js` says; the PDF draws by it. */
+		layout,
+		title,
+		number,
+		/** The title as layout 2 prints it: "Rechnung Nr. 2026-0001", or just "Rechnung" on a draft. */
+		heading: number ? `${title} ${labels.numberPrefix ?? ''} ${number}`.replace(/ +/g, ' ') : title,
 		/**
 		 * What a draft says where an issued invoice has its number, so a preview
 		 * or a printed draft is never taken for the invoice; '' once issued.
 		 */
 		draft: invoice.state === 'issued' ? '' : String(labels.draftMark ?? ''),
 		/** Label/value pairs beside the title. */
-		meta: /** @type {[string, string][]} */ ([
-			[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
-			...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
-			...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
-			...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : [])
-		]),
+		meta: /** @type {[string, string][]} */ (
+			v2
+				? [
+						[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
+						// §14 Abs. 4 Nr. 6 UStG: when the service was rendered, where
+						// the reader looks for the dates.
+						...(invoice.deliveryDate
+							? [[labels.deliveryDate, formatDay(invoice.deliveryDate, locale)]]
+							: []),
+						...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
+						...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
+						...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : []),
+						...(contact ? [[labels.contact, contact]] : [])
+					]
+				: [
+						[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
+						...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
+						...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
+						...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : [])
+					]
+		),
 		columns: [
 			labels.position,
 			labels.description,
@@ -331,9 +393,10 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		 * enough, the place is ours to choose — and without it the recipient's
 		 * input-tax deduction is the thing at risk.
 		 */
-		deliveryNote: invoice.deliveryDate
-			? `${labels.deliveryDate} ${formatDay(invoice.deliveryDate, locale)}`
-			: '',
+		deliveryNote:
+			invoice.deliveryDate && !v2
+				? `${labels.deliveryDate} ${formatDay(invoice.deliveryDate, locale)}`
+				: '',
 		payment: paid
 			? [
 					(labels.paidTerms ?? '')
@@ -348,7 +411,9 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 				? // A crypto payment goes to an address, not to the account in the footer.
 					(currencyOf(currency)?.kind === 'crypto'
 						? labels.paymentTermsCrypto
-						: labels.paymentTerms
+						: account.length > 0
+							? labels.paymentTermsAccount
+							: labels.paymentTerms
 					)
 						.replace('{amount}', money(totals.due))
 						.replace('{date}', formatDay(due, locale))
@@ -382,6 +447,8 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		 * without one is drawn exactly as before.
 		 */
 		payPage: paid ? null : payPageOf(invoice, labels),
+		/** The account to transfer to, under the payment sentence (layout 2); [] otherwise. */
+		account,
 		/**
 		 * The three lines every page carries at its foot; a line nobody filled
 		 * in is left out rather than printed as a bare label.
@@ -389,37 +456,70 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		 * @type {{ label: string, value: string }[][]}
 		 */
 		footer: /** @type {{ label: string, value: string }[][]} */ (
-			[
-				[
-					pair('', issuer.name),
-					pair('', address.join(' · ')),
-					pair(labels.email, issuer.email),
-					pair(labels.phone, issuer.phone)
-				],
-				[
-					pair(labels.managingDirector, register.managingDirector),
-					pair(labels.registerCourt, registerEntry),
-					pair(labels.vatId, issuer.vatId),
-					pair(labels.taxNumber, issuer.taxNumber)
-				],
-				[
-					pair(labels.bank, bank.name),
-					pair(labels.iban, formatIban(bank.iban)),
-					pair(labels.bic, bank.bic),
-					pair(labels.accountHolder, issuer.name && bank.iban ? issuer.name : '')
-				],
-				[
-					// As frozen: an invoice issued before showed every address the
-					// settings had (NYM and Akash too); a new one only its own.
-					pair(labels.btc, crypto.btc),
-					pair(labels.eth, crypto.eth),
-					pair(labels.nym, crypto.nym),
-					pair(labels.akt, crypto.akt)
-				]
-			]
+			(v2
+				? [
+						// Layout 2 has the company in `footerColumns`; the addresses
+						// paid to on a chain stay one line under them.
+						[
+							pair(labels.btc, crypto.btc),
+							pair(labels.eth, crypto.eth),
+							pair(labels.nym, crypto.nym),
+							pair(labels.akt, crypto.akt)
+						]
+					]
+				: [
+						[
+							pair('', issuer.name),
+							pair('', address.join(' · ')),
+							pair(labels.email, issuer.email),
+							pair(labels.phone, issuer.phone)
+						],
+						[
+							pair(labels.managingDirector, register.managingDirector),
+							pair(labels.registerCourt, registerEntry),
+							pair(labels.vatId, issuer.vatId),
+							pair(labels.taxNumber, issuer.taxNumber)
+						],
+						[
+							pair(labels.bank, bank.name),
+							pair(labels.iban, formatIban(bank.iban)),
+							pair(labels.bic, bank.bic),
+							pair(labels.accountHolder, issuer.name && bank.iban ? issuer.name : '')
+						],
+						[
+							// As frozen: an invoice issued before showed every address the
+							// settings had (NYM and Akash too); a new one only its own.
+							pair(labels.btc, crypto.btc),
+							pair(labels.eth, crypto.eth),
+							pair(labels.nym, crypto.nym),
+							pair(labels.akt, crypto.akt)
+						]
+					]
+			)
 				.map((line) => line.filter(Boolean))
 				.filter((line) => line.length > 0)
 		),
+		/**
+		 * The foot of layout 2, in columns: who the company is, where it is
+		 * registered, its tax numbers. Nothing the header already says; an
+		 * empty column is left out.
+		 *
+		 * @type {{ label: string, value: string }[][]}
+		 */
+		footerColumns: v2
+			? /** @type {{ label: string, value: string }[][]} */ (
+					[
+						[pair('', issuer.name), pair(labels.managingDirector, register.managingDirector)],
+						[
+							pair(labels.registerCourt, register.court),
+							pair(labels.registerNumber, register.number)
+						],
+						[pair(labels.vatId, issuer.vatId), pair(labels.taxNumber, issuer.taxNumber)]
+					]
+						.map((column) => column.filter(Boolean))
+						.filter((column) => column.length > 0)
+				)
+			: [],
 		freeText: String(invoice.notes ?? '').trim(),
 		/** The wording from the template, filled in and ready to draw. */
 		...renderTemplate(invoice, {

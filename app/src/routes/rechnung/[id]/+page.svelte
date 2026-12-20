@@ -16,7 +16,7 @@
 	import { formatAmount, formatMoney, parseAmount, parseQuantity } from '@le-space/invoice/money';
 	import { formatDay } from '@le-space/invoice/document';
 	import { RATE_SOURCES, cryptoLine, cryptoSubtotals } from '@le-space/invoice/crypto-lines';
-	import { documentLabels } from '@le-space/invoice/labels';
+	import { invoiceLabels } from '#lib/invoice-labels.js';
 	import { hasZugferd } from '@le-space/invoice/facturx';
 	import { invoiceFileName, invoicePdfBytes } from '@le-space/invoice/pdf';
 	import { isEigenbeleg } from '@le-space/invoice/eigenbeleg';
@@ -27,6 +27,7 @@
 	} from '@le-space/invoice/xrechnung-rules';
 	import { hasXRechnung, xrechnungFileName, xrechnungXml } from '@le-space/invoice/xrechnung';
 	import { TAX_MODES, taxModeNeedsCountry } from '@le-space/invoice/tax-modes';
+	import { INVOICE_LANGUAGES, invoiceLanguage } from '@le-space/invoice/presentation';
 	import {
 		eigenbelegFileName,
 		eigenbelegLabels,
@@ -78,7 +79,8 @@
 			return null;
 		}
 	});
-	const previewLabels = documentLabels((key) => t(key));
+	/** In the language the draft will be issued in (`invoiceLabels`). */
+	let previewLabels = $derived(invoiceLabels(preview ?? draft));
 
 	// A new invoice (another id) starts a new copy; a refresh of the same one
 	// while editing does not throw away what was typed.
@@ -385,10 +387,7 @@
 					record,
 					eigenbelegLabels((key) => t(key))
 				)
-			: await invoicePdfBytes(
-					upgradeInvoice(record),
-					documentLabels((key) => t(key))
-				);
+			: await invoicePdfBytes(upgradeInvoice(record), invoiceLabels(record));
 		return new File(
 			[/** @type {BlobPart} */ (bytes)],
 			eigenbeleg ? eigenbelegFileName(stored) : invoiceFileName(stored),
@@ -419,10 +418,8 @@
 		busy = true;
 		error = null;
 		try {
-			const bytes = await invoicePdfBytes(
-				draftPreview($state.snapshot(draft), app.settings),
-				previewLabels
-			);
+			const shown = draftPreview($state.snapshot(draft), app.settings);
+			const bytes = await invoicePdfBytes(shown, invoiceLabels(shown));
 			const name = invoiceFileName({ number: 'Entwurf' });
 			offer(new File([/** @type {BlobPart} */ (bytes)], name, { type: 'application/pdf' }), name);
 		} catch (e) {
@@ -860,6 +857,21 @@
 				<select class={input} bind:value={draft.taxMode} data-testid="tax-mode">
 					{#each TAX_MODES as mode (mode)}
 						<option value={mode}>{t(`invoice.app.taxModes.${mode}`)}</option>
+					{/each}
+				</select></label
+			>
+			<label class="text-sm"
+				><span class={label}>{t('invoice.app.editor.language')}</span>
+				<select class={input} bind:value={draft.language} data-testid="invoice-language">
+					<option value=""
+						>{t('invoice.app.editor.languageAuto', {
+							language: t(
+								`invoice.app.editor.languages.${invoiceLanguage({ ...draft, language: '' })}`
+							)
+						})}</option
+					>
+					{#each INVOICE_LANGUAGES as code (code)}
+						<option value={code}>{t(`invoice.app.editor.languages.${code}`)}</option>
 					{/each}
 				</select></label
 			>
