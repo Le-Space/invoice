@@ -139,10 +139,10 @@ export function settledPayments(invoice) {
 	const reported = Array.isArray(invoice?.payments) ? invoice.payments : [];
 	const paid = paidAtIssue(invoice);
 	if (!paid) return reported;
-	return [
-		{ paidOn: paid.on, units: invoiceTotals(invoice).gross, reference: PAID_AT_ISSUE },
-		...reported
-	];
+	// Proposed by another app with its own reference (`create-draft`): named by
+	// that, so the other app recognises its booking.
+	const reference = invoice.proposal?.reference ?? PAID_AT_ISSUE;
+	return [{ paidOn: paid.on, units: invoiceTotals(invoice).gross, reference }, ...reported];
 }
 
 /**

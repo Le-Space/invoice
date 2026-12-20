@@ -21,10 +21,12 @@ export default {
 		manifest: {
 			name: 'Rechnungen',
 			description:
-				'Erstellt Eigenbelege für gekoppelte Apps, zeigt ihnen ausgestellte Rechnungen und nimmt Zahlungsmeldungen an.'
+				'Erstellt Eigenbelege für gekoppelte Apps, nimmt Vorschläge für Rechnungsentwürfe an, zeigt ihnen ausgestellte Rechnungen und nimmt Zahlungsmeldungen an.'
 		},
 		scopes: {
 			eigenbeleg: 'Eigenbelege in deinem Namen erstellen.',
+			draft:
+				'Rechnungsentwürfe vorschlagen. Ausgestellt wird ein Entwurf nur, wenn du ihn hier ausstellst.',
 			read: 'Dokumente lesen, die diese App angefordert hat, samt PDF.',
 			issuedRead:
 				'Deine ausgestellten Rechnungen lesen – Nummer, Kundenname, Beträge, Daten – samt PDF und XRechnung, um sie mit Zahlungen abzugleichen.',
@@ -81,6 +83,8 @@ export default {
 		commands: {
 			help: 'Was diese Erweiterung kann.',
 			createEigenbeleg: 'Einen Eigenbeleg für eine Zahlung ohne Beleg der Gegenseite erstellen.',
+			createDraft:
+				'Einen Rechnungsentwurf vorschlagen, zum Beispiel für eine Zahlung ohne Rechnung. Ausgestellt wird er nur hier.',
 			status: 'Den Stand eines Dokuments abfragen.',
 			getPdf:
 				'Das PDF eines Dokuments holen – eines eigenen oder, mit invoice:issued:read, einer ausgestellten Rechnung.',
@@ -405,6 +409,7 @@ export default {
 				new: 'Neue Rechnung',
 				draft: 'Entwurf',
 				eigenbeleg: 'Eigenbeleg',
+				proposed: 'vorgeschlagen von {app}',
 				issued: 'Ausgestellt',
 				cancelled: 'Storniert',
 				paid: 'bezahlt',
@@ -418,6 +423,8 @@ export default {
 				state: 'Stand'
 			},
 			editor: {
+				proposedBy:
+					'Diesen Entwurf hat {app} vorgeschlagen. Prüfe und ergänze ihn – Kunde, Besteuerung, Leistungsdatum –, bevor du ihn ausstellst; erst dann bekommt er eine Nummer.',
 				back: '← Alle Rechnungen',
 				draftHeading: 'Entwurf',
 				issuedHeading: 'Rechnung {number}',

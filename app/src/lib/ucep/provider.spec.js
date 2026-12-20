@@ -129,6 +129,7 @@ describe('the invoice extension, served', () => {
 		expect(help.commands.map((/** @type {any} */ c) => c.name)).toEqual([
 			'help',
 			'create-eigenbeleg',
+			'create-draft',
 			'status',
 			'get-pdf',
 			'get-xml',
@@ -954,5 +955,123 @@ describe('the grant and invitation store', () => {
 		});
 		const [stored] = await settings.list();
 		expect(Object.keys(stored.value)).toEqual(['invitationId', 'decision']);
+	});
+});
+
+describe('create-draft (0.5.0): another app proposes, the person issues', () => {
+	/** @type {any} */ let node_;
+	/** @type {any} */ let books;
+	/** @type {any} */ let noDraft;
+	/** @type {any} */ let otherNode;
+
+	/** A made-up payment that came in without an invoice. */
+	const proposal = {
+		customer: { name: 'Beispiel Kunde GmbH', address: 'Kundenweg 7\n54321 Beispielstadt' },
+		prices: 'gross',
+		lines: [
+			{ description: 'Hosting, September 2026', unitPrice: { value: '119.00', currency: 'EUR' } }
+		],
+		paid: { on: '2026-09-20', via: 'Überweisung', reference: 'TX-0000-EXAMPLE' },
+		reference: { system: 'belege', id: '01J00000000000000000000P01' }
+	};
+
+	beforeAll(async () => {
+		settings = {
+			issuer: { name: 'Wolkenfabrik Hosting UG', address: 'Musterstraße 1\n12345 Musterstadt' },
+			taxMode: 'standard',
+			paymentTermsDays: 14
+		};
+		[node_, otherNode] = await Promise.all([node('proposer'), node('no-draft')]);
+		books = createConsumer({ libp2p: node_, label: 'Belege, Büro' });
+		noDraft = createConsumer({ libp2p: otherNode, label: 'Nur lesen' });
+		await books.start();
+		await noDraft.start();
+		const { uri } = await provider.createInvitation({
+			scopes: [SCOPES.draft, SCOPES.read, SCOPES.issuedRead]
+		});
+		await books.pairWithInvitation(uri);
+		const other = await provider.createInvitation({ scopes: [SCOPES.read] });
+		await noDraft.pairWithInvitation(other.uri);
+	});
+
+	afterAll(async () => {
+		await Promise.all([node_?.stop(), otherNode?.stop()]);
+	});
+
+	it('stores a draft marked with who proposed it, once per reference', async () => {
+		const first = await books.call(providerId, 'invoice', 'create-draft', proposal);
+		expect(first).toEqual({ documentId: expect.any(String), state: 'draft' });
+		const again = await books.call(providerId, 'invoice', 'create-draft', proposal);
+		expect(again).toEqual(first);
+
+		const draft = await store.invoices.get(first.documentId);
+		expect(draft).toMatchObject({
+			state: 'draft',
+			taxMode: 'standard',
+			paidOn: '2026-09-20',
+			paidAmount: '11900',
+			proposal: {
+				label: 'Belege, Büro',
+				reference: { system: 'belege', id: '01J00000000000000000000P01' }
+			}
+		});
+		expect(draft.number).toBeUndefined();
+		expect(draft.lines[0].unitPrice).toBe('10000');
+
+		// Not issued, so no number and no PDF yet.
+		expect(
+			await books.call(providerId, 'invoice', 'status', { documentId: first.documentId })
+		).toEqual({ documentId: first.documentId, kind: 'invoice', state: 'draft' });
+		await expect(
+			books.call(providerId, 'invoice', 'get-pdf', { documentId: first.documentId })
+		).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS' });
+	});
+
+	it('names the wrong argument, and needs the scope', async () => {
+		await expect(
+			books.call(providerId, 'invoice', 'create-draft', { ...proposal, lines: [] })
+		).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS', data: { field: 'lines' } });
+		await expect(
+			noDraft.call(providerId, 'invoice', 'create-draft', proposal)
+		).rejects.toMatchObject({ code: 'SCOPE_MISSING' });
+	});
+
+	it('issued by the person: the number, the PDF, and the payment under the reference', async () => {
+		const { documentId } = await books.call(providerId, 'invoice', 'create-draft', proposal);
+		const draft = await store.invoices.get(documentId);
+		await store.invoices.put(
+			issue(draft, {
+				number: 'RE-2026-0200',
+				issuer: settings.issuer,
+				issuedBy: 'did:key:z6MkInvoiceProviderSpec',
+				issuedAt: '2026-09-26T09:00:00.000Z'
+			})
+		);
+		expect(await books.call(providerId, 'invoice', 'status', { documentId })).toEqual({
+			documentId,
+			kind: 'invoice',
+			state: 'issued',
+			number: 'RE-2026-0200'
+		});
+		const pdf = await books.call(providerId, 'invoice', 'get-pdf', { documentId });
+		expect(pdf.mime).toBe('application/pdf');
+		// The same booking again: the invoice, not a second draft.
+		expect(await books.call(providerId, 'invoice', 'create-draft', proposal)).toEqual({
+			documentId,
+			state: 'issued'
+		});
+		const { invoices } = await books.call(providerId, 'invoice', 'list-issued', {
+			since: '2026-09-26'
+		});
+		const listed = invoices.find((/** @type {any} */ i) => i.documentId === documentId);
+		expect(listed.total).toEqual({ value: '119.00', currency: 'EUR' });
+		expect(listed.paid).toEqual({ value: '119.00', currency: 'EUR' });
+		expect(listed.payments).toEqual([
+			{
+				paidOn: '2026-09-20',
+				amount: { value: '119.00', currency: 'EUR' },
+				reference: { system: 'belege', id: '01J00000000000000000000P01' }
+			}
+		]);
 	});
 });

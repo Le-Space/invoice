@@ -352,10 +352,27 @@ export function draftProblems(draft, { issuer } = {}) {
  */
 export function draftWarnings(draft) {
 	draft = upgradeInvoice(draft);
+	/** @type {{ code: string, field: string }[]} */
+	const warnings = [];
 	const current = currencyOf(draft.currency)?.decimals;
-	return current !== undefined && draft.decimals !== current
-		? [{ code: 'invoice.warning.decimals', field: 'currency' }]
-		: [];
+	if (current !== undefined && draft.decimals !== current) {
+		warnings.push({ code: 'invoice.warning.decimals', field: 'currency' });
+	}
+	// Proposed for a payment that came in (`proposal.js`): the invoice says all
+	// of its total was paid, so the total has to be what came in.
+	const received = /** @type {{ paidAmount?: string }} */ (draft).paidAmount;
+	if (paidAtIssue(draft) && toUnits(received) !== null) {
+		let gross = null;
+		try {
+			gross = invoiceTotals(draft).gross;
+		} catch {
+			// A line without a price yet: `draftProblems` says so.
+		}
+		if (gross !== null && gross !== String(toUnits(received))) {
+			warnings.push({ code: 'invoice.warning.paidAmount', field: 'paidOn' });
+		}
+	}
+	return warnings;
 }
 
 /**

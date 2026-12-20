@@ -714,6 +714,16 @@
 {:else}
 	<section class="mt-4 space-y-5" data-testid="draft-editor">
 		<h1 class="text-lg font-semibold text-heading">{t('invoice.app.editor.draftHeading')}</h1>
+		{#if draft.proposal}
+			<p
+				class="rounded-md border border-border bg-surface-2 p-3 text-sm text-heading"
+				data-testid="proposed-by"
+			>
+				{t('invoice.app.editor.proposedBy', {
+					app: draft.proposal.label || t('ucep.pairing.unnamed')
+				})}
+			</p>
+		{/if}
 
 		<fieldset class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2">
 			<legend class="px-1 text-sm font-medium text-heading">{t('invoice.form.customer')}</legend>

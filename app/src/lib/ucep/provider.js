@@ -1,6 +1,7 @@
 // The invoice extension of UCEP, served by this app (Le-Space/ucep-spec,
 // extensions/invoice.md, 0.5.0): a paired app — Belege — asks for a
-// self-issued receipt (Eigenbeleg), learns its state and fetches its PDF; and
+// self-issued receipt (Eigenbeleg), proposes an invoice draft the person here
+// issues, learns their state and fetches their PDFs; and
 // it reads the issued invoices, fetches their PDFs (a ZUGFeRD one with its XML
 // inside) and XRechnungen, and reports which of them were paid.
 //
@@ -28,6 +29,7 @@ import {
 	upgradeInvoice
 } from '@le-space/invoice/records';
 import { documentLabels } from '@le-space/invoice/labels';
+import { draftFromProposal, proposalProblems } from '@le-space/invoice/proposal';
 import { hasZugferd } from '@le-space/invoice/facturx';
 import { invoicePdfBytes } from '@le-space/invoice/pdf';
 import { hasXRechnung, xrechnungXml } from '@le-space/invoice/xrechnung';
@@ -41,7 +43,7 @@ import {
 	settledPayments,
 	unitsToDecimal
 } from '@le-space/invoice/payments';
-import { updatePayments } from '../invoices.js';
+import { today as localToday, updatePayments } from '../invoices.js';
 import { collectionKeyValue } from './store.js';
 import { SCOPES, SCOPE_TEXT } from './scopes.js';
 
@@ -95,6 +97,21 @@ export function listedVat(invoice, money) {
 			amount: money(group.tax, unit)
 		}))
 	};
+}
+
+/**
+ * The state `status` and `create-draft` give an invoice made from a proposal:
+ * `cancelled` once a Storno takes it back, otherwise its own.
+ *
+ * @param {any} record
+ * @param {any[]} all every record of the store
+ */
+function proposedState(record, all) {
+	if (record.state !== 'issued' || !record.number) return record.state;
+	const cancelled = all.some(
+		(r) => !r.deleted && r.state === 'issued' && r.cancels === record.number
+	);
+	return cancelled ? 'cancelled' : 'issued';
 }
 
 /** @param {(key: string) => string} t */
@@ -350,6 +367,12 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 						scope: SCOPES.eigenbeleg
 					},
 					{
+						name: 'create-draft',
+						syntax: 'create-draft {argsJson}',
+						description: t('ucep.commands.createDraft'),
+						scope: SCOPES.draft
+					},
+					{
 						name: 'status',
 						syntax: 'status {"documentId"}',
 						description: t('ucep.commands.status'),
@@ -425,6 +448,69 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 			}
 		},
 
+		// A proposal, never an invoice: it becomes a draft with this app's
+		// defaults, marked with who proposed it, and the person here issues it.
+		'create-draft': {
+			scope: SCOPES.draft,
+			idempotent: true,
+			description: t('ucep.commands.createDraft'),
+			/** @param {any} ctx */
+			async handler({ argsJson, grant, peerId, requestId }) {
+				const at = now();
+				const today = localToday(at);
+				const problems = proposalProblems(argsJson, { today });
+				if (problems.length > 0) {
+					throw new UcepError('INVALID_ARGUMENTS', `${problems[0].field}: ${problems[0].code}`, {
+						data: { field: problems[0].field }
+					});
+				}
+				return oneEigenbelegAtATime(async () => {
+					const all = await store.invoices.list();
+					const reference = argsJson.reference;
+					// Asked before under this grant — the same request, or the same
+					// booking again: that document, in whatever state it is now.
+					const earlier = all.find(
+						(r) =>
+							!r.deleted &&
+							!isEigenbeleg(r) &&
+							r.grantId === grant?.grantId &&
+							(r.requestId === requestId ||
+								(reference &&
+									r.proposal?.reference?.system === String(reference.system).trim() &&
+									r.proposal?.reference?.id === String(reference.id).trim()))
+					);
+					if (earlier) return { documentId: earlier.id, state: proposedState(earlier, all) };
+					const made = draftFromProposal(argsJson, {
+						settings: settings(),
+						today,
+						proposal: {
+							label: grant?.label ?? '',
+							did: grant?.did || null,
+							peerId,
+							at: at.toISOString()
+						},
+						labels: {
+							subtitle: t('invoice.cryptoLine.subtitle'),
+							transaction: t('invoice.cryptoLine.transaction')
+						}
+					});
+					if ('field' in made) {
+						throw new UcepError('INVALID_ARGUMENTS', `${made.field}: ${made.code}`, {
+							data: { field: made.field }
+						});
+					}
+					const draft = { ...made.draft };
+					delete draft.id;
+					const stored = await store.invoices.put({
+						...draft,
+						grantId: grant?.grantId,
+						requestId
+					});
+					return { documentId: stored.id, state: 'draft' };
+				});
+			}
+		},
+
 		status: {
 			scope: SCOPES.read,
 			description: t('ucep.commands.status'),
@@ -435,7 +521,7 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 				return {
 					documentId: record.id,
 					kind: eigenbeleg ? 'eigenbeleg' : 'invoice',
-					state: record.state,
+					state: eigenbeleg ? record.state : proposedState(record, await store.invoices.list()),
 					...(record.number ? { number: record.number } : {}),
 					...(eigenbeleg ? { file: (await eigenbelegFile(record, t)).meta } : {})
 				};
@@ -455,10 +541,14 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 				if (grant.scopes.includes(SCOPES.read)) {
 					const record = id ? await store.invoices.get(id) : null;
 					if (record && !record.deleted && record.grantId === grant.grantId) {
-						if (!isEigenbeleg(record)) {
+						if (isEigenbeleg(record)) {
+							file = await eigenbelegFile(record, t);
+						} else if (record.state === 'issued' && record.number) {
+							// An invoice issued from a draft this grant proposed.
+							file = await invoiceFile(upgradeInvoice(record), t);
+						} else {
 							throw new UcepError('INVALID_ARGUMENTS', 'documentId: no PDF');
 						}
-						file = await eigenbelegFile(record, t);
 					}
 				}
 				if (!file && grant.scopes.includes(SCOPES.issuedRead)) {

@@ -26,7 +26,8 @@
 			return formatMoney(units, { code: currency, decimals });
 		}
 		try {
-			return formatMoney(invoiceTotals(invoice).due, moneyUnit(invoice));
+			// The invoice's amount, also when it was paid before it was written (due 0).
+			return formatMoney(invoiceTotals(invoice).gross, moneyUnit(invoice));
 		} catch {
 			return '—';
 		}
@@ -87,6 +88,13 @@
 								{#if invoice.number}
 									<span class="ml-1 text-xs text-faint">{stateLabel(invoice)}</span>
 									<PaymentBadge {invoice} />
+								{/if}
+								{#if !invoice.number && invoice.proposal}
+									<span class="ml-1 text-xs text-data-800" data-testid="proposed"
+										>{t('invoice.app.list.proposed', {
+											app: invoice.proposal.label || t('ucep.pairing.unnamed')
+										})}</span
+									>
 								{/if}
 							</td>
 							<td class="px-3 py-2 text-text"

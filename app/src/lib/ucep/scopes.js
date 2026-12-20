@@ -4,6 +4,7 @@
 
 export const SCOPES = Object.freeze({
 	eigenbeleg: 'invoice:eigenbeleg:create',
+	draft: 'invoice:draft:create',
 	read: 'invoice:document:read',
 	issuedRead: 'invoice:issued:read',
 	paymentRecord: 'invoice:payment:record'
@@ -12,6 +13,7 @@ export const SCOPES = Object.freeze({
 /** Every scope, in the order the screens offer them, with its text in the catalogue. */
 export const SCOPE_TEXT = Object.freeze({
 	[SCOPES.eigenbeleg]: 'ucep.scopes.eigenbeleg',
+	[SCOPES.draft]: 'ucep.scopes.draft',
 	[SCOPES.read]: 'ucep.scopes.read',
 	[SCOPES.issuedRead]: 'ucep.scopes.issuedRead',
 	[SCOPES.paymentRecord]: 'ucep.scopes.paymentRecord'
