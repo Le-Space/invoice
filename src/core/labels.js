@@ -60,6 +60,9 @@ export const DOCUMENT_LABEL_KEYS = [
 	'payPagePending',
 	'paymentTerms',
 	'paymentOnReceipt',
+	'paidTerms',
+	'paidReference',
+	'prepaid',
 	'page',
 	'draftMark'
 ];

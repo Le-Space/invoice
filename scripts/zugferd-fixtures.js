@@ -28,7 +28,8 @@ const ZUGFERD_CASES = [
 	'01-standard-19',
 	'04-reverse-charge',
 	'06-storno',
-	'07-public-body-leitweg-id'
+	'07-public-body-leitweg-id',
+	'13-already-paid'
 ];
 
 /** @returns {{ name: string, invoice: any }[]} */
