@@ -38,6 +38,7 @@ import {
 	isDay,
 	paidUnits,
 	paymentState,
+	settledPayments,
 	unitsToDecimal
 } from '@le-space/invoice/payments';
 import { updatePayments } from '../invoices.js';
@@ -263,7 +264,9 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 
 	/** @param {any} invoice upgraded */
 	function totalUnits(invoice) {
-		return BigInt(invoiceTotals(invoice).due);
+		// The gross: an invoice already paid when it was written owes it too,
+		// and counts that payment among the others (`settledPayments`).
+		return BigInt(invoiceTotals(invoice).gross);
 	}
 
 	/** @param {bigint | string} units @param {{ code: string, decimals: number }} unit */
@@ -277,7 +280,7 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 		const unit = moneyUnit(invoice);
 		const total = totalUnits(invoice);
 		const { vatId, net, vat } = listedVat(invoice, money);
-		const payments = Array.isArray(invoice.payments) ? invoice.payments : [];
+		const payments = settledPayments(invoice);
 		const due = total > 0n ? dueOn(invoice) : '';
 		return {
 			documentId: invoice.id,
@@ -573,7 +576,7 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 							}
 						})
 					);
-					const paid = paidUnits(stored.payments);
+					const paid = paidUnits(settledPayments({ ...invoice, payments: stored.payments }));
 					const open = total > paid ? total - paid : 0n;
 					return {
 						documentId: invoice.id,

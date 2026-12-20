@@ -836,6 +836,39 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 			provider.createInvitation({ scopes: [SCOPES.issuedRead, SCOPES.paymentRecord] })
 		).resolves.toMatchObject({ uri: expect.stringMatching(/^web\+ucep:pair\?/) });
 	});
+	it('lists an invoice written after it was paid as paid, with no due day', async () => {
+		const record = issue(
+			{
+				...withoutId(emptyDraft({ issueDate: '2026-12-01' })),
+				customer: { name: 'Beispiel Kunde GmbH', address: 'Beispielweg 2\n54321 Beispielstadt' },
+				paidOn: '2026-11-28',
+				paidVia: 'Bitcoin',
+				paidReference: 'TX-0000-EXAMPLE',
+				lines: [emptyLine({ description: 'Beratung', unitPrice: '10000', vatRate: 19 })]
+			},
+			{
+				number: 'RE-2026-0099',
+				issuer: settings.issuer,
+				issuedBy: 'did:key:z6MkInvoiceProviderSpec',
+				issuedAt: '2026-12-01T09:00:00.000Z'
+			}
+		);
+		const id = (await store.invoices.put(withoutId(record))).id;
+		const { invoices } = await reader.call(providerId, 'invoice', 'list-issued', {
+			since: '2026-12-01'
+		});
+		const listed = invoices.find((/** @type {any} */ i) => i.documentId === id);
+		expect(listed.dueOn).toBeUndefined();
+		expect(listed.total).toEqual({ value: '119.00', currency: 'EUR' });
+		expect(listed.paid).toEqual({ value: '119.00', currency: 'EUR' });
+		expect(listed.payments).toEqual([
+			{
+				paidOn: '2026-11-28',
+				amount: { value: '119.00', currency: 'EUR' },
+				reference: { system: 'invoice', id: 'paid-at-issue' }
+			}
+		]);
+	});
 });
 
 describe('get-xml, called directly', () => {

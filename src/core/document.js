@@ -17,7 +17,13 @@ import { cryptoPaymentCode, cryptoShown } from './payment-code.js';
 import { fillPlaceholders, parseTemplate, renderBlock, templateContext } from './template.js';
 import { VAT_CURRENCY, currencyOf } from './currency.js';
 import { formatAmount, formatMoney } from './money.js';
-import { invoiceTotals, moneyUnit, upgradeInvoice, vatInEuroCents } from './records.js';
+import {
+	invoiceTotals,
+	moneyUnit,
+	paidAtIssue,
+	upgradeInvoice,
+	vatInEuroCents
+} from './records.js';
 
 /** @typedef {Record<string, string>} Labels */
 
@@ -151,7 +157,10 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		invoice.state === 'issued'
 			? (issuer.crypto ?? {})
 			: cryptoShown(String(currency), issuer.crypto);
-	const due = dueDay(invoice.issueDate, invoice.paymentTermsDays);
+	// An invoice paid before it was written asks for nothing: no due day, no
+	// code to pay with, the day and the way it was paid instead.
+	const paid = paidAtIssue(invoice);
+	const due = paid ? '' : dueDay(invoice.issueDate, invoice.paymentTermsDays);
 	const address = asLines([issuer.address]);
 
 	const registerEntry = [register.court, register.number].filter(Boolean).join(', ');
@@ -163,6 +172,7 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 	 * Absent on a Storno and where the issuer named no address.
 	 */
 	const payCode = (() => {
+		if (paid) return null;
 		const code = cryptoPaymentCode({
 			currency,
 			network: invoice.network,
@@ -283,6 +293,14 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 					}))
 				: []),
 			{ label: labels.totalCurrency, value: money(totals.gross), strong: true },
+			...(paid
+				? [
+						{
+							label: (labels.prepaid ?? '').replace('{date}', formatDay(paid.on, locale)),
+							value: money(`-${totals.prepaid}`)
+						}
+					]
+				: []),
 			{ label: labels.amountDue, value: money(totals.due), due: true },
 			// Art. 230 MwStSystRL, §16 Abs. 6 UStG: an invoice in another
 			// currency states its VAT in euros too; the rate is in `rateNote`.
@@ -316,21 +334,34 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		deliveryNote: invoice.deliveryDate
 			? `${labels.deliveryDate} ${formatDay(invoice.deliveryDate, locale)}`
 			: '',
-		payment: due
-			? // A crypto payment goes to an address, not to the account in the footer.
-				(currencyOf(currency)?.kind === 'crypto' ? labels.paymentTermsCrypto : labels.paymentTerms)
-					.replace('{amount}', money(totals.due))
-					.replace('{date}', formatDay(due, locale))
-					.replace('{number}', String(invoice.number ?? ''))
-			: labels.paymentOnReceipt,
+		payment: paid
+			? [
+					(labels.paidTerms ?? '')
+						.replace('{amount}', money(totals.gross))
+						.replace('{date}', formatDay(paid.on, locale))
+						.replace('{via}', paid.via),
+					paid.reference ? (labels.paidReference ?? '').replace('{reference}', paid.reference) : ''
+				]
+					.filter(Boolean)
+					.join(' ')
+			: due
+				? // A crypto payment goes to an address, not to the account in the footer.
+					(currencyOf(currency)?.kind === 'crypto'
+						? labels.paymentTermsCrypto
+						: labels.paymentTerms
+					)
+						.replace('{amount}', money(totals.due))
+						.replace('{date}', formatDay(due, locale))
+						.replace('{number}', String(invoice.number ?? ''))
+				: labels.paymentOnReceipt,
 		/**
 		 * The transfer, as a banking app can read it. Absent where there is no
 		 * IBAN to pay into, or nothing to pay — a Storno owes money the other
 		 * way, and no credit transfer can carry that.
 		 */
 		giro: (() => {
-			// EPC069-12 carries euros only.
-			if (currency !== VAT_CURRENCY) return null;
+			// EPC069-12 carries euros only; and an invoice already paid needs no transfer.
+			if (currency !== VAT_CURRENCY || paid) return null;
 			const payload = giroCodePayload({
 				iban: bank.iban,
 				bic: bank.bic,
@@ -350,7 +381,7 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 		 * draw yet). Never on a Storno or in another currency; an invoice
 		 * without one is drawn exactly as before.
 		 */
-		payPage: payPageOf(invoice, labels),
+		payPage: paid ? null : payPageOf(invoice, labels),
 		/**
 		 * The three lines every page carries at its foot; a line nobody filled
 		 * in is left out rather than printed as a bare label.

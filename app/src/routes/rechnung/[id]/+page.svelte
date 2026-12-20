@@ -33,7 +33,7 @@
 		eigenbelegPdfBytes,
 		eigenbelegRows
 	} from '@le-space/invoice/eigenbeleg-pdf';
-	import { t } from '#lib/i18n/index.js';
+	import { list, t } from '#lib/i18n/index.js';
 	import { app, closePaymentPage, currentStore, issuingPayout } from '#lib/session.svelte.js';
 	import {
 		closeCancelledPaymentPage,
@@ -199,6 +199,23 @@
 			delete line.source;
 		}
 		priceText[index] = formatAmount(line.unitPrice, unit);
+	}
+
+	/** Ways of paying the form suggests; any other can be typed. */
+	const paidViaOptions = list('invoice.form.paidViaOptions');
+
+	/**
+	 * Already paid, or not: on, it starts from the invoice date (the person
+	 * sets the real day of payment); off, nothing of it stays behind.
+	 *
+	 * @param {boolean} on
+	 */
+	function togglePaid(on) {
+		if (on) {
+			draft.paidOn = draft.issueDate;
+		} else {
+			Object.assign(draft, { paidOn: '', paidVia: '', paidReference: '' });
+		}
 	}
 
 	/** @param {string} format */
@@ -884,6 +901,56 @@
 				>
 			{/if}
 		</fieldset>
+
+		{#if !draft.cancels}
+			<fieldset
+				class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-3"
+				data-testid="paid"
+			>
+				<label class="flex items-center gap-2 text-sm sm:col-span-3">
+					<input
+						type="checkbox"
+						checked={Boolean(draft.paidOn)}
+						onchange={(e) => togglePaid(e.currentTarget.checked)}
+						data-testid="paid-toggle"
+					/>
+					<span class="font-medium text-heading">{t('invoice.form.paid')}</span>
+				</label>
+				{#if draft.paidOn}
+					<p class="text-xs text-faint sm:col-span-3">{t('invoice.form.paidHint')}</p>
+					<label class="text-sm"
+						><span class={label}>{t('invoice.form.paidOn')}</span>
+						<input
+							type="date"
+							class={input}
+							bind:value={draft.paidOn}
+							max={draft.issueDate}
+							data-testid="paid-on"
+						/></label
+					>
+					<label class="text-sm"
+						><span class={label}>{t('invoice.form.paidVia')}</span>
+						<input
+							class={input}
+							bind:value={draft.paidVia}
+							list="paid-via"
+							data-testid="paid-via"
+						/></label
+					>
+					<datalist id="paid-via">
+						{#each paidViaOptions as option (option)}<option value={option}></option>{/each}
+					</datalist>
+					<label class="text-sm"
+						><span class={label}>{t('invoice.form.paidReference')}</span>
+						<input
+							class={input}
+							bind:value={draft.paidReference}
+							data-testid="paid-reference"
+						/></label
+					>
+				{/if}
+			</fieldset>
+		{/if}
 
 		{#if draft.currency !== 'EUR' && draft.eurRate}
 			<fieldset

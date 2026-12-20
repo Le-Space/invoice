@@ -121,6 +121,10 @@ describe('what the service is told', () => {
 		).toBeNull();
 		expect(paymentPageRequest({ ...invoice, paymentTermsDays: -1 }, invoice.number)).toBeNull();
 		expect(paymentPageRequest(invoice, '')).toBeNull();
+		// Already paid when it was written: nothing to pay, no payment page.
+		expect(
+			paymentPageRequest(issued({ paidOn: '2026-11-30', paidVia: 'Überweisung' }), '2026-00001-005')
+		).toBeNull();
 	});
 
 	it('is due on the day of issue when nothing is agreed', () => {

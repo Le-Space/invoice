@@ -30,7 +30,8 @@ const ZUGFERD_CASES = [
 	'06-storno',
 	'07-public-body-leitweg-id',
 	'09-not-taxable',
-	'10-intra-eu-supply'
+	'10-intra-eu-supply',
+	'13-already-paid'
 ];
 
 /** @returns {{ name: string, invoice: any }[]} */

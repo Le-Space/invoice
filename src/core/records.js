@@ -201,6 +201,14 @@ export function emptyDraft({ taxMode = 'standard', currency = 'EUR', customer, i
 		/** §14 Abs. 4 Nr. 6 UStG: the invoice says when it was delivered, not only when it was written. */
 		deliveryDate: day,
 		paymentTermsDays: 14,
+		/**
+		 * An invoice written after the money came in: the day it was received,
+		 * how (bank transfer, cash, Bitcoin …) and the payment's reference. With
+		 * `paidOn` set the invoice asks for nothing (`paidAtIssue`).
+		 */
+		paidOn: '',
+		paidVia: '',
+		paidReference: '',
 		notes: '',
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString()
@@ -242,6 +250,19 @@ export function draftProblems(draft, { issuer } = {}) {
 	}
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(text(draft.deliveryDate))) {
 		problems.push({ code: 'invoice.problem.deliveryDate', field: 'deliveryDate' });
+	}
+	// Already paid: a real day, not after the invoice is written (the invoice
+	// date is the day it is issued, never moved back to the payment), and how.
+	// A Storno pays money back and is never "already paid".
+	if (text(draft.paidOn)) {
+		if (/** @type {{ cancels?: string }} */ (draft).cancels) {
+			problems.push({ code: 'invoice.problem.paidCancellation', field: 'paidOn' });
+		} else if (!isIsoDay(text(draft.paidOn)) || text(draft.paidOn) > text(draft.issueDate)) {
+			problems.push({ code: 'invoice.problem.paidOn', field: 'paidOn' });
+		}
+		if (!text(draft.paidVia)) {
+			problems.push({ code: 'invoice.problem.paidVia', field: 'paidVia' });
+		}
 	}
 
 	const lines = Array.isArray(draft.lines) ? draft.lines : [];
@@ -408,7 +429,35 @@ function validEurRate(rate) {
  * @param {{ lines: InvoiceLine[], taxMode: TaxMode }} invoice
  */
 export function invoiceTotals(invoice) {
-	return computeTotals(upgradeInvoice(invoice).lines ?? [], invoice.taxMode ?? 'standard');
+	const totals = computeTotals(upgradeInvoice(invoice).lines ?? [], invoice.taxMode ?? 'standard');
+	// BT-113: what was paid before the invoice was written. All of it or
+	// nothing — an invoice paid in part beforehand is not a case this app writes.
+	const prepaid = paidAtIssue(invoice) ? totals.gross : '0';
+	return { ...totals, prepaid, due: (BigInt(totals.gross) - BigInt(prepaid)).toString() };
+}
+
+/**
+ * When, how and with which reference an invoice was paid before it was
+ * written, or null when it asks to be paid.
+ *
+ * @param {any} invoice a draft or an issued invoice
+ * @returns {{ on: string, via: string, reference: string } | null}
+ */
+export function paidAtIssue(invoice) {
+	const on = String(invoice?.paidOn ?? '').trim();
+	if (!on || invoice?.cancels || !isIsoDay(on)) return null;
+	return {
+		on,
+		via: String(invoice?.paidVia ?? '').trim(),
+		reference: String(invoice?.paidReference ?? '').trim()
+	};
+}
+
+/** @param {string} day */
+function isIsoDay(day) {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+	const date = new Date(`${day}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
 }
 
 /**

@@ -202,7 +202,10 @@ export function xrechnungProblems(invoice, { issuer = invoice?.issuer } = {}) {
 	}
 	// BR-DE-1 with BR-DE-23: the payment instructions carry the IBAN. A Storno
 	// pays nothing in, so it does not need one.
-	if (!invoice?.cancels && !text(seller.bank?.iban)) add('iban', 'issuer.bank.iban');
+	// An invoice already paid asks for no transfer either.
+	if (!invoice?.cancels && !text(invoice?.paidOn) && !text(seller.bank?.iban)) {
+		add('iban', 'issuer.bank.iban');
+	}
 
 	// The buyer (BG-7) and its address (BG-8).
 	if (!text(buyer.buyerReference)) add('buyerReference', 'customer.buyerReference'); // BR-DE-15
