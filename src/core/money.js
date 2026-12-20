@@ -17,6 +17,7 @@
  */
 
 import { VAT_CURRENCY, currencyOf } from './currency.js';
+import { vatCategoryFor } from './tax-modes.js';
 
 const QTY_SCALE = 10_000n;
 
@@ -109,33 +110,13 @@ export function vatAmount(taxable, ratePercent) {
 	return divRound(units(taxable) * basisPoints, 10_000n);
 }
 
-/**
- * How VAT applies to the whole invoice.
- *
- * - `standard`: each line carries its rate (19, 7 or 0).
- * - `kleinunternehmer`: §19 UStG, no VAT may be shown at all.
- * - `reverse-charge`: the recipient owes the VAT (§13b UStG, B2B services
- *   into another EU country); the invoice shows none.
- *
- * @typedef {'standard' | 'kleinunternehmer' | 'reverse-charge'} TaxMode
- */
+/** @typedef {import('./tax-modes.js').TaxMode} TaxMode */
 
-/**
- * The VAT category code EN 16931 uses for a line (BT-151).
- *
- * @param {number} ratePercent
- * @param {TaxMode} taxMode
- * @returns {'S' | 'Z' | 'E' | 'AE'}
- */
-export function vatCategoryFor(ratePercent, taxMode) {
-	if (taxMode === 'kleinunternehmer') return 'E';
-	if (taxMode === 'reverse-charge') return 'AE';
-	return ratePercent > 0 ? 'S' : 'Z';
-}
+export { vatCategoryFor };
 
 /**
  * @typedef {{ quantity: number, unitPrice: string, vatRate: number }} PricedLine
- * @typedef {{ category: 'S' | 'Z' | 'E' | 'AE', rate: number, taxable: string, tax: string }} VatBreakdown
+ * @typedef {{ category: import('./tax-modes.js').VatCategory, rate: number, taxable: string, tax: string }} VatBreakdown
  */
 
 /**

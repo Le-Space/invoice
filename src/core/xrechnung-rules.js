@@ -187,9 +187,18 @@ export function xrechnungProblems(invoice, { issuer = invoice?.issuer } = {}) {
 	}
 	// BR-DE-16: a VAT id or a tax number, whatever the tax mode.
 	if (!text(seller.vatId) && !text(seller.taxNumber)) add('issuerTaxId', 'issuer.vatId');
-	// BR-AE-02: reverse charge names the seller's VAT id, a tax number is not enough.
-	if (invoice?.taxMode === 'reverse-charge' && !text(seller.vatId)) {
+	// BR-AE-02, BR-IC-02, BR-G-02: reverse charge, an intra-Community supply
+	// and an export name the seller's VAT id, a tax number is not enough.
+	if (
+		['reverse-charge', 'intra-eu-supply', 'export'].includes(invoice?.taxMode) &&
+		!text(seller.vatId)
+	) {
 		add('issuerVatId', 'issuer.vatId');
+	}
+	// BR-O-02 keeps every VAT id out of an invoice not subject to VAT, and
+	// BR-CO-26 still wants the seller identified: by its register number.
+	if (invoice?.taxMode === 'not-taxable' && !text(seller.register?.number)) {
+		add('issuerRegister', 'issuer.register.number');
 	}
 	// BR-DE-1 with BR-DE-23: the payment instructions carry the IBAN. A Storno
 	// pays nothing in, so it does not need one.

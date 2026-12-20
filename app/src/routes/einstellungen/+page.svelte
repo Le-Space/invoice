@@ -10,6 +10,7 @@
 	import { documentModel } from '@le-space/invoice/document';
 	import { documentLabels } from '@le-space/invoice/labels';
 	import { emptyDraft, emptyLine } from '@le-space/invoice/records';
+	import { TAX_MODES } from '@le-space/invoice/tax-modes';
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
 	import { saveSettings } from '#lib/invoices.js';
@@ -406,7 +407,7 @@
 			<label class="text-sm"
 				><span class={label}>{t('invoice.app.settings.taxMode')}</span>
 				<select class={input} bind:value={form.taxMode}>
-					{#each ['standard', 'kleinunternehmer', 'reverse-charge'] as mode (mode)}
+					{#each TAX_MODES as mode (mode)}
 						<option value={mode}>{t(`invoice.app.taxModes.${mode}`)}</option>
 					{/each}
 				</select></label

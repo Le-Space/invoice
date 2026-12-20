@@ -34,7 +34,8 @@
 			"customer": "Customer",
 			"customerName": "Name",
 			"customerAddress": "Address",
-			"customerVatId": "VAT id (required for reverse charge)",
+			"customerVatId": "VAT id (required for reverse charge and intra-Community supplies)",
+			"taxExemption": "Tax-exempt under",
 			"issueDate": "Invoice date",
 			"deliveryDate": "Delivery date",
 			"taxMode": "Taxation",
@@ -70,7 +71,11 @@
 		"taxMode": {
 			"standard": "Standard taxation",
 			"kleinunternehmer": "Small business, §19 UStG",
-			"reverseCharge": "Reverse charge, §13b UStG"
+			"reverseCharge": "Reverse charge, §13b UStG",
+			"notTaxable": "Not taxable in Germany, §3a(2) UStG",
+			"intraEuSupply": "Intra-Community supply, §4 No. 1(b) UStG",
+			"export": "Export delivery, §4 No. 1(a) UStG",
+			"exempt": "Tax-exempt under §4 UStG"
 		},
 		"totals": {
 			"net": "Net total",
@@ -82,6 +87,11 @@
 			"customerName": "The customer needs a name.",
 			"customerAddress": "The customer needs an address.",
 			"customerVatId": "Reverse charge needs the recipient's VAT id.",
+			"customerVatIdSupply": "An intra-Community supply needs the recipient's VAT id (§14a(3) UStG).",
+			"issuerVatIdSupply": "An intra-Community supply needs the issuer's VAT id in the settings (§14a(3) UStG).",
+			"customerCountryEu": "An intra-Community supply goes to a customer in another EU country: the customer's country code is missing or does not fit.",
+			"customerCountryOutsideEu": "This taxation applies only to a customer outside the EU: the customer's country code is missing or inside the EU.",
+			"taxExemption": "A tax-exempt invoice names the provision it is exempt under, e.g. §4 No. 21 UStG.",
 			"issueDate": "The invoice date is missing.",
 			"deliveryDate": "The delivery date is missing — §14 Abs. 4 Nr. 6 UStG asks for it.",
 			"noLines": "An invoice without a line is not an invoice.",
@@ -112,7 +122,8 @@
 				"issuerCountry": "For the XRechnung, the settings need the country as a country code, e.g. DE.",
 				"issuerAddressMismatch": "The issuer's post code and city are not in its address: the XRechnung and the PDF would name different places.",
 				"issuerTaxId": "For the XRechnung, the issuer needs a VAT id or a tax number (BR-DE-16).",
-				"issuerVatId": "Reverse charge as an XRechnung needs the issuer's VAT id; a tax number is not enough.",
+				"issuerVatId": "Reverse charge, an intra-Community supply and an export as an XRechnung need the issuer's VAT id; a tax number is not enough.",
+				"issuerRegister": "A supply not taxable in Germany names no VAT id in an XRechnung; the issuer then needs a register number in the settings (BR-O-02, BR-CO-26).",
 				"iban": "For the XRechnung, the settings need the IBAN (BR-DE-1).",
 				"buyerReference": "For the XRechnung, the buyer reference is missing: for a public body, its Leitweg-ID (BR-DE-15).",
 				"customerEmail": "For the XRechnung, the customer needs a valid e-mail address.",
@@ -125,7 +136,11 @@
 		},
 		"note": {
 			"kleinunternehmer": "No VAT is charged, under §19 UStG.",
-			"reverseCharge": "Reverse charge: the recipient owes the VAT (§13b UStG)."
+			"reverseCharge": "Reverse charge: the recipient owes the VAT (§13b UStG).",
+			"notTaxable": "Not taxable in Germany: the place of supply is the recipient's country under §3a(2) UStG.",
+			"intraEuSupply": "Tax-exempt intra-Community supply (§4 No. 1(b), §6a UStG).",
+			"export": "Tax-exempt export delivery (§4 No. 1(a), §6 UStG).",
+			"exempt": "Tax-exempt supply under {reason}."
 		},
 		"settings": {
 			"heading": "Issuer and number series",

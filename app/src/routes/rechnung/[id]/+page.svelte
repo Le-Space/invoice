@@ -26,6 +26,7 @@
 		wantsXRechnung
 	} from '@le-space/invoice/xrechnung-rules';
 	import { hasXRechnung, xrechnungFileName, xrechnungXml } from '@le-space/invoice/xrechnung';
+	import { TAX_MODES, taxModeNeedsCountry } from '@le-space/invoice/tax-modes';
 	import {
 		eigenbelegFileName,
 		eigenbelegLabels,
@@ -847,11 +848,34 @@
 			<label class="text-sm"
 				><span class={label}>{t('invoice.form.taxMode')}</span>
 				<select class={input} bind:value={draft.taxMode} data-testid="tax-mode">
-					{#each ['standard', 'kleinunternehmer', 'reverse-charge'] as mode (mode)}
+					{#each TAX_MODES as mode (mode)}
 						<option value={mode}>{t(`invoice.app.taxModes.${mode}`)}</option>
 					{/each}
 				</select></label
 			>
+			{#if draft.taxMode === 'exempt'}
+				<label class="text-sm sm:col-span-2"
+					><span class={label}>{t('invoice.form.taxExemption')}</span>
+					<input
+						class={input}
+						bind:value={draft.taxExemption}
+						placeholder="§ 4 Nr. 21 UStG"
+						data-testid="tax-exemption"
+					/></label
+				>
+			{/if}
+			{#if taxModeNeedsCountry(draft.taxMode) && !wantsXRechnung(draft)}
+				<label class="text-sm"
+					><span class={label}>{t('invoice.app.editor.country')}</span>
+					<input
+						class={input}
+						value={draft.customer.country ?? ''}
+						oninput={(e) => (draft.customer.country = e.currentTarget.value.trim().toUpperCase())}
+						maxlength="2"
+						data-testid="customer-country-tax"
+					/></label
+				>
+			{/if}
 			<label class="text-sm"
 				><span class={label}>{t('invoice.app.editor.currency')}</span>
 				<select

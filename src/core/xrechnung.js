@@ -22,6 +22,7 @@ import { VAT_CURRENCY } from './currency.js';
 import { dueDay } from './document.js';
 import { computeTotals } from './money.js';
 import { moneyUnit, paidAtIssue, upgradeInvoice, vatInEuroCents } from './records.js';
+import { exemptionFor } from './tax-modes.js';
 import { postalFromAddress, wantsXRechnung, xrechnungProblems } from './xrechnung-rules.js';
 
 /** BT-24: the specification an XRechnung 3.0 declares. */
@@ -29,15 +30,6 @@ export const XRECHNUNG_GUIDELINE =
 	'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0';
 /** BT-23: the business process, which PEPPOL-EN16931-R001 requires. */
 export const XRECHNUNG_PROCESS = 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0';
-
-/** The exemption reasons (BT-120) of the tax modes that charge no VAT. */
-const EXEMPTION = /** @type {Record<string, { reason: string, code?: string }>} */ ({
-	E: { reason: 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.' },
-	AE: {
-		reason: 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).',
-		code: 'VATEX-EU-AE'
-	}
-});
 
 /**
  * UN/ECE Recommendation 20 codes (BT-130) for the units an invoice is counted
@@ -247,6 +239,11 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 			].join('')
 		: '';
 	const due = paid ? '' : dueDay(invoice.issueDate, invoice.paymentTermsDays ?? 0);
+	const exemption = exemptionFor(invoice);
+	// BR-O-02, BR-O-05: an invoice not subject to VAT names no VAT id on
+	// either side, and its lines no rate, not even 0. The breakdown keeps its
+	// rate of 0, which XRechnung wants (BR-DE-14).
+	const notSubject = invoice.taxMode === 'not-taxable';
 
 	const lineItems = totals.lines.map((line, index) => {
 		const description = [line.subtitle, ...(line.details ?? [])]
@@ -269,7 +266,7 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 				group('ram:ApplicableTradeTax', [
 					el('ram:TypeCode', 'VAT'),
 					el('ram:CategoryCode', line.vatCategory),
-					el('ram:RateApplicablePercent', percent(line.vatRate))
+					el('ram:RateApplicablePercent', notSubject ? '' : percent(line.vatRate))
 				]),
 				group('ram:SpecifiedTradeSettlementLineMonetarySummation', [
 					el('ram:LineTotalAmount', money(line.net))
@@ -289,7 +286,9 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 		postalAddress(issuer),
 		group('ram:URIUniversalCommunication', [el('ram:URIID', issuer.email, ' schemeID="EM"')]),
 		group('ram:SpecifiedTaxRegistration', [el('ram:ID', issuer.taxNumber, ' schemeID="FC"')]),
-		group('ram:SpecifiedTaxRegistration', [el('ram:ID', issuer.vatId, ' schemeID="VA"')])
+		group('ram:SpecifiedTaxRegistration', [
+			el('ram:ID', notSubject ? '' : issuer.vatId, ' schemeID="VA"')
+		])
 	]);
 
 	const buyer = group('ram:BuyerTradeParty', [
@@ -297,7 +296,9 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 		el('ram:Name', customer.name),
 		postalAddress(customer),
 		group('ram:URIUniversalCommunication', [el('ram:URIID', customer.email, ' schemeID="EM"')]),
-		group('ram:SpecifiedTaxRegistration', [el('ram:ID', customer.vatId, ' schemeID="VA"')])
+		group('ram:SpecifiedTaxRegistration', [
+			el('ram:ID', notSubject ? '' : customer.vatId, ' schemeID="VA"')
+		])
 	]);
 
 	const paymentMeans = credit
@@ -337,10 +338,10 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 		group('ram:ApplicableTradeTax', [
 			el('ram:CalculatedAmount', money(breakdown.tax)),
 			el('ram:TypeCode', 'VAT'),
-			el('ram:ExemptionReason', EXEMPTION[breakdown.category]?.reason),
+			el('ram:ExemptionReason', exemption?.reason),
 			el('ram:BasisAmount', money(breakdown.taxable)),
 			el('ram:CategoryCode', breakdown.category),
-			el('ram:ExemptionReasonCode', EXEMPTION[breakdown.category]?.code),
+			el('ram:ExemptionReasonCode', exemption?.code),
 			el('ram:RateApplicablePercent', percent(breakdown.rate))
 		])
 	);
@@ -400,6 +401,11 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 				buyer
 			]),
 			group('ram:ApplicableHeaderTradeDelivery', [
+				// BR-IC-12: an intra-Community supply says which country the goods
+				// went to; with BR-DE-10/11 the whole address: the customer's.
+				invoice.taxMode === 'intra-eu-supply'
+					? group('ram:ShipToTradeParty', [el('ram:Name', customer.name), postalAddress(customer)])
+					: '',
 				group('ram:ActualDeliverySupplyChainEvent', [
 					`<ram:OccurrenceDateTime>${date(invoice.deliveryDate)}</ram:OccurrenceDateTime>`
 				])
