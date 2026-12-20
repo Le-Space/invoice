@@ -38,7 +38,8 @@ describe('an XRechnung', () => {
 				basis: sign * BigInt(model.net),
 				tax: sign * BigInt(model.tax),
 				gross: sign * BigInt(model.gross),
-				due: sign * BigInt(model.due)
+				// Paid before it was written: nothing is due (BT-115), the gross is prepaid.
+				due: invoice.paidOn ? 0n : sign * BigInt(model.due)
 			});
 			// And the lines add up to that net.
 			const lines = texts(xml, 'ram:LineTotalAmount').slice(0, -1).map(units);

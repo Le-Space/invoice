@@ -13,6 +13,7 @@
  */
 
 import { dueDay } from './document.js';
+import { invoiceTotals, paidAtIssue } from './records.js';
 
 /**
  * @typedef {{ system: string, id: string }} PaymentReference
@@ -123,12 +124,34 @@ export function paymentState(total, paid) {
 	return got === owed ? 'paid' : 'overpaid';
 }
 
+/** How the payment an invoice was written after is named among the others. */
+export const PAID_AT_ISSUE = Object.freeze({ system: 'invoice', id: 'paid-at-issue' });
+
+/**
+ * Every payment of an issued invoice: the one it was written after, if it
+ * says it was already paid (all of its gross, on the day it names), then the
+ * payments other apps reported.
+ *
+ * @param {any} invoice
+ * @returns {Payment[]}
+ */
+export function settledPayments(invoice) {
+	const reported = Array.isArray(invoice?.payments) ? invoice.payments : [];
+	const paid = paidAtIssue(invoice);
+	if (!paid) return reported;
+	return [
+		{ paidOn: paid.on, units: invoiceTotals(invoice).gross, reference: PAID_AT_ISSUE },
+		...reported
+	];
+}
+
 /**
  * The day an issued invoice is due, or '' when it cannot be said.
  *
  * @param {{ issueDate?: string, paymentTermsDays?: number }} invoice
  */
 export function dueOn(invoice) {
+	if (paidAtIssue(invoice)) return '';
 	const days = Number(invoice?.paymentTermsDays);
 	if (!isDay(invoice?.issueDate) || !Number.isFinite(days) || days < 0) return '';
 	return dueDay(/** @type {string} */ (invoice.issueDate), days);
@@ -140,13 +163,16 @@ export function dueOn(invoice) {
  * it is not fully paid) or `open`. Overpaid counts as paid here; the figures
  * say by how much.
  *
- * @param {{ issueDate?: string, paymentTermsDays?: number, payments?: Payment[] }} invoice
+ * `total` is the gross: an invoice already paid when it was written counts
+ * that payment among the others (`settledPayments`).
+ *
+ * @param {{ issueDate?: string, paymentTermsDays?: number, payments?: Payment[], paidOn?: string }} invoice
  * @param {string | bigint} total
  * @param {string} today YYYY-MM-DD
  * @returns {{ status: 'paid' | 'partially-paid' | 'overdue' | 'open', paidOn: string | null }}
  */
 export function paymentStatus(invoice, total, today) {
-	const payments = invoice?.payments ?? [];
+	const payments = settledPayments(invoice);
 	const state = paymentState(total, paidUnits(payments));
 	if (state === 'paid' || state === 'overpaid') {
 		return { status: 'paid', paidOn: payments[payments.length - 1]?.paidOn ?? null };

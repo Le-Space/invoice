@@ -10,7 +10,7 @@ import {
 	requiredNoteCode,
 	upgradeInvoice
 } from '@le-space/invoice/records';
-import { paidUnits, paymentStatus } from '@le-space/invoice/payments';
+import { paidUnits, paymentStatus, settledPayments } from '@le-space/invoice/payments';
 import { withNetworkNotice } from '@le-space/invoice/template';
 import { nextNumberFor } from '@le-space/invoice/settings';
 import { setSetting } from './store/settings.js';
@@ -104,12 +104,16 @@ export function paymentOf(invoice, today) {
 	}
 	let total;
 	try {
-		total = BigInt(invoiceTotals(invoice).due);
+		total = BigInt(invoiceTotals(invoice).gross);
 	} catch {
 		return null;
 	}
 	if (total <= 0n) return null;
-	return { ...paymentStatus(invoice, total, today), total, paid: paidUnits(invoice.payments) };
+	return {
+		...paymentStatus(invoice, total, today),
+		total,
+		paid: paidUnits(settledPayments(invoice))
+	};
 }
 
 /** Today as YYYY-MM-DD, in the local time zone. */

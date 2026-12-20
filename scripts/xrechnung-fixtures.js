@@ -4,8 +4,8 @@
  *
  * One per case the app can produce: 19 %, 7 % with a discount line, 0 %,
  * reverse charge to another EU country, a small business under § 19 UStG, a
- * Storno, a public body with its Leitweg-ID, and an invoice in US dollars that
- * states its VAT in euros. Every name, address, number and account is
+ * Storno, a public body with its Leitweg-ID, an invoice in US dollars that
+ * states its VAT in euros, and an invoice written after it was paid. Every name, address, number and account is
  * invented; the IBAN is KoSIT's own test dummy.
  *
  *   node scripts/xrechnung-fixtures.js <directory>
@@ -205,6 +205,24 @@ export function fixtures() {
 				},
 				lines: [
 					emptyLine({ description: 'Lizenz', quantity: 5, unit: 'Stück', unitPrice: '19900' })
+				]
+			})
+		},
+		{
+			// Written after the money came in: BT-113 is the gross, nothing is due.
+			name: '13-already-paid',
+			invoice: issued('2026-00000-013', {
+				paidOn: '2026-10-18',
+				paidVia: 'Überweisung',
+				paidReference: 'TX-0000-EXAMPLE',
+				lines: [
+					emptyLine({
+						description: 'Hosting',
+						quantity: 3,
+						unit: 'Monat',
+						unitPrice: '4900',
+						vatRate: 19
+					})
 				]
 			})
 		}

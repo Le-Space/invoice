@@ -21,7 +21,7 @@
 import { VAT_CURRENCY } from './currency.js';
 import { dueDay } from './document.js';
 import { computeTotals } from './money.js';
-import { moneyUnit, upgradeInvoice, vatInEuroCents } from './records.js';
+import { moneyUnit, paidAtIssue, upgradeInvoice, vatInEuroCents } from './records.js';
 import { postalFromAddress, wantsXRechnung, xrechnungProblems } from './xrechnung-rules.js';
 
 /** BT-24: the specification an XRechnung 3.0 declares. */
@@ -233,7 +233,20 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 	const taxInEuroCents = vatInEuroCents(invoice, totals);
 	const issuer = invoice.issuer;
 	const customer = invoice.customer;
-	const due = dueDay(invoice.issueDate, invoice.paymentTermsDays ?? 0);
+	// Paid before it was written: all of the gross is prepaid (BT-113), nothing
+	// is due (BT-115), and the payment terms say when and how it was paid.
+	const paid = credit ? null : paidAtIssue(invoice);
+	const prepaid = paid ? totals.gross : '0';
+	const duePayable = (BigInt(totals.due) - BigInt(prepaid)).toString();
+	const paidText = paid
+		? [
+				`Bereits bezahlt am ${paid.on.split('-').reverse().join('.')}`,
+				paid.via ? ` per ${paid.via}` : '',
+				paid.reference ? `, Referenz ${paid.reference}` : '',
+				'.'
+			].join('')
+		: '';
+	const due = paid ? '' : dueDay(invoice.issueDate, invoice.paymentTermsDays ?? 0);
 
 	const lineItems = totals.lines.map((line, index) => {
 		const description = [line.subtitle, ...(line.details ?? [])]
@@ -292,27 +305,33 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 				el('ram:TypeCode', '1'),
 				el('ram:Information', `Erstattung zu Rechnung ${invoice.cancels}`)
 			])
-		: group('ram:SpecifiedTradeSettlementPaymentMeans', [
-				// 58 is a SEPA credit transfer, which carries euros only; 30 any other.
-				el('ram:TypeCode', currency === VAT_CURRENCY ? '58' : '30'),
-				group('ram:PayeePartyCreditorFinancialAccount', [
-					el(
-						'ram:IBANID',
-						String(issuer.bank?.iban ?? '')
-							.replace(/\s+/g, '')
-							.toUpperCase()
-					),
-					el('ram:AccountName', issuer.name)
-				]),
-				group('ram:PayeeSpecifiedCreditorFinancialInstitution', [
-					el(
-						'ram:BICID',
-						String(issuer.bank?.bic ?? '')
-							.replace(/\s+/g, '')
-							.toUpperCase()
-					)
+		: paid
+			? // Nothing left to pay, so no account to pay into: "not defined", and how it was paid.
+				group('ram:SpecifiedTradeSettlementPaymentMeans', [
+					el('ram:TypeCode', '1'),
+					el('ram:Information', paidText)
 				])
-			]);
+			: group('ram:SpecifiedTradeSettlementPaymentMeans', [
+					// 58 is a SEPA credit transfer, which carries euros only; 30 any other.
+					el('ram:TypeCode', currency === VAT_CURRENCY ? '58' : '30'),
+					group('ram:PayeePartyCreditorFinancialAccount', [
+						el(
+							'ram:IBANID',
+							String(issuer.bank?.iban ?? '')
+								.replace(/\s+/g, '')
+								.toUpperCase()
+						),
+						el('ram:AccountName', issuer.name)
+					]),
+					group('ram:PayeeSpecifiedCreditorFinancialInstitution', [
+						el(
+							'ram:BICID',
+							String(issuer.bank?.bic ?? '')
+								.replace(/\s+/g, '')
+								.toUpperCase()
+						)
+					])
+				]);
 
 	const taxes = totals.vatBreakdown.map((breakdown) =>
 		group('ram:ApplicableTradeTax', [
@@ -331,9 +350,11 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 			'ram:Description',
 			credit
 				? `Storno der Rechnung ${invoice.cancels}.`
-				: invoice.paymentTermsDays > 0
-					? `Zahlbar innerhalb von ${invoice.paymentTermsDays} Tagen ohne Abzug.`
-					: 'Zahlbar sofort ohne Abzug.'
+				: paid
+					? paidText
+					: invoice.paymentTermsDays > 0
+						? `Zahlbar innerhalb von ${invoice.paymentTermsDays} Tagen ohne Abzug.`
+						: 'Zahlbar sofort ohne Abzug.'
 		),
 		due ? `<ram:DueDateDateTime>${date(due)}</ram:DueDateDateTime>` : ''
 	]);
@@ -347,7 +368,8 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 			? ''
 			: el('ram:TaxTotalAmount', amount(taxInEuroCents, 2), ` currencyID="${VAT_CURRENCY}"`),
 		el('ram:GrandTotalAmount', money(totals.gross)),
-		el('ram:DuePayableAmount', money(totals.due))
+		paid ? el('ram:TotalPrepaidAmount', money(prepaid)) : '',
+		el('ram:DuePayableAmount', money(duePayable))
 	]);
 
 	return [
