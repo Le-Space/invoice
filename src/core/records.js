@@ -25,6 +25,7 @@ import { computeTotals, inEuroCents, parseRate, toUnits } from './money.js';
 import { CURRENCY_NETWORKS, defaultNetwork, paysOn } from './networks.js';
 import { PAY_TO, cryptoShown, payToAddress } from './payment-code.js';
 import { wantsXRechnung, xrechnungProblems } from './xrechnung-rules.js';
+import { requiredNoteCode, taxModeProblems } from './tax-modes.js';
 
 /**
  * Integer division rounding half away from zero, for rescaling a price.
@@ -59,7 +60,7 @@ export function moneyUnit(invoice) {
 /** Every invoice entry is keyed with this, so it is not read as a todo. */
 export const INVOICE_PREFIX = 'invoice/';
 
-/** @typedef {'standard' | 'kleinunternehmer' | 'reverse-charge'} TaxMode */
+/** @typedef {import('./tax-modes.js').TaxMode} TaxMode */
 /** @typedef {{ name: string, address: string, vatId?: string, email?: string, iban?: string }} Party */
 /**
  * Who the invoice is for. The customer number is theirs to keep or not: a
@@ -169,6 +170,8 @@ export function emptyDraft({ taxMode = 'standard', currency = 'EUR', customer, i
 		id: newInvoiceId(),
 		state: /** @type {'draft'} */ ('draft'),
 		taxMode,
+		/** The provision an `exempt` invoice is tax-exempt under, e.g. "§ 4 Nr. 21 UStG". */
+		taxExemption: '',
 		/** What every amount on this invoice is in (`currency.js`). */
 		currency,
 		/**
@@ -204,16 +207,7 @@ export function emptyDraft({ taxMode = 'standard', currency = 'EUR', customer, i
 	};
 }
 
-/**
- * The note an invoice must carry because of its tax mode, or null.
- *
- * @param {TaxMode} taxMode
- */
-export function requiredNoteCode(taxMode) {
-	if (taxMode === 'kleinunternehmer') return 'invoice.note.kleinunternehmer';
-	if (taxMode === 'reverse-charge') return 'invoice.note.reverseCharge';
-	return null;
-}
+export { requiredNoteCode };
 
 /**
  * What still stands in the way of issuing this draft.
@@ -240,10 +234,9 @@ export function draftProblems(draft, { issuer } = {}) {
 	if (!text(draft.customer?.address)) {
 		problems.push({ code: 'invoice.problem.customerAddress', field: 'customer.address' });
 	}
-	// §13b UStG only works towards a business that names its VAT id.
-	if (draft.taxMode === 'reverse-charge' && !text(draft.customer?.vatId)) {
-		problems.push({ code: 'invoice.problem.customerVatId', field: 'customer.vatId' });
-	}
+	// What the tax mode asks for: VAT ids, the customer's country, the reason
+	// of an exemption (`tax-modes.js`).
+	problems.push(...taxModeProblems(draft, { issuer }));
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(text(draft.issueDate))) {
 		problems.push({ code: 'invoice.problem.issueDate', field: 'issueDate' });
 	}

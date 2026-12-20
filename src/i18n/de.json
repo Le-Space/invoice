@@ -34,7 +34,8 @@
 			"customer": "Kunde",
 			"customerName": "Name",
 			"customerAddress": "Anschrift",
-			"customerVatId": "USt-IdNr. (bei Reverse-Charge nötig)",
+			"customerVatId": "USt-IdNr. (bei Reverse-Charge und innergemeinschaftlicher Lieferung nötig)",
+			"taxExemption": "Steuerbefreit nach",
 			"issueDate": "Rechnungsdatum",
 			"deliveryDate": "Leistungsdatum",
 			"taxMode": "Besteuerung",
@@ -61,7 +62,11 @@
 		"taxMode": {
 			"standard": "Regelbesteuerung",
 			"kleinunternehmer": "Kleinunternehmer (§ 19 UStG)",
-			"reverseCharge": "Reverse-Charge (§ 13b UStG)"
+			"reverseCharge": "Reverse-Charge (§ 13b UStG)",
+			"notTaxable": "Nicht im Inland steuerbar (§ 3a Abs. 2 UStG)",
+			"intraEuSupply": "Innergemeinschaftliche Lieferung (§ 4 Nr. 1 b UStG)",
+			"export": "Ausfuhrlieferung (§ 4 Nr. 1 a UStG)",
+			"exempt": "Steuerfrei nach § 4 UStG"
 		},
 		"totals": {
 			"net": "Zwischensumme netto",
@@ -73,6 +78,11 @@
 			"customerName": "Der Kunde braucht einen Namen.",
 			"customerAddress": "Der Kunde braucht eine Anschrift.",
 			"customerVatId": "Reverse-Charge geht nur mit der USt-IdNr. des Empfängers.",
+			"customerVatIdSupply": "Eine innergemeinschaftliche Lieferung braucht die USt-IdNr. des Empfängers (§ 14a Abs. 3 UStG).",
+			"issuerVatIdSupply": "Eine innergemeinschaftliche Lieferung braucht in den Einstellungen die USt-IdNr. des Ausstellers (§ 14a Abs. 3 UStG).",
+			"customerCountryEu": "Eine innergemeinschaftliche Lieferung geht an einen Kunden in einem anderen EU-Land: Ländercode des Kunden fehlt oder passt nicht.",
+			"customerCountryOutsideEu": "Diese Besteuerung gilt nur für einen Kunden außerhalb der EU: Ländercode des Kunden fehlt oder liegt in der EU.",
+			"taxExemption": "Eine steuerfreie Rechnung nennt die Vorschrift, nach der sie steuerfrei ist, z. B. § 4 Nr. 21 UStG.",
 			"issueDate": "Das Rechnungsdatum fehlt.",
 			"deliveryDate": "Das Leistungsdatum fehlt — § 14 Abs. 4 Nr. 6 UStG verlangt es.",
 			"noLines": "Eine Rechnung ohne Position geht nicht.",
@@ -103,7 +113,8 @@
 				"issuerCountry": "Für die XRechnung fehlt in den Einstellungen das Land als Ländercode, z. B. DE.",
 				"issuerAddressMismatch": "PLZ und Ort des Ausstellers stehen nicht in seiner Anschrift – die XRechnung und das PDF würden verschiedene Orte nennen.",
 				"issuerTaxId": "Für die XRechnung braucht der Aussteller eine USt-IdNr. oder eine Steuernummer (BR-DE-16).",
-				"issuerVatId": "Reverse-Charge als XRechnung braucht die USt-IdNr. des Ausstellers; eine Steuernummer reicht nicht.",
+				"issuerVatId": "Reverse-Charge, innergemeinschaftliche Lieferung und Ausfuhr als XRechnung brauchen die USt-IdNr. des Ausstellers; eine Steuernummer reicht nicht.",
+				"issuerRegister": "Eine nicht steuerbare Leistung als XRechnung nennt keine USt-IdNr.; der Aussteller braucht dann in den Einstellungen eine Registernummer (BR-O-02, BR-CO-26).",
 				"iban": "Für die XRechnung fehlt in den Einstellungen die IBAN (BR-DE-1).",
 				"buyerReference": "Für die XRechnung fehlt die Käuferreferenz – bei einer Behörde die Leitweg-ID (BR-DE-15).",
 				"customerEmail": "Für die XRechnung braucht der Kunde eine gültige E-Mail-Adresse.",
@@ -116,7 +127,11 @@
 		},
 		"note": {
 			"kleinunternehmer": "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.",
-			"reverseCharge": "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG)."
+			"reverseCharge": "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).",
+			"notTaxable": "Nicht im Inland steuerbare Leistung: Der Leistungsort liegt nach § 3a Abs. 2 UStG im Land des Leistungsempfängers.",
+			"intraEuSupply": "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b, § 6a UStG).",
+			"export": "Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a, § 6 UStG).",
+			"exempt": "Steuerfreie Leistung nach {reason}."
 		},
 		"settings": {
 			"heading": "Aussteller und Nummernkreis",

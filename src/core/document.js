@@ -299,8 +299,13 @@ export function documentModel(invoice, labels, { locale = 'de-DE' } = {}) {
 						.replace('{rate}', formatRate(invoice.eurRate.eurPerUnit))
 						.replace('{source}', String(invoice.eurRate.source))
 						.replace('{date}', formatDay(invoice.eurRate.date, locale)),
-		/** §19 UStG or §13b UStG, whichever the tax mode requires. */
-		note: invoice.noteCode ? labels[invoice.noteCode] : '',
+		/** The note the tax mode requires (`tax-modes.js`), with the provision of an exemption. */
+		note: invoice.noteCode
+			? String(labels[invoice.noteCode] ?? '').replace(
+					'{reason}',
+					String(invoice.taxExemption ?? '').trim()
+				)
+			: '',
 		netNote: (labels.netNote ?? '').replace('{currency}', currency),
 		/**
 		 * When the service was rendered, under the table rather than in the

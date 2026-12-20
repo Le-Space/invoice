@@ -4,8 +4,9 @@
  *
  * One per case the app can produce: 19 %, 7 % with a discount line, 0 %,
  * reverse charge to another EU country, a small business under § 19 UStG, a
- * Storno, a public body with its Leitweg-ID, and an invoice in US dollars that
- * states its VAT in euros. Every name, address, number and account is
+ * Storno, a public body with its Leitweg-ID, an invoice in US dollars that
+ * states its VAT in euros, a service not taxable in Germany (O), an
+ * intra-Community supply (K), an export (G) and an exemption under §4 (E). Every name, address, number and account is
  * invented; the IBAN is KoSIT's own test dummy.
  *
  *   node scripts/xrechnung-fixtures.js <directory>
@@ -205,6 +206,70 @@ export function fixtures() {
 				},
 				lines: [
 					emptyLine({ description: 'Lizenz', quantity: 5, unit: 'Stück', unitPrice: '19900' })
+				]
+			})
+		},
+		{
+			// §3a Abs. 2 UStG: a service to a business outside the EU, category O.
+			name: '09-not-taxable',
+			invoice: issued('2026-00000-009', {
+				taxMode: 'not-taxable',
+				customer: customer({
+					name: 'Beispiel Kunde AG',
+					address: 'Musterweg 5\n8000 Zürich\nSchweiz',
+					postcode: '8000',
+					city: 'Zürich',
+					country: 'CH',
+					vatId: 'CHE-123.456.789 MWST'
+				}),
+				lines: [
+					emptyLine({ description: 'Beratung', quantity: 8, unit: 'Stunde', unitPrice: '12000' })
+				]
+			})
+		},
+		{
+			// §4 Nr. 1 b, §6a UStG: goods to a business in another member state, K.
+			name: '10-intra-eu-supply',
+			invoice: issued('2026-00000-010', {
+				taxMode: 'intra-eu-supply',
+				customer: customer({
+					name: 'Muster Handels GmbH',
+					address: 'Probegasse 3\n1010 Wien\nÖsterreich',
+					postcode: '1010',
+					city: 'Wien',
+					country: 'AT',
+					vatId: 'ATU12345678'
+				}),
+				lines: [
+					emptyLine({ description: 'Server', quantity: 2, unit: 'Stück', unitPrice: '189000' })
+				]
+			})
+		},
+		{
+			// §4 Nr. 1 a, §6 UStG: goods delivered outside the EU, G.
+			name: '11-export',
+			invoice: issued('2026-00000-011', {
+				taxMode: 'export',
+				customer: customer({
+					name: 'Example Hardware Inc.',
+					address: '100 Sample Street\nSpringfield, IL 62701\nUSA',
+					postcode: '62701',
+					city: 'Springfield',
+					country: 'US'
+				}),
+				lines: [
+					emptyLine({ description: 'Netzteil', quantity: 10, unit: 'Stück', unitPrice: '4500' })
+				]
+			})
+		},
+		{
+			// Exempt under another number of §4 UStG, which the invoice names: E.
+			name: '12-exempt-section-4',
+			invoice: issued('2026-00000-012', {
+				taxMode: 'exempt',
+				taxExemption: '§ 4 Nr. 21 UStG',
+				lines: [
+					emptyLine({ description: 'Schulung', quantity: 1, unit: 'Tag', unitPrice: '80000' })
 				]
 			})
 		}

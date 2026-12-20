@@ -559,7 +559,11 @@ export default {
 			taxModes: {
 				standard: 'Regelbesteuerung',
 				kleinunternehmer: 'Kleinunternehmer (§ 19 UStG)',
-				'reverse-charge': 'Reverse Charge (§ 13b UStG)'
+				'reverse-charge': 'Reverse Charge (§ 13b UStG)',
+				'not-taxable': 'Nicht im Inland steuerbar (§ 3a Abs. 2 UStG, Kunde außerhalb der EU)',
+				'intra-eu-supply': 'Innergemeinschaftliche Lieferung (§ 4 Nr. 1 b UStG)',
+				export: 'Ausfuhrlieferung (§ 4 Nr. 1 a UStG)',
+				exempt: 'Steuerfrei nach § 4 UStG (Vorschrift angeben)'
 			}
 		}
 	}
