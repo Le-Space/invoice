@@ -291,7 +291,8 @@
 		"needsListAction": "Zu den Listen",
 		"needsListHint": "Unter „Listen“ → „{action}“. Die Rechnungen liegen dann in derselben Liste wie deren Aufgaben.",
 		"warning": {
-			"decimals": "Dieser Entwurf wurde mit anderen Nachkommastellen geschrieben, als die Währung heute hat. Die Preise gelten so, wie sie geschrieben wurden – bitte vor dem Ausstellen prüfen."
+			"decimals": "Dieser Entwurf wurde mit anderen Nachkommastellen geschrieben, als die Währung heute hat. Die Preise gelten so, wie sie geschrieben wurden – bitte vor dem Ausstellen prüfen.",
+			"paidAmount": "Der Gesamtbetrag weicht vom Betrag ab, der laut der vorschlagenden App eingegangen ist. Die Rechnung bestätigt den ganzen Gesamtbetrag als bezahlt – bitte Preise oder Besteuerung prüfen."
 		},
 		"cryptoLine": {
 			"subtitle": "{quantity} {asset} zu {rate} € je {asset} ({source}, {date})",
