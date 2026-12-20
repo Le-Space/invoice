@@ -26,6 +26,7 @@ import { CURRENCY_NETWORKS, defaultNetwork, paysOn } from './networks.js';
 import { PAY_TO, cryptoShown, payToAddress } from './payment-code.js';
 import { wantsXRechnung, xrechnungProblems } from './xrechnung-rules.js';
 import { requiredNoteCode, taxModeProblems } from './tax-modes.js';
+import { LAYOUT, invoiceLanguage } from './presentation.js';
 
 /**
  * Integer division rounding half away from zero, for rescaling a price.
@@ -209,6 +210,8 @@ export function emptyDraft({ taxMode = 'standard', currency = 'EUR', customer, i
 		paidOn: '',
 		paidVia: '',
 		paidReference: '',
+		/** 'de', 'en', or '' for the customer's (`invoiceLanguage`). */
+		language: '',
 		notes: '',
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString()
@@ -588,6 +591,9 @@ export function issue(
 		template,
 		lines: draft.lines.map((line) => ({ ...line, details: [...(line.details ?? [])] })),
 		noteCode: requiredNoteCode(draft.taxMode),
+		// The language and the layout, frozen like the wording (`presentation.js`).
+		language: invoiceLanguage(draft),
+		layout: LAYOUT,
 		totals: {
 			net,
 			tax,
@@ -645,6 +651,8 @@ export function cancellationFor(issued, { issueDate = isoDay() } = {}) {
 		deliveryDate: issued.deliveryDate,
 		paymentTermsDays: issued.paymentTermsDays,
 		cancels: issued.number,
+		// A Storno speaks the language of the invoice it takes back.
+		language: invoiceLanguage(issued),
 		lines: upgradeInvoice(issued).lines.map((/** @type {InvoiceLine} */ line) => ({
 			...line,
 			quantity: -line.quantity

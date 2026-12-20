@@ -86,6 +86,57 @@ const NETWORK_NOTICE = {
 	en: 'Payable in **{{currency}}** on the **{{network}}** network – a payment on any other network does not reach us.'
 };
 
+/**
+ * The letter an invoice gets when nobody wrote one: a greeting, one sentence
+ * that says what follows, and a closing with the contact person or the
+ * company. A Storno says what it takes back instead.
+ */
+const DEFAULT_LETTER = {
+	de: {
+		intro:
+			'Sehr geehrte Damen und Herren,\n\nvielen Dank für Ihren Auftrag. Wir berechnen Ihnen die folgenden Leistungen:',
+		cancellation:
+			'Sehr geehrte Damen und Herren,\n\nhiermit stornieren wir die Rechnung {{storniert}} in voller Höhe.',
+		closing:
+			'Bei Fragen zu dieser Rechnung sind wir gern für Sie da.\n\nMit freundlichen Grüßen\n{{absender}}'
+	},
+	en: {
+		intro:
+			'Dear Sir or Madam,\n\nThank you for your order. We are pleased to invoice you for the following:',
+		cancellation: 'Dear Sir or Madam,\n\nWe hereby cancel invoice {{cancels}} in full.',
+		closing:
+			'If you have any questions about this invoice, please do not hesitate to contact us.\n\nKind regards\n{{sender}}'
+	}
+};
+
+/**
+ * The letter of an invoice nobody wrote one for, in its language.
+ *
+ * @param {'de' | 'en'} language
+ * @param {{ cancels?: string | null, issuer?: any }} invoice
+ * @returns {string} a template, as `parseTemplate` reads it
+ */
+export function defaultTemplate(language, invoice) {
+	const letter = DEFAULT_LETTER[language] ?? DEFAULT_LETTER.de;
+	const headings = BLOCK_HEADINGS[language] ?? BLOCK_HEADINGS.de;
+	const sender =
+		String(invoice?.issuer?.contactName ?? '').trim() || String(invoice?.issuer?.name ?? '').trim();
+	const fill = (/** @type {string} */ text) =>
+		text
+			.replace(/\{\{(storniert|cancels)\}\}/g, String(invoice?.cancels ?? ''))
+			.replace(/\{\{(absender|sender)\}\}/g, sender);
+	return [
+		`## ${headings.intro}`,
+		'',
+		fill(invoice?.cancels ? letter.cancellation : letter.intro),
+		'',
+		`## ${headings.closing}`,
+		'',
+		fill(letter.closing).trimEnd(),
+		''
+	].join('\n');
+}
+
 /** The headings a template is written back with. */
 const BLOCK_HEADINGS = {
 	de: { intro: 'Anschreiben', closing: 'Schluss' },
@@ -310,14 +361,22 @@ export function fillPlaceholders(text, context) {
  * @returns {{ kind: 'paragraph' | 'bullet', runs: { text: string, bold: boolean }[] }[]}
  */
 export function renderBlock(markdown) {
-	/** @type {{ kind: 'paragraph' | 'bullet', runs: { text: string, bold: boolean }[] }[]} */
+	/** @type {{ kind: 'paragraph' | 'bullet', runs: { text: string, bold: boolean }[], gap?: true }[]} */
 	const out = [];
 	/** @type {string[]} */
 	let paragraph = [];
+	// A blank line before the next item: it starts a new paragraph, and a
+	// renderer that keeps the space (layout 2) sets it apart.
+	let blank = false;
+	/** @param {{ kind: 'paragraph' | 'bullet', runs: { text: string, bold: boolean }[] }} item */
+	const push = (item) => {
+		out.push(blank && out.length > 0 ? { ...item, gap: true } : item);
+		blank = false;
+	};
 
 	const flush = () => {
 		const text = paragraph.join(' ').trim();
-		if (text) out.push({ kind: 'paragraph', runs: inlineRuns(text) });
+		if (text) push({ kind: 'paragraph', runs: inlineRuns(text) });
 		paragraph = [];
 	};
 
@@ -325,11 +384,12 @@ export function renderBlock(markdown) {
 		const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
 		if (bullet) {
 			flush();
-			out.push({ kind: 'bullet', runs: inlineRuns(bullet[1]) });
+			push({ kind: 'bullet', runs: inlineRuns(bullet[1]) });
 			continue;
 		}
 		if (line.trim() === '') {
 			flush();
+			blank = true;
 			continue;
 		}
 		// A line break somebody typed is a line break. Strict Markdown would

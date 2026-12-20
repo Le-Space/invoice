@@ -423,6 +423,9 @@ export default {
 				state: 'Stand'
 			},
 			editor: {
+				language: 'Rechnungssprache',
+				languageAuto: 'Nach Land des Kunden ({language})',
+				languages: { de: 'Deutsch', en: 'Englisch' },
 				proposedBy:
 					'Diesen Entwurf hat {app} vorgeschlagen. Prüfe und ergänze ihn – Kunde, Besteuerung, Leistungsdatum –, bevor du ihn ausstellst; erst dann bekommt er eine Nummer.',
 				back: '← Alle Rechnungen',

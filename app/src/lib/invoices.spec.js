@@ -20,6 +20,7 @@ import {
 	today,
 	updatePayments
 } from './invoices.js';
+import { invoiceLabels } from './invoice-labels.js';
 
 /** A collection that keeps records in memory, the way store/repository.js does. */
 function memoryCollection() {
@@ -78,7 +79,9 @@ describe('the invoice actions', () => {
 		expect(issued.state).toBe('issued');
 		expect(issued.id).toBe(draft.id);
 		expect(issued.number).toMatch(/^2026-\d{5}-001$/);
-		// Without a letter of its own, the sentence on currency and network is the letter.
+		// Without a letter of its own, the default letter, with the sentence on
+		// currency and network at the end of it.
+		expect(issued.template).toMatch(/^## Anschreiben\n\nSehr geehrte Damen und Herren,/);
 		expect(issued.template).toContain('im Netzwerk **{{netzwerk}}**');
 		await expect(saveDraft(store, { ...issued, notes: 'changed' })).rejects.toThrow(
 			/not rewritten/
@@ -97,6 +100,29 @@ describe('the invoice actions', () => {
 			now
 		});
 		expect(next.number).toMatch(/-002$/);
+	});
+
+	it('issue a draft for a customer abroad in English, and freeze it so', async () => {
+		const draft = await createDraft(store, settings);
+		const issued = await issueDraft(store, {
+			draft: await saveDraft(store, {
+				...draft,
+				customer: { ...customer, country: 'US' },
+				lines: [emptyLine({ description: 'Consulting', unitPrice: '10000' })]
+			}),
+			settings,
+			did: DID,
+			invoices: [],
+			now: new Date('2026-09-26T10:00:00Z')
+		});
+		expect(issued).toMatchObject({ language: 'en', layout: 2 });
+		expect(issued.template).toMatch(/^## Letter\n\nDear Sir or Madam,/);
+		const labels = invoiceLabels(issued);
+		expect(documentModel(issued, labels).heading).toBe(`Invoice No. ${issued.number}`);
+		// Chosen in the draft, the language wins over the country.
+		expect(invoiceLabels({ ...draft, language: 'de', customer: { country: 'US' } }).title).toBe(
+			'Rechnung'
+		);
 	});
 
 	it('issue with the settings’ letter, and add the network to it only when paid on a chain', async () => {

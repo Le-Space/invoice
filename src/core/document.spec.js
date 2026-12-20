@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { documentModel, dueDay, formatDay, formatIban } from './document.js';
-import { emptyDraft, emptyLine, issue } from './records.js';
+import { emptyDraft, emptyLine, issue as issueInvoice } from './records.js';
+
+/**
+ * Most of this file describes layout 1, the one every invoice issued before
+ * layout 2 is still drawn in (`presentation.js`); `describe('layout 2')` at
+ * the end describes the current one.
+ *
+ * @param {Parameters<typeof issueInvoice>} args
+ */
+const issue = (...args) => ({ ...issueInvoice(...args), layout: 1 });
 
 const LABELS = {
 	title: 'Rechnung',
@@ -53,6 +62,11 @@ const LABELS = {
 	paymentTerms:
 		'Bitte überweisen Sie {amount} bis zum {date} und geben Sie die Rechnungsnummer {number} als Verwendungszweck an.',
 	paymentOnReceipt: 'Zahlbar sofort nach Erhalt.',
+	paymentTermsAccount:
+		'Bitte überweisen Sie {amount} bis zum {date} auf das folgende Konto und geben Sie die Rechnungsnummer {number} als Verwendungszweck an:',
+	numberPrefix: 'Nr.',
+	contact: 'Ansprechpartner',
+	registerNumber: 'Registernummer:',
 	draftMark: 'Entwurf – keine gültige Rechnung',
 	'invoice.note.kleinunternehmer': 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.',
 	'invoice.note.reverseCharge': 'Steuerschuldnerschaft des Leistungsempfängers.'
@@ -327,11 +341,12 @@ describe('the footer', () => {
 			currency: 'BTC',
 			network: 'bitcoin'
 		};
-		expect(documentModel(draft, LABELS).footer[3]).toEqual([
+		// A draft is drawn in layout 2: the addresses are the foot's one line.
+		expect(documentModel(draft, LABELS).footer.at(-1)).toEqual([
 			{ label: 'Bitcoin:', value: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' }
 		]);
 		const usdc = { ...draft, currency: 'USDC', network: 'base' };
-		expect(documentModel(usdc, LABELS).footer[3]).toEqual([
+		expect(documentModel(usdc, LABELS).footer.at(-1)).toEqual([
 			{ label: 'Ethereum:', value: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed' }
 		]);
 	});

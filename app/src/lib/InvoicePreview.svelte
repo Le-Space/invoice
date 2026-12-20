@@ -48,7 +48,7 @@
 
 		<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 			<h2 class="text-base font-semibold text-heading">
-				{m.title}{m.number ? `: ${m.number}` : ''}
+				{m.layout >= 2 ? m.heading : `${m.title}${m.number ? `: ${m.number}` : ''}`}
 			</h2>
 			{#if m.draft}
 				<span class="font-medium text-danger" data-testid="preview-draft-mark">{m.draft}</span>
@@ -130,6 +130,14 @@
 
 		<div class="space-y-1">
 			<p>{m.payment}</p>
+			{#if m.account.length > 0}
+				<dl class="grid grid-cols-[auto_1fr] gap-x-3 text-xs" data-testid="preview-account">
+					{#each m.account as row (row.label)}
+						<dt class="text-faint">{row.label}</dt>
+						<dd class="font-medium">{row.value}</dd>
+					{/each}
+				</dl>
+			{/if}
 			{#if m.payCode}
 				<p class="text-xs">{m.payCode.caption}</p>
 				<p class="text-xs break-all text-faint">{m.payCode.address}</p>

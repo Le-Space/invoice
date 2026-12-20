@@ -11,7 +11,8 @@ import {
 	upgradeInvoice
 } from '@le-space/invoice/records';
 import { paidUnits, paymentStatus, settledPayments } from '@le-space/invoice/payments';
-import { withNetworkNotice } from '@le-space/invoice/template';
+import { defaultTemplate, withNetworkNotice } from '@le-space/invoice/template';
+import { invoiceLanguage } from '@le-space/invoice/presentation';
 import { nextNumberFor } from '@le-space/invoice/settings';
 import { setSetting } from './store/settings.js';
 import { PayoutError, paymentPageRequest } from './payout.js';
@@ -150,7 +151,7 @@ export function today(date = new Date()) {
  *
  * @param {Store} store
  * @param {{
- *   draft: any, settings: any, did: string, invoices: any[], now?: Date, language?: 'de' | 'en',
+ *   draft: any, settings: any, did: string, invoices: any[], now?: Date,
  *   payout?: import('./payout.js').PayoutClient | null,
  *   closePaymentPage?: ((page: { service: string, token: string }) => Promise<unknown>) | null,
  *   onPayoutWarning?: (warning: PayoutWarning) => void
@@ -164,7 +165,6 @@ export async function issueDraft(
 		did,
 		invoices,
 		now = new Date(),
-		language = 'de',
 		payout = null,
 		closePaymentPage = null,
 		onPayoutWarning = () => {}
@@ -182,7 +182,7 @@ export async function issueDraft(
 		issuer: settings.issuer,
 		issuedBy: did,
 		issuedAt: now.toISOString(),
-		template: issuingTemplate(upgraded, settings, language)
+		template: issuingTemplate(upgraded, settings)
 	});
 	const request = payout ? paymentPageRequest(issued, number) : null;
 	/** @type {{ url: string, token: string, service: string } | null} */
@@ -241,15 +241,20 @@ export async function closeCancelledPaymentPage(invoice, closePaymentPage) {
 }
 
 /**
- * The wording a draft is issued with: the settings' template, with the
- * sentence on currency and network when it is paid on a chain.
+ * The wording a draft is issued with, in the invoice's language
+ * (`invoiceLanguage`): the settings' template, or the default letter where
+ * the settings have none, with the sentence on currency and network when it
+ * is paid on a chain.
  *
  * @param {any} draft upgraded
  * @param {any} settings
- * @param {'de' | 'en'} language
  */
-function issuingTemplate(draft, settings, language) {
-	return withNetworkNotice(settings?.template ?? '', draft, { language });
+function issuingTemplate(draft, settings) {
+	const language = invoiceLanguage(draft);
+	const own = String(settings?.template ?? '');
+	const template =
+		own.trim() === '' ? defaultTemplate(language, { ...draft, issuer: settings?.issuer }) : own;
+	return withNetworkNotice(template, draft, { language });
 }
 
 /**
@@ -260,16 +265,15 @@ function issuingTemplate(draft, settings, language) {
  *
  * @param {any} draft
  * @param {any} settings
- * @param {{ language?: 'de' | 'en' }} [options]
  */
-export function draftPreview(draft, settings, { language = 'de' } = {}) {
+export function draftPreview(draft, settings) {
 	const upgraded = upgradeInvoice(draft);
 	return {
 		...upgraded,
 		state: 'draft',
 		number: '',
 		issuer: settings?.issuer ?? {},
-		template: issuingTemplate(upgraded, settings, language),
+		template: issuingTemplate(upgraded, settings),
 		noteCode: requiredNoteCode(upgraded.taxMode),
 		// Issuing will register it with the payout service: the preview says
 		// so, without a link, which only the service gives.
