@@ -14,6 +14,7 @@
 // new backup keys, the same books, and no prompt, since B unlocked them.
 import { test, expect } from '@playwright/test';
 import { recordCeremonies, takeCeremonies } from './webauthn.js';
+import { unfold } from './fold.js';
 
 const ETH = '0x0000000000000000000000000000000000000001';
 const KEY = {
@@ -84,6 +85,7 @@ test('a second key opens and writes the books, and the first can go', async ({ p
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'krypto');
 	await page.getByTestId('crypto-eth').fill(ETH);
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status')).toContainText('Gespeichert');

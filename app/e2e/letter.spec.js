@@ -3,6 +3,7 @@
 // it would, and its PDF says on its face that it is a draft.
 import { test, expect } from '@playwright/test';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 test('a letter written in the settings, seen in the preview of a draft and its PDF', async ({
 	page
@@ -28,6 +29,7 @@ test('a letter written in the settings, seen in the preview of a draft and its P
 	await page.getByTestId('template-reset').click();
 	await expect(preview).toContainText('vielen Dank für Ihren Auftrag');
 	await expect(page.getByTestId('template-warnings')).toContainText('aussteller.geschaeftsfuehrer');
+	await unfold(page, 'handelsregister');
 	await page.getByTestId('issuer-managing-director').fill('Erika Mustermann');
 	await expect(preview).toContainText('Erika Mustermann');
 	await expect(page.getByTestId('template-warnings')).toHaveCount(0);

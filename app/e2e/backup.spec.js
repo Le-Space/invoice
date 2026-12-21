@@ -10,6 +10,7 @@ import { readAppBackupHeader } from '@le-space/orbitdb-storage-bridge/app-backup
 import { toChecksumAddress } from '../src/lib/aleph-signer.js';
 import { startFakeAleph } from './fake-aleph.js';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 /** The paying account: made up. */
 const OWNER = toChecksumAddress(`0x${'5e'.repeat(20)}`);
@@ -60,6 +61,7 @@ test('"Jetzt sichern": built and uploaded in the browser, kept by a STORE it sig
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill(ISSUER);
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'krypto');
 	await page.getByTestId('crypto-eth').fill('0x0000000000000000000000000000000000000001');
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status').first()).toContainText('Gespeichert');

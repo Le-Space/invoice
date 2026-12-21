@@ -77,7 +77,7 @@
 
 <section
 	id="sicherung"
-	class="space-y-3 rounded-lg border border-border bg-surface p-4"
+	class="scroll-mt-14 space-y-3 rounded-lg border border-border bg-surface p-4 lg:scroll-mt-4"
 	data-testid="backup"
 >
 	<h2 class="text-sm font-medium text-heading">{t('backup.heading')}</h2>

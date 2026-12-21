@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 test('an XRechnung: refused until the customer has what it needs, then downloaded', async ({
 	page
@@ -19,6 +20,7 @@ test('an XRechnung: refused until the customer has what it needs, then downloade
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting GmbH');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'xrechnung');
 	await page.getByTestId('issuer-postcode').focus();
 	await expect(page.getByTestId('issuer-postcode')).toHaveValue('12345');
 	await expect(page.getByTestId('issuer-city')).toHaveValue('Musterstadt');

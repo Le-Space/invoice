@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createConsumer } from '@le-space/ucep';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 import { relayAddr, startConsumerNode } from './relay.js';
 import { everythingStoredAsText, spellings } from './storage-scan.js';
 import { parseInvitation } from '@le-space/ucep';
@@ -45,6 +46,7 @@ test('a paired app gets an Eigenbeleg through the relay, a stranger does not', a
 		await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 		await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
 		// What an XRechnung needs of the issuer, made up; post code and city come from the address.
+		await unfold(page, 'xrechnung');
 		await page.getByTestId('issuer-postcode').focus();
 		await expect(page.getByTestId('issuer-city')).toHaveValue('Musterstadt');
 		await page.getByTestId('issuer-contact').fill('Erika Mustermann');

@@ -555,7 +555,24 @@ export default {
 			},
 			settings: {
 				heading: 'Einstellungen',
+				nav: 'Abschnitte der Einstellungen',
+				chapterCompany: 'Unternehmen',
+				chapterCompanyHint: 'Wer die Rechnung stellt. Steht auf jeder Rechnung.',
+				chapterPayment: 'Zahlung',
+				chapterPaymentHint: 'Wohin deine Kunden zahlen.',
+				chapterInvoices: 'Neue Rechnungen',
+				chapterInvoicesHint: 'Was eine neue Rechnung mitbringt.',
+				chapterSecurity: 'Schlüssel & Sicherung',
+				chapterSecurityHint: 'Wirkt sofort – hier gibt es nichts zu speichern.',
+				optional: 'optional',
+				foldEmpty: 'leer – zum Ausfüllen aufklappen',
+				foldOff: 'aus – zum Einschalten aufklappen',
+				foldFilled: 'ausgefüllt – zum Ansehen aufklappen',
+				registerOnly: 'nur für eingetragene Firmen',
+				eInvoiceOnly: 'nur für E-Rechnungen',
 				issuer: 'Aussteller',
+				issuerHint:
+					'Name und Anschrift braucht jede Rechnung, dazu die Steuernummer oder die USt-IdNr. (§ 14 UStG).',
 				name: 'Name',
 				address: 'Anschrift',
 				vatId: 'USt-IdNr.',
@@ -569,12 +586,14 @@ export default {
 				contactName: 'Ansprechpartner',
 				postcode: 'PLZ',
 				city: 'Ort',
-				country: 'Land (Ländercode, z. B. DE)',
+				country: 'Land',
+				countryHint: 'Ländercode mit zwei Buchstaben, z. B. DE',
 				bank: 'Bank',
 				bankName: 'Name der Bank',
 				iban: 'IBAN',
 				bic: 'BIC',
 				crypto: 'Adressen für Krypto-Zahlungen',
+				cryptoShort: 'Krypto-Adressen',
 				cryptoHint:
 					'An diese Adressen wird eine Krypto-Rechnung gezahlt. Die Ethereum-Adresse gilt auch für POL und USDC, auf jeder EVM-Chain.',
 				btc: 'Bitcoin',
@@ -588,7 +607,7 @@ export default {
 				payoutOriginInvalid: 'Keine gültige Adresse (https://…)',
 				payoutAddress:
 					'Die Bücher melden sich mit diesem Schlüssel an; der Betreiber des Dienstes muss ihn freischalten:',
-				defaults: 'Voreinstellungen',
+				defaults: 'Vorgaben',
 				units: 'Einheiten',
 				unitsHint:
 					'Die Einheiten, in denen du Positionen zählst. Im Editor werden sie vorgeschlagen; eine andere kannst du dort trotzdem eintippen.',
@@ -606,7 +625,13 @@ export default {
 				templateEmpty:
 					'In den Einstellungen noch leer: {names}. Ohne Angabe bleibt der Platzhalter so auf der Rechnung stehen.',
 				save: 'Speichern',
-				saved: 'Gespeichert'
+				saved: 'Gespeichert',
+				unsaved: 'Ungespeicherte Änderungen',
+				unchanged: 'Keine Änderungen',
+				discard: 'Verwerfen',
+				discardConfirm: 'Alle ungespeicherten Änderungen in den Einstellungen verwerfen?',
+				leaveConfirm:
+					'Die Einstellungen haben ungespeicherte Änderungen. Die Seite trotzdem verlassen?'
 			},
 			taxModes: {
 				standard: 'Regelbesteuerung',

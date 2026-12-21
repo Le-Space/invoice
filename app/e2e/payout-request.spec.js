@@ -7,6 +7,7 @@ import { test, expect } from '@playwright/test';
 
 import { startFakePayout } from './fake-payout.js';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 /** The app's origin, as playwright.config.js serves it. */
 const APP = `http://localhost:${Number(process.env.E2E_PORT || 4491)}`;
@@ -32,6 +33,7 @@ test('the settings show what waits at the payout service and ask for the transfe
 	await expect(page.getByTestId('own-did')).toBeVisible();
 
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
+	await unfold(page, 'bitcoin-zahlung');
 	const section = page.getByTestId('payout-settings');
 	const box = section.getByTestId('payout-request-box');
 	// Off until "Auch in Bitcoin zahlbar" is saved: nothing to ask a service for.

@@ -4,6 +4,7 @@
 // The share sheet and the mail client are stubbed in the page: nothing leaves.
 import { test, expect } from '@playwright/test';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 test('share an XRechnung invoice: share sheet, or download and mail', async ({ page }) => {
 	await page.addInitScript(() => {
@@ -46,6 +47,7 @@ test('share an XRechnung invoice: share sheet, or download and mail', async ({ p
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting GmbH');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'xrechnung');
 	await page.getByTestId('issuer-postcode').focus();
 	await expect(page.getByTestId('issuer-postcode')).toHaveValue('12345');
 	await page.getByTestId('issuer-contact').fill('Erika Mustermann');
