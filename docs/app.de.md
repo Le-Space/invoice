@@ -45,6 +45,15 @@ Mit **„Auch in Bitcoin zahlbar“** (Einstellungen → Zahlung in Bitcoin) kan
 
 Jede Anfrage ist unterschrieben wie die Anfragen der Apps an credits: EIP-191 `personal_sign` über `ls-credits/v1`, Methode, Pfad, Produkt `payout`, Adresse und Zeit in Sekunden, mit dem secp256k1-Schlüssel der Bücher aus dem Tresor (dem, der auch eine Sicherung unterschreibt). Die Einstellungen zeigen seine Adresse; der Betreiber des Dienstes schaltet sie frei. Die Unterschrift deckt den Inhalt nicht, und der Dienst nimmt je Adresse und Sekunde nur eine Unterschrift; die App schickt deshalb nie zwei Anfragen in derselben Sekunde (`app/src/lib/payout.js`). Zahlungen kommen wie bisher: Belege sieht die Bitcoin-Zahlung und meldet sie mit `record-payment`.
 
+### Auszahlung auf Anforderung
+
+Was in Bitcoin bezahlt wurde, hält der Dienst in Euro. Sein Betreiber legt fest, ob er sie von selbst auf das bei ihm hinterlegte Bankkonto überweist (nach jeder Zahlung oder einmal am Tag) oder erst auf Anforderung. Unter dem Schlüssel hat der Kasten dafür zwei Knöpfe:
+
+- **„Stand abrufen“** fragt den Dienst, was auf die Überweisung wartet und aus wie vielen Verkäufen, was unterwegs zur Bank ist und was zuletzt überwiesen wurde. Vor dem Klick wird nichts gefragt.
+- **„Jetzt überweisen“** bittet den Dienst nach einer Rückfrage, das Wartende in einer Überweisung zu schicken. Die Anfrage hat keinen Inhalt: keinen Betrag, kein Konto. Der Dienst überweist, was wartet, auf das eine Konto, das er kennt, bei seinem nächsten Lauf und innerhalb seines eigenen Tageslimits; was das Limit übrig lässt, bleibt für die nächste Anforderung.
+
+Die zwei Anfragen (`GET` und `POST /v1/payout/withdrawals`) sind unterschrieben wie die anderen, mit demselben Schlüssel. Anfordern ist beim Dienst ein eigenes Recht neben dem Anmelden von Rechnungen: Ein Schlüssel, der nur Rechnungen anmeldet, wird abgelehnt, und die Seite sagt das. Sie sagt auch, wenn nichts wartet, wenn das Tageslimit ausgeschöpft ist, wenn der Dienst angehalten oder nicht erreichbar ist und wenn eine Überweisung fehlgeschlagen ist. Der Block erscheint, solange „Auch in Bitcoin zahlbar“ in den gespeicherten Einstellungen an ist, und spricht mit dem Dienst, den sie nennen; solange der Kasten ungespeicherte Änderungen hat, warten seine Knöpfe. Eine Anforderung ohne Antwort kann trotzdem angekommen sein; die Seite behauptet deshalb weder das eine noch das andere und verweist auf „Stand abrufen“. Die App führt kein Buch über Überweisungen; Beträge sind durchgehend ganze Cent.
+
 ## Passkeys und der Tresor der Bücher
 
 Ein Passkey öffnet die App. Seine PRF-Antwort öffnet den Tresor der Bücher, und darin liegen:

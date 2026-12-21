@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+- Paying out on request (#105): in the settings, under "Zahlung in Bitcoin", "Stand abrufen" asks the payout service what waits to be paid out, what is on its way to the bank and what went last, and "Jetzt überweisen" asks it to send what waits in one transfer to the bank account it has on file. The request names no amount and no destination. Asking is a permission of its own at the service, beside registering invoices; the app says so when the key lacks it, and says when nothing waits, when the service's limit for the day is used up, when it is stopped or cannot be reached. Nothing is asked before somebody clicks.
+
 ## [0.4.0] – 2026-12-20
 
 - A euro invoice can also be paid in Bitcoin ("Auch in Bitcoin zahlbar" in the settings, with the payout service's address). Issuing registers the invoice with the service — number, amount due, due date and a random token, nothing about the customer — and freezes the link to its payment page into the invoice. The PDF shows the link, clickable, and a QR code beside the GiroCode; a Storno closes the page. If the service cannot be reached, the invoice is issued without the link and the page says so; the bank transfer always works. Invoices without a link print byte for byte as before.

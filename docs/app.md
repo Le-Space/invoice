@@ -45,6 +45,15 @@ With **"Auch in Bitcoin zahlbar"** on (Einstellungen → Zahlung in Bitcoin), a 
 
 Every request is signed like the apps' requests to credits: EIP-191 `personal_sign` over `ls-credits/v1`, method, path, product `payout`, address and time in seconds, by the books' secp256k1 key from the vault (the key a backup is signed with). The settings show that key's address: the service's operator allows it. The signature does not cover the body, and the service takes one signature per address and second, so the app never sends two requests in the same second (`app/src/lib/payout.js`). Payments are reported as before: Belege sees the Bitcoin payment and reports it with `record-payment`.
 
+### Paying out on request
+
+What was paid in Bitcoin the service holds in euros. Its operator sets whether it sends them to the bank account it has on file by itself (after every payment, or once a day) or only when asked. Below the key, the box has two buttons for that:
+
+- **"Stand abrufen"** asks the service what waits to be paid out and from how many sales, what is on its way to the bank, and the last transfer. Nothing is asked before somebody clicks.
+- **"Jetzt überweisen"** asks the service, after a confirmation, to send what waits in one transfer. The request has no body: no amount, no destination. The service sends what waits to the one account it knows, at its next run, within its own limit for the day; what the limit leaves stays for the next request.
+
+The two requests (`GET` and `POST /v1/payout/withdrawals`) are signed like the others, with the same key. Asking is a permission of its own at the service, beside registering invoices: a key that only registers invoices is refused, and the page says so. It also says when nothing waits, when the day's limit is used up, when the service is stopped, when it cannot be reached, and when a transfer failed. The block shows while "Auch in Bitcoin zahlbar" is on in the saved settings, and talks to the service they name; while the box has changes nobody saved, its buttons wait. A request that got no answer may still have arrived, so the page claims neither and points to "Stand abrufen". The app keeps no record of transfers; amounts are whole cents throughout.
+
 ## Passkeys and the books' vault
 
 A passkey opens the app. Its PRF answer opens the books' vault, which holds:

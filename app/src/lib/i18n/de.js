@@ -399,7 +399,49 @@ export default {
 	},
 	payout: {
 		locked:
-			'Die Bücher sind nicht entsperrt; ohne ihren Schlüssel spricht die App nicht mit dem Auszahlungsdienst.'
+			'Die Bücher sind nicht entsperrt; ohne ihren Schlüssel spricht die App nicht mit dem Auszahlungsdienst.',
+		heading: 'Auszahlung aufs Bankkonto',
+		hint: 'Was in Bitcoin bezahlt wurde, hält der Auszahlungsdienst in Euro und überweist es von selbst oder erst auf Anforderung, je nachdem, wie er eingestellt ist. Eine Anforderung nennt weder Betrag noch Konto: Der Dienst überweist, was wartet, auf das bei ihm hinterlegte Bankkonto. Jede Überweisung kostet dort eine Gebühr. Die App fragt erst, wenn du klickst.',
+		check: 'Stand abrufen',
+		request: 'Jetzt überweisen',
+		requestConfirm:
+			'Beim Auszahlungsdienst warteten zuletzt {amount}. Jetzt alles, was wartet, auf das dort hinterlegte Bankkonto überweisen?',
+		sumOne: '{amount} aus einem Bitcoin-Verkauf',
+		sumMany: '{amount} aus {count} Bitcoin-Verkäufen',
+		waiting: 'Beim Auszahlungsdienst warten {sum} auf die Überweisung.',
+		waitingNone: 'Beim Auszahlungsdienst wartet nichts auf die Überweisung.',
+		mode: {
+			payment:
+				'Dieser Dienst überweist von selbst, nach jeder Zahlung. Anfordern zieht nur vor, was noch nicht unterwegs ist.',
+			daily:
+				'Dieser Dienst überweist von selbst, einmal am Tag. Anfordern zieht nur vor, was noch nicht unterwegs ist.'
+		},
+		state: {
+			pending: '{amount}, angefordert am {date}: geht beim nächsten Lauf des Dienstes hinaus.',
+			approval: '{amount}, angefordert am {date}: wartet auf die Freigabe durch den Betreiber.',
+			requested: '{amount}, angefordert am {date}: unterwegs zur Bank.'
+		},
+		lastDone: 'Zuletzt überwiesen: {amount} am {date}.',
+		lastDoneFee: 'Zuletzt überwiesen: {amount} am {date} (Gebühr {fee}).',
+		lastFailed:
+			'Die letzte Überweisung über {amount} vom {date} ist fehlgeschlagen. Von selbst wird sie nicht wiederholt; der Betreiber des Dienstes muss nachsehen.',
+		asked:
+			'Angefordert: {sum}. Der Dienst überweist bei seinem nächsten Lauf auf das dort hinterlegte Bankkonto.',
+		askedRest: ' Mehr lässt das Tageslimit des Dienstes heute nicht zu; der Rest wartet.',
+		limit:
+			'Das Tageslimit des Dienstes ist für heute ausgeschöpft. Was wartet, bleibt liegen; morgen noch einmal anfordern.',
+		nothing: 'Inzwischen wartet nichts mehr auf die Überweisung.',
+		stopped:
+			'Der Dienst ist angehalten (Notbremse). Solange überweist er nichts; der Betreiber muss ihn wieder freigeben.',
+		notOperator:
+			'Dieser Schlüssel darf keine Auszahlung anfordern. Der Betreiber des Dienstes muss ihn dafür eigens freischalten, zusätzlich zum Anmelden von Rechnungen.',
+		unknownRoute: 'Dieser Dienst kennt die Auszahlung auf Anforderung noch nicht.',
+		unreachable: 'Der Auszahlungsdienst ist gerade nicht erreichbar.',
+		unreachableAsked:
+			'Der Auszahlungsdienst hat nicht geantwortet. Ob die Anforderung noch ankam, zeigt „Stand abrufen“.',
+		unsaved:
+			'Dieser Kasten hat ungespeicherte Änderungen. Gefragt wird der gespeicherte Dienst – erst speichern.',
+		refused: 'Der Auszahlungsdienst hat abgelehnt: {reason}'
 	},
 	invoice: {
 		app: {
