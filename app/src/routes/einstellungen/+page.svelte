@@ -16,6 +16,8 @@
 	import { documentLabels } from '@le-space/invoice/labels';
 	import { emptyDraft, emptyLine } from '@le-space/invoice/records';
 	import { TAX_MODES } from '@le-space/invoice/tax-modes';
+	import { untrack } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
 	import { saveSettings } from '#lib/invoices.js';
@@ -29,12 +31,32 @@
 	let form = $state(null);
 	let saved = $state(false);
 	let busy = $state(false);
+	/** The form as it was read or last written: what "Speichern" has nothing to add to. */
+	let kept = $state('');
+
+	const formText = () => JSON.stringify($state.snapshot(form));
+
+	/** The form as the settings have it, with the post code read from the address. */
+	function readForm() {
+		form = structuredClone($state.snapshot(app.settings));
+		fillPostal();
+		kept = formText();
+	}
 
 	$effect(() => {
-		if (app.settings && !form) {
-			form = structuredClone($state.snapshot(app.settings));
-			fillPostal();
-		}
+		if (app.settings && !form) untrack(readForm);
+	});
+
+	/** The form differs from what is kept: "Speichern" would write something. */
+	let unsaved = $derived(form !== null && formText() !== kept);
+
+	// Leaving with changes nobody saved asks first. Leaving the app is the
+	// browser's question, in its own words; a jump within the page is no leaving.
+	beforeNavigate((navigation) => {
+		if (!unsaved) return;
+		if (navigation.type === 'leave') return navigation.cancel();
+		if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
+		if (!confirm(t('invoice.app.settings.leaveConfirm'))) navigation.cancel();
 	});
 
 	/**
@@ -182,12 +204,21 @@
 		if (!store || !form) return;
 		busy = true;
 		try {
-			await saveSettings(store, $state.snapshot(form));
+			// What is typed while it is written stays a change nobody saved.
+			const written = $state.snapshot(form);
+			await saveSettings(store, written);
+			kept = JSON.stringify(written);
 			saved = true;
-			setTimeout(() => (saved = false), 1500);
 		} finally {
 			busy = false;
 		}
+	}
+
+	/** Back to what is kept; whatever was typed since is gone. */
+	function discard() {
+		if (!app.settings || !confirm(t('invoice.app.settings.discardConfirm'))) return;
+		readForm();
+		newUnit = '';
 	}
 
 	/**
@@ -256,7 +287,11 @@
 
 	<div class="space-y-8">
 		{#if form}
-			<div class="space-y-8" data-testid="settings">
+			<!-- A field reached with the keyboard stays clear of the bar at the bottom. -->
+			<div
+				class="space-y-8 [&_input]:scroll-mb-24 [&_select]:scroll-mb-24 [&_textarea]:scroll-mb-24"
+				data-testid="settings"
+			>
 				<section id="unternehmen" class={chapter}>
 					<header>
 						<h2 class={chapterHeading}>{t('invoice.app.settings.chapterCompany')}</h2>
@@ -653,17 +688,47 @@
 					</fieldset>
 				</section>
 
-				<div class="flex items-center gap-2">
-					<button
-						type="button"
-						class="rounded-md bg-coral-700 px-4 py-2 text-sm font-medium text-white hover:bg-coral-800 disabled:opacity-50"
-						disabled={busy}
-						onclick={save}
-						data-testid="save-settings">{t('invoice.app.settings.save')}</button
-					>
-					{#if saved}<span class="text-sm text-success" role="status"
-							>{t('invoice.app.settings.saved')}</span
-						>{/if}
+				<!-- "Speichern" for the three chapters above: it stays at the bottom of
+				     the screen while they are in view and rests here, above the keys
+				     and the backup, which act at once. -->
+				<div
+					class="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-surface px-4 py-2.5 shadow-lg {unsaved
+						? 'border-data'
+						: 'border-border'}"
+					data-testid="save-bar"
+				>
+					<p class="flex items-center gap-2 text-sm" role="status">
+						{#if unsaved}
+							<span class="size-2 shrink-0 rounded-full bg-data" aria-hidden="true"></span>
+							<span class="text-heading" data-testid="settings-unsaved"
+								>{t('invoice.app.settings.unsaved')}</span
+							>
+						{:else if saved}
+							<span class="text-success">{t('invoice.app.settings.saved')}</span>
+						{:else}
+							<span class="text-faint">{t('invoice.app.settings.unchanged')}</span>
+						{/if}
+					</p>
+					<div class="ml-auto flex items-center gap-2">
+						{#if unsaved}
+							<button
+								type="button"
+								class="rounded-md border border-border bg-surface px-3 py-2 text-sm text-heading hover:bg-surface-2 disabled:opacity-50"
+								disabled={busy}
+								onclick={discard}
+								data-testid="discard-settings">{t('invoice.app.settings.discard')}</button
+							>
+						{/if}
+						<button
+							type="button"
+							class="rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-50 {unsaved
+								? 'border-coral-700 bg-coral-700 text-white hover:bg-coral-800'
+								: 'border-border bg-surface text-heading hover:bg-surface-2'}"
+							disabled={busy}
+							onclick={save}
+							data-testid="save-settings">{t('invoice.app.settings.save')}</button
+						>
+					</div>
 				</div>
 			</div>
 		{/if}

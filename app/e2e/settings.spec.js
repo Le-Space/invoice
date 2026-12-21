@@ -1,6 +1,8 @@
 // The settings page as a whole: four chapters with a jump menu to them and to
 // their boxes, and one form whose every field "Speichern" keeps, also across
-// a lock. Every name, address and number is made up.
+// a lock. Its bar stays on the screen, says when something is not saved yet,
+// and nothing typed is lost by leaving unasked. Every name, address and
+// number is made up.
 import { test, expect } from '@playwright/test';
 import { addVirtualAuthenticator } from './webauthn.js';
 
@@ -99,6 +101,64 @@ test('every field of the settings is kept by "Speichern" and is back after a loc
 	]);
 	await expect(form.getByTestId('default-unit')).toHaveValue('Lizenz');
 	await expect(form.getByTestId('crypto-unit')).toHaveValue('Stunde');
+});
+
+test('changes nobody saved are shown, are not lost by leaving unasked, and can be dropped', async ({
+	page
+}) => {
+	await openSettings(page);
+	const bar = page.getByTestId('save-bar');
+	const name = page.getByTestId('issuer-name');
+
+	// Nothing typed yet: nothing to save, nothing to drop.
+	await expect(bar.getByRole('status')).toHaveText('Keine Änderungen');
+	await expect(bar.getByTestId('discard-settings')).toHaveCount(0);
+
+	// The bar is on the screen wherever the form is read, and says what is open.
+	await name.fill('Wolkenfabrik Hosting GmbH');
+	await expect(bar.getByRole('status')).toHaveText('Ungespeicherte Änderungen');
+	await page.getByTestId('settings-nav').getByRole('link', { name: 'Einheiten' }).click();
+	await expect(page).toHaveURL(/#einheiten$/);
+	await expect(bar).toBeInViewport();
+	await expect(page.getByTestId('save-settings')).toBeInViewport();
+
+	// Leaving asks; "no" stays, and what was typed is still there.
+	/** @type {string[]} */
+	const asked = [];
+	page.once('dialog', (dialog) => {
+		asked.push(dialog.message());
+		dialog.dismiss();
+	});
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	await expect.poll(() => asked).toHaveLength(1);
+	expect(asked[0]).toContain('ungespeicherte Änderungen');
+	await expect(page).toHaveURL(/\/einstellungen/);
+	await expect(name).toHaveValue('Wolkenfabrik Hosting GmbH');
+
+	// "Verwerfen" asks too, and takes the form back to what is kept.
+	page.once('dialog', (dialog) => dialog.accept());
+	await bar.getByTestId('discard-settings').click();
+	await expect(name).toHaveValue('');
+	await expect(bar.getByRole('status')).toHaveText('Keine Änderungen');
+
+	// Saved, the page lets go without a question.
+	await name.fill('Wolkenfabrik Hosting GmbH');
+	await page.getByTestId('save-settings').click();
+	await expect(bar.getByRole('status')).toHaveText('Gespeichert');
+	await expect(bar.getByTestId('discard-settings')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	await expect(page.getByTestId('empty')).toBeVisible();
+	expect(asked).toHaveLength(1);
+
+	// Typed again and left with "yes": the change is gone, the saved name stays.
+	await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
+	await expect(name).toHaveValue('Wolkenfabrik Hosting GmbH');
+	await name.fill('Anders GmbH');
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	await expect(page.getByTestId('empty')).toBeVisible();
+	await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
+	await expect(name).toHaveValue('Wolkenfabrik Hosting GmbH');
 });
 
 test('the jump menu lists the chapters and their boxes and marks where the page is', async ({

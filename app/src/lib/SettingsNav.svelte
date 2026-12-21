@@ -64,7 +64,7 @@
 			<li class="shrink-0" data-chapter={chapter.id}>
 				<a
 					href="#{chapter.id}"
-					class="block rounded-full border px-3 py-1 text-sm whitespace-nowrap {chapter.id ===
+					class="block rounded-full border px-2.5 py-1 text-[13px] whitespace-nowrap {chapter.id ===
 					currentChapter
 						? 'border-heading bg-heading font-medium text-bg'
 						: 'border-border bg-surface text-text'}"

@@ -622,7 +622,13 @@ export default {
 				templateEmpty:
 					'In den Einstellungen noch leer: {names}. Ohne Angabe bleibt der Platzhalter so auf der Rechnung stehen.',
 				save: 'Speichern',
-				saved: 'Gespeichert'
+				saved: 'Gespeichert',
+				unsaved: 'Ungespeicherte Änderungen',
+				unchanged: 'Keine Änderungen',
+				discard: 'Verwerfen',
+				discardConfirm: 'Alle ungespeicherten Änderungen in den Einstellungen verwerfen?',
+				leaveConfirm:
+					'Die Einstellungen haben ungespeicherte Änderungen. Die Seite trotzdem verlassen?'
 			},
 			taxModes: {
 				standard: 'Regelbesteuerung',
