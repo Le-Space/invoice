@@ -23,6 +23,7 @@
 	import KeysSection from '#lib/KeysSection.svelte';
 	import BackupSection from '#lib/BackupSection.svelte';
 	import PayoutRequest from '#lib/PayoutRequest.svelte';
+	import SettingsNav from '#lib/SettingsNav.svelte';
 
 	/** A copy of the settings, written back on "Speichern". @type {any} */
 	let form = $state(null);
@@ -189,373 +190,491 @@
 		}
 	}
 
+	/**
+	 * The page's chapters and the boxes in each, in the order of the page: what
+	 * the jump menu lists, and the anchors it jumps to. The first three are the
+	 * form "Speichern" writes; the keys and the backup act at once.
+	 */
+	const chapters = [
+		{
+			id: 'unternehmen',
+			label: t('invoice.app.settings.chapterCompany'),
+			items: [
+				{ id: 'aussteller', label: t('invoice.app.settings.issuer') },
+				{ id: 'handelsregister', label: t('invoice.settings.registerHeading') },
+				{ id: 'xrechnung', label: t('invoice.app.settings.eInvoice') }
+			]
+		},
+		{
+			id: 'zahlung',
+			label: t('invoice.app.settings.chapterPayment'),
+			items: [
+				{ id: 'bank', label: t('invoice.app.settings.bank') },
+				{ id: 'krypto', label: t('invoice.app.settings.cryptoShort') },
+				{ id: 'bitcoin-zahlung', label: t('invoice.app.settings.payout') }
+			]
+		},
+		{
+			id: 'rechnungen',
+			label: t('invoice.app.settings.chapterInvoices'),
+			items: [
+				{ id: 'vorgaben', label: t('invoice.app.settings.defaults') },
+				{ id: 'einheiten', label: t('invoice.app.settings.units') },
+				{ id: 'textvorlage', label: t('invoice.template.heading') }
+			]
+		},
+		{
+			id: 'sicherheit',
+			label: t('invoice.app.settings.chapterSecurity'),
+			items: [
+				{ id: 'schluessel', label: t('keys.heading') },
+				{ id: 'sicherung', label: t('backup.heading') }
+			]
+		}
+	];
+
 	const input = 'w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm';
 	const label = 'block text-xs text-faint';
-	const box = 'grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2';
-	const legend = 'px-1 text-sm font-medium text-heading';
+	/** A jump lands below the row of chapters that stays at the top of a narrow screen. */
+	const anchor = 'scroll-mt-14 lg:scroll-mt-4';
+	const frame = `grid gap-3 rounded-lg border border-border bg-surface p-4 ${anchor}`;
+	const box = `${frame} sm:grid-cols-2`;
+	// Floated, a legend is no longer drawn into the border: it is the first
+	// cell of the box's grid, a heading inside the box as the keys and the
+	// backup have one.
+	const legend =
+		'float-left col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 p-0 text-sm font-medium text-heading';
+	const badge = 'rounded-full border border-border px-2 py-0.5 text-xs font-normal text-faint';
+	const chapter = `space-y-3 ${anchor}`;
+	const chapterHeading = 'text-base font-semibold text-heading';
 </script>
 
-{#if form}
-	<section class="space-y-5" data-testid="settings">
-		<h1 class="text-lg font-semibold text-heading">{t('invoice.app.settings.heading')}</h1>
+<h1 class="mb-4 text-lg font-semibold text-heading">{t('invoice.app.settings.heading')}</h1>
 
-		<fieldset class={box}>
-			<legend class={legend}>{t('invoice.app.settings.issuer')}</legend>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.name')}</span>
-				<input class={input} bind:value={form.issuer.name} data-testid="issuer-name" /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.vatId')}</span>
-				<input class={input} bind:value={form.issuer.vatId} /></label
-			>
-			<label class="text-sm sm:col-span-2"
-				><span class={label}>{t('invoice.app.settings.address')}</span>
-				<textarea
-					class={input}
-					rows="3"
-					bind:value={form.issuer.address}
-					data-testid="issuer-address"></textarea></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.taxNumber')}</span>
-				<input class={input} bind:value={form.issuer.taxNumber} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.email')}</span>
-				<input type="email" class={input} bind:value={form.issuer.email} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.phone')}</span>
-				<input class={input} bind:value={form.issuer.phone} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.web')}</span>
-				<input class={input} bind:value={form.issuer.web} /></label
-			>
-		</fieldset>
+<div class="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+	<SettingsNav {chapters} />
 
-		<fieldset class={box} data-testid="issuer-register">
-			<legend class={legend}>{t('invoice.settings.registerHeading')}</legend>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.settings.registerCourt')}</span>
-				<input class={input} bind:value={form.issuer.register.court} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.settings.registerNumber')}</span>
-				<input class={input} bind:value={form.issuer.register.number} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.settings.managingDirector')}</span>
-				<input
-					class={input}
-					bind:value={form.issuer.register.managingDirector}
-					data-testid="issuer-managing-director"
-				/></label
-			>
-		</fieldset>
+	<div class="space-y-8">
+		{#if form}
+			<div class="space-y-8" data-testid="settings">
+				<section id="unternehmen" class={chapter}>
+					<header>
+						<h2 class={chapterHeading}>{t('invoice.app.settings.chapterCompany')}</h2>
+						<p class="text-xs text-faint">{t('invoice.app.settings.chapterCompanyHint')}</p>
+					</header>
 
-		<fieldset class={box} data-testid="issuer-e-invoice">
-			<legend class={legend}>{t('invoice.app.settings.eInvoice')}</legend>
-			<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.eInvoiceHint')}</p>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.contactName')}</span>
-				<input
-					class={input}
-					bind:value={form.issuer.contactName}
-					data-testid="issuer-contact"
-				/></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.country')}</span>
-				<input
-					class={input}
-					value={form.issuer.country}
-					oninput={(e) => (form.issuer.country = e.currentTarget.value.trim().toUpperCase())}
-					maxlength="2"
-					data-testid="issuer-country"
-				/></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.postcode')}</span>
-				<input
-					class={input}
-					bind:value={form.issuer.postcode}
-					onfocus={fillPostal}
-					data-testid="issuer-postcode"
-				/></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.city')}</span>
-				<input class={input} bind:value={form.issuer.city} data-testid="issuer-city" /></label
-			>
-		</fieldset>
-
-		<fieldset class={box}>
-			<legend class={legend}>{t('invoice.app.settings.bank')}</legend>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.bankName')}</span>
-				<input class={input} bind:value={form.issuer.bank.name} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.iban')}</span>
-				<input class={input} bind:value={form.issuer.bank.iban} /></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.bic')}</span>
-				<input class={input} bind:value={form.issuer.bank.bic} /></label
-			>
-		</fieldset>
-
-		<fieldset class={box}>
-			<legend class={legend}>{t('invoice.app.settings.crypto')}</legend>
-			<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.cryptoHint')}</p>
-			{#each cryptoFields as [key, currency] (key)}
-				<label class="text-sm"
-					><span class={label}>{t(`invoice.app.settings.${key}`)}</span>
-					<input
-						class="{input} font-mono {invalid(key, currency) ? 'border-danger' : ''}"
-						bind:value={form.issuer.crypto[key]}
-						spellcheck="false"
-						data-testid={`crypto-${key}`}
-					/>
-					{#if invalid(key, currency)}
-						<span class="text-xs text-danger" data-testid={`crypto-${key}-invalid`}
-							>{t('invoice.app.settings.invalidAddress')}</span
+					<fieldset id="aussteller" class={box}>
+						<legend class={legend}>{t('invoice.app.settings.issuer')}</legend>
+						<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.issuerHint')}</p>
+						<label class="text-sm sm:col-span-2"
+							><span class={label}>{t('invoice.app.settings.name')}</span>
+							<input class={input} bind:value={form.issuer.name} data-testid="issuer-name" /></label
 						>
-					{/if}
-				</label>
-			{/each}
-		</fieldset>
-
-		<fieldset class={box} data-testid="payout-settings">
-			<legend class={legend}>{t('invoice.app.settings.payout')}</legend>
-			<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.payoutHint')}</p>
-			<label class="flex items-center gap-2 text-sm sm:col-span-2"
-				><input
-					type="checkbox"
-					bind:checked={form.payout.bitcoin}
-					data-testid="payout-bitcoin"
-				/>{t('invoice.app.settings.payoutBitcoin')}</label
-			>
-			<label class="text-sm sm:col-span-2"
-				><span class={label}>{t('invoice.app.settings.payoutOrigin')}</span>
-				<input
-					class="{input} font-mono {payoutInvalid ? 'border-danger' : ''}"
-					bind:value={form.payout.origin}
-					spellcheck="false"
-					inputmode="url"
-					data-testid="payout-origin"
-				/>
-				{#if payoutInvalid}
-					<span class="text-xs text-danger" data-testid="payout-origin-invalid"
-						>{t('invoice.app.settings.payoutOriginInvalid')}</span
-					>
-				{/if}
-			</label>
-			{#if app.backup.address}
-				<p class="text-xs text-faint sm:col-span-2">
-					{t('invoice.app.settings.payoutAddress')}
-					<code class="break-all text-text" data-testid="payout-address">{app.backup.address}</code>
-				</p>
-			{/if}
-			<PayoutRequest unsaved={payoutUnsaved} />
-		</fieldset>
-
-		<fieldset class={box}>
-			<legend class={legend}>{t('invoice.app.settings.units')}</legend>
-			<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.unitsHint')}</p>
-			<ul class="flex flex-wrap gap-2 sm:col-span-2" data-testid="units">
-				{#each form.units as name, index (name)}
-					<li
-						class="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-sm"
-						data-testid="unit"
-					>
-						{name}
-						<button
-							type="button"
-							class="text-faint hover:text-danger disabled:opacity-30"
-							disabled={form.units.length <= 1}
-							onclick={() => removeUnit(index)}
-							aria-label={t('invoice.app.settings.unitRemove', { unit: name })}
-							data-testid="unit-remove">✕</button
+						<label class="text-sm sm:col-span-2"
+							><span class={label}>{t('invoice.app.settings.address')}</span>
+							<textarea
+								class={input}
+								rows="3"
+								bind:value={form.issuer.address}
+								data-testid="issuer-address"></textarea></label
 						>
-					</li>
-				{/each}
-			</ul>
-			<div class="flex gap-2 sm:col-span-2">
-				<input
-					class={input}
-					bind:value={newUnit}
-					maxlength={UNIT_MAX_LENGTH}
-					placeholder={t('invoice.app.settings.unitNew')}
-					onkeydown={(e) => {
-						if (e.key === 'Enter') {
-							e.preventDefault();
-							addUnit();
-						}
-					}}
-					data-testid="unit-new"
-				/>
-				<button
-					type="button"
-					class="rounded-md border border-border px-3 py-1.5 text-sm"
-					disabled={!newUnit.trim()}
-					onclick={addUnit}
-					data-testid="unit-add">{t('invoice.app.settings.unitAdd')}</button
-				>
-			</div>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.defaultUnit')}</span>
-				<select class={input} bind:value={form.defaultUnit} data-testid="default-unit">
-					{#each form.units as name (name)}<option value={name}>{name}</option>{/each}
-				</select></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.cryptoUnit')}</span>
-				<select class={input} bind:value={form.cryptoUnit} data-testid="crypto-unit">
-					{#each form.units as name (name)}<option value={name}>{name}</option>{/each}
-				</select></label
-			>
-		</fieldset>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.taxNumber')}</span>
+							<input class={input} bind:value={form.issuer.taxNumber} /></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.vatId')}</span>
+							<input class={input} bind:value={form.issuer.vatId} /></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.email')}</span>
+							<input type="email" class={input} bind:value={form.issuer.email} /></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.phone')}</span>
+							<input class={input} bind:value={form.issuer.phone} /></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.web')}</span>
+							<input class={input} bind:value={form.issuer.web} /></label
+						>
+					</fieldset>
 
-		<fieldset class={box}>
-			<legend class={legend}>{t('invoice.app.settings.defaults')}</legend>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.taxMode')}</span>
-				<select class={input} bind:value={form.taxMode}>
-					{#each TAX_MODES as mode (mode)}
-						<option value={mode}>{t(`invoice.app.taxModes.${mode}`)}</option>
-					{/each}
-				</select></label
-			>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.app.settings.paymentTerms')}</span>
-				<input type="number" min="0" class={input} bind:value={form.paymentTermsDays} /></label
-			>
-			<p class="text-sm sm:col-span-2">
-				<span class={label}>{t('invoice.app.settings.series')}</span>
-				<span class="font-mono" data-testid="series">{series}</span>
-			</p>
-		</fieldset>
+					<fieldset
+						id="handelsregister"
+						class="{frame} sm:grid-cols-3"
+						data-testid="issuer-register"
+					>
+						<legend class={legend}
+							>{t('invoice.settings.registerHeading')}
+							<span class={badge}>{t('invoice.app.settings.registerOnly')}</span></legend
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.settings.registerCourt')}</span>
+							<input class={input} bind:value={form.issuer.register.court} /></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.settings.registerNumber')}</span>
+							<input class={input} bind:value={form.issuer.register.number} /></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.settings.managingDirector')}</span>
+							<input
+								class={input}
+								bind:value={form.issuer.register.managingDirector}
+								data-testid="issuer-managing-director"
+							/></label
+						>
+					</fieldset>
 
-		<fieldset
-			class="grid gap-3 rounded-lg border border-border bg-surface p-4 lg:grid-cols-2"
-			data-testid="template-section"
-		>
-			<legend class={legend}>{t('invoice.template.heading')}</legend>
-			<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.hint')}</p>
-			<label class="text-sm"
-				><span class={label}>{t('invoice.template.editorLabel')}</span>
-				<textarea
-					bind:this={editor}
-					class="{input} min-h-64 font-mono"
-					rows="14"
-					spellcheck="false"
-					bind:value={form.template}
-					data-testid="template-editor"></textarea></label
-			>
-			<div class="text-sm">
-				<span class={label}>{t('invoice.template.preview')}</span>
-				<div
-					class="min-h-64 space-y-3 rounded-md border border-border p-3"
-					data-testid="template-preview"
-				>
-					{#if letter.intro.length === 0 && letter.closing.length === 0}
-						<p class="text-faint">{t('invoice.app.settings.templateNone')}</p>
-					{/if}
-					{#each [letter.intro, letter.closing] as part, p (p)}
-						{#if part.length > 0}
-							<div class="space-y-2">
-								{#each part as block, i (i)}
-									<p class={block.kind === 'bullet' ? 'pl-4 -indent-3' : ''}>
-										{block.kind === 'bullet'
-											? '• '
-											: ''}{#each block.runs as run, j (j)}{#if run.bold}<strong>{run.text}</strong
-												>{:else}{run.text}{/if}{/each}
-									</p>
-								{/each}
-							</div>
-						{/if}
-						{#if p === 0 && letter.intro.length > 0 && letter.closing.length > 0}
-							<p class="text-center text-xs text-faint">
-								{t('invoice.app.settings.templateLines')}
+					<fieldset id="xrechnung" class="{frame} grid-cols-12" data-testid="issuer-e-invoice">
+						<legend class={legend}
+							>{t('invoice.app.settings.eInvoice')}
+							<span class={badge}>{t('invoice.app.settings.eInvoiceOnly')}</span></legend
+						>
+						<p class="col-span-full text-xs text-faint">{t('invoice.app.settings.eInvoiceHint')}</p>
+						<label class="col-span-full text-sm sm:col-span-5"
+							><span class={label}>{t('invoice.app.settings.contactName')}</span>
+							<input
+								class={input}
+								bind:value={form.issuer.contactName}
+								data-testid="issuer-contact"
+							/></label
+						>
+						<label class="col-span-3 text-sm sm:col-span-2"
+							><span class={label}>{t('invoice.app.settings.postcode')}</span>
+							<input
+								class={input}
+								bind:value={form.issuer.postcode}
+								onfocus={fillPostal}
+								data-testid="issuer-postcode"
+							/></label
+						>
+						<label class="col-span-6 text-sm sm:col-span-3"
+							><span class={label}>{t('invoice.app.settings.city')}</span>
+							<input class={input} bind:value={form.issuer.city} data-testid="issuer-city" /></label
+						>
+						<label
+							class="col-span-3 text-sm sm:col-span-2"
+							title={t('invoice.app.settings.countryHint')}
+							><span class={label}>{t('invoice.app.settings.country')}</span>
+							<input
+								class={input}
+								value={form.issuer.country}
+								oninput={(e) => (form.issuer.country = e.currentTarget.value.trim().toUpperCase())}
+								maxlength="2"
+								placeholder="DE"
+								data-testid="issuer-country"
+							/></label
+						>
+					</fieldset>
+				</section>
+
+				<section id="zahlung" class={chapter}>
+					<header>
+						<h2 class={chapterHeading}>{t('invoice.app.settings.chapterPayment')}</h2>
+						<p class="text-xs text-faint">{t('invoice.app.settings.chapterPaymentHint')}</p>
+					</header>
+
+					<fieldset id="bank" class="{frame} sm:grid-cols-12">
+						<legend class={legend}>{t('invoice.app.settings.bank')}</legend>
+						<label class="text-sm sm:col-span-4"
+							><span class={label}>{t('invoice.app.settings.bankName')}</span>
+							<input class={input} bind:value={form.issuer.bank.name} /></label
+						>
+						<label class="text-sm sm:col-span-5"
+							><span class={label}>{t('invoice.app.settings.iban')}</span>
+							<input class={input} bind:value={form.issuer.bank.iban} /></label
+						>
+						<label class="text-sm sm:col-span-3"
+							><span class={label}>{t('invoice.app.settings.bic')}</span>
+							<input class={input} bind:value={form.issuer.bank.bic} /></label
+						>
+					</fieldset>
+
+					<fieldset id="krypto" class={box}>
+						<legend class={legend}
+							>{t('invoice.app.settings.crypto')}
+							<span class={badge}>{t('invoice.app.settings.optional')}</span></legend
+						>
+						<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.cryptoHint')}</p>
+						{#each cryptoFields as [key, currency] (key)}
+							<label class="text-sm"
+								><span class={label}>{t(`invoice.app.settings.${key}`)}</span>
+								<input
+									class="{input} font-mono {invalid(key, currency) ? 'border-danger' : ''}"
+									bind:value={form.issuer.crypto[key]}
+									spellcheck="false"
+									data-testid={`crypto-${key}`}
+								/>
+								{#if invalid(key, currency)}
+									<span class="text-xs text-danger" data-testid={`crypto-${key}-invalid`}
+										>{t('invoice.app.settings.invalidAddress')}</span
+									>
+								{/if}
+							</label>
+						{/each}
+					</fieldset>
+
+					<fieldset id="bitcoin-zahlung" class={box} data-testid="payout-settings">
+						<legend class={legend}
+							>{t('invoice.app.settings.payout')}
+							<span class={badge}>{t('invoice.app.settings.optional')}</span></legend
+						>
+						<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.payoutHint')}</p>
+						<label class="flex items-center gap-2 text-sm sm:col-span-2"
+							><input
+								type="checkbox"
+								bind:checked={form.payout.bitcoin}
+								data-testid="payout-bitcoin"
+							/>{t('invoice.app.settings.payoutBitcoin')}</label
+						>
+						<label class="text-sm sm:col-span-2"
+							><span class={label}>{t('invoice.app.settings.payoutOrigin')}</span>
+							<input
+								class="{input} font-mono {payoutInvalid ? 'border-danger' : ''}"
+								bind:value={form.payout.origin}
+								spellcheck="false"
+								inputmode="url"
+								data-testid="payout-origin"
+							/>
+							{#if payoutInvalid}
+								<span class="text-xs text-danger" data-testid="payout-origin-invalid"
+									>{t('invoice.app.settings.payoutOriginInvalid')}</span
+								>
+							{/if}
+						</label>
+						{#if app.backup.address}
+							<p class="text-xs text-faint sm:col-span-2">
+								{t('invoice.app.settings.payoutAddress')}
+								<code class="break-all text-text" data-testid="payout-address"
+									>{app.backup.address}</code
+								>
 							</p>
 						{/if}
-					{/each}
-				</div>
-			</div>
-			{#if letter.unknownHeadings.length > 0 || letter.unknownNames.length > 0 || letter.empty.length > 0}
-				<ul class="space-y-1 text-sm text-heading lg:col-span-2" data-testid="template-warnings">
-					{#if letter.unknownHeadings.length > 0}
-						<li>
-							{t('invoice.template.unknownHeading', { names: letter.unknownHeadings.join(', ') })}
-						</li>
-					{/if}
-					{#if letter.unknownNames.length > 0}
-						<li>
-							{t('invoice.template.unknownPlaceholder', { names: letter.unknownNames.join(', ') })}
-						</li>
-					{/if}
-					{#if letter.empty.length > 0}
-						<li>{t('invoice.app.settings.templateEmpty', { names: letter.empty.join(', ') })}</li>
-					{/if}
-				</ul>
-			{/if}
-			<div class="text-sm lg:col-span-2">
-				<span class={label}>{t('invoice.template.placeholders')}</span>
-				<div class="mt-1 flex flex-wrap gap-1">
-					{#each TEMPLATE_PLACEHOLDERS.de as name (name)}
-						<button
-							type="button"
-							class="rounded border border-border px-1.5 py-0.5 font-mono text-xs hover:bg-surface-2"
-							onclick={() => insertPlaceholder(name)}>{`{{${name}}}`}</button
+						<PayoutRequest unsaved={payoutUnsaved} />
+					</fieldset>
+				</section>
+
+				<section id="rechnungen" class={chapter}>
+					<header>
+						<h2 class={chapterHeading}>{t('invoice.app.settings.chapterInvoices')}</h2>
+						<p class="text-xs text-faint">{t('invoice.app.settings.chapterInvoicesHint')}</p>
+					</header>
+
+					<fieldset id="vorgaben" class={box}>
+						<legend class={legend}>{t('invoice.app.settings.defaults')}</legend>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.taxMode')}</span>
+							<select class={input} bind:value={form.taxMode}>
+								{#each TAX_MODES as mode (mode)}
+									<option value={mode}>{t(`invoice.app.taxModes.${mode}`)}</option>
+								{/each}
+							</select></label
 						>
-					{/each}
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.paymentTerms')}</span>
+							<input
+								type="number"
+								min="0"
+								class={input}
+								bind:value={form.paymentTermsDays}
+							/></label
+						>
+						<p class="text-xs text-faint sm:col-span-2">
+							{t('invoice.app.settings.series')}:
+							<span class="font-mono text-text" data-testid="series">{series}</span>
+						</p>
+					</fieldset>
+
+					<fieldset id="einheiten" class={box}>
+						<legend class={legend}>{t('invoice.app.settings.units')}</legend>
+						<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.unitsHint')}</p>
+						<ul class="flex flex-wrap gap-2 sm:col-span-2" data-testid="units">
+							{#each form.units as name, index (name)}
+								<li
+									class="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-sm"
+									data-testid="unit"
+								>
+									{name}
+									<button
+										type="button"
+										class="text-faint hover:text-danger disabled:opacity-30"
+										disabled={form.units.length <= 1}
+										onclick={() => removeUnit(index)}
+										aria-label={t('invoice.app.settings.unitRemove', { unit: name })}
+										data-testid="unit-remove">✕</button
+									>
+								</li>
+							{/each}
+						</ul>
+						<div class="flex gap-2 sm:col-span-2">
+							<input
+								class={input}
+								bind:value={newUnit}
+								maxlength={UNIT_MAX_LENGTH}
+								placeholder={t('invoice.app.settings.unitNew')}
+								onkeydown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										addUnit();
+									}
+								}}
+								data-testid="unit-new"
+							/>
+							<button
+								type="button"
+								class="rounded-md border border-border px-3 py-1.5 text-sm"
+								disabled={!newUnit.trim()}
+								onclick={addUnit}
+								data-testid="unit-add">{t('invoice.app.settings.unitAdd')}</button
+							>
+						</div>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.defaultUnit')}</span>
+							<select class={input} bind:value={form.defaultUnit} data-testid="default-unit">
+								{#each form.units as name (name)}<option value={name}>{name}</option>{/each}
+							</select></label
+						>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.cryptoUnit')}</span>
+							<select class={input} bind:value={form.cryptoUnit} data-testid="crypto-unit">
+								{#each form.units as name (name)}<option value={name}>{name}</option>{/each}
+							</select></label
+						>
+					</fieldset>
+
+					<fieldset id="textvorlage" class="{frame} lg:grid-cols-2" data-testid="template-section">
+						<legend class={legend}>{t('invoice.template.heading')}</legend>
+						<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.hint')}</p>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.template.editorLabel')}</span>
+							<textarea
+								bind:this={editor}
+								class="{input} min-h-64 font-mono"
+								rows="14"
+								spellcheck="false"
+								bind:value={form.template}
+								data-testid="template-editor"></textarea></label
+						>
+						<div class="text-sm">
+							<span class={label}>{t('invoice.template.preview')}</span>
+							<div
+								class="min-h-64 space-y-3 rounded-md border border-border p-3"
+								data-testid="template-preview"
+							>
+								{#if letter.intro.length === 0 && letter.closing.length === 0}
+									<p class="text-faint">{t('invoice.app.settings.templateNone')}</p>
+								{/if}
+								{#each [letter.intro, letter.closing] as part, p (p)}
+									{#if part.length > 0}
+										<div class="space-y-2">
+											{#each part as block, i (i)}
+												<p class={block.kind === 'bullet' ? 'pl-4 -indent-3' : ''}>
+													{block.kind === 'bullet'
+														? '• '
+														: ''}{#each block.runs as run, j (j)}{#if run.bold}<strong
+																>{run.text}</strong
+															>{:else}{run.text}{/if}{/each}
+												</p>
+											{/each}
+										</div>
+									{/if}
+									{#if p === 0 && letter.intro.length > 0 && letter.closing.length > 0}
+										<p class="text-center text-xs text-faint">
+											{t('invoice.app.settings.templateLines')}
+										</p>
+									{/if}
+								{/each}
+							</div>
+						</div>
+						{#if letter.unknownHeadings.length > 0 || letter.unknownNames.length > 0 || letter.empty.length > 0}
+							<ul
+								class="space-y-1 text-sm text-heading lg:col-span-2"
+								data-testid="template-warnings"
+							>
+								{#if letter.unknownHeadings.length > 0}
+									<li>
+										{t('invoice.template.unknownHeading', {
+											names: letter.unknownHeadings.join(', ')
+										})}
+									</li>
+								{/if}
+								{#if letter.unknownNames.length > 0}
+									<li>
+										{t('invoice.template.unknownPlaceholder', {
+											names: letter.unknownNames.join(', ')
+										})}
+									</li>
+								{/if}
+								{#if letter.empty.length > 0}
+									<li>
+										{t('invoice.app.settings.templateEmpty', { names: letter.empty.join(', ') })}
+									</li>
+								{/if}
+							</ul>
+						{/if}
+						<div class="text-sm lg:col-span-2">
+							<span class={label}>{t('invoice.template.placeholders')}</span>
+							<div class="mt-1 flex flex-wrap gap-1">
+								{#each TEMPLATE_PLACEHOLDERS.de as name (name)}
+									<button
+										type="button"
+										class="rounded border border-border px-1.5 py-0.5 font-mono text-xs hover:bg-surface-2"
+										onclick={() => insertPlaceholder(name)}>{`{{${name}}}`}</button
+									>
+								{/each}
+							</div>
+						</div>
+						<div class="flex flex-wrap items-center gap-2 lg:col-span-2">
+							<button
+								type="button"
+								class="rounded-md border border-border px-3 py-1.5 text-sm"
+								onclick={downloadTemplate}
+								data-testid="template-download">{t('invoice.template.download')}</button
+							>
+							<label class="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm"
+								>{t('invoice.template.upload')}<input
+									type="file"
+									accept=".md,.markdown,.txt,text/markdown,text/plain"
+									class="sr-only"
+									onchange={uploadTemplate}
+									data-testid="template-upload"
+								/></label
+							>
+							<button
+								type="button"
+								class="rounded-md border border-border px-3 py-1.5 text-sm"
+								onclick={resetTemplate}
+								data-testid="template-reset">{t('invoice.template.reset')}</button
+							>
+						</div>
+						<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.frozen')}</p>
+					</fieldset>
+				</section>
+
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						class="rounded-md bg-coral-700 px-4 py-2 text-sm font-medium text-white hover:bg-coral-800 disabled:opacity-50"
+						disabled={busy}
+						onclick={save}
+						data-testid="save-settings">{t('invoice.app.settings.save')}</button
+					>
+					{#if saved}<span class="text-sm text-success" role="status"
+							>{t('invoice.app.settings.saved')}</span
+						>{/if}
 				</div>
 			</div>
-			<div class="flex flex-wrap items-center gap-2 lg:col-span-2">
-				<button
-					type="button"
-					class="rounded-md border border-border px-3 py-1.5 text-sm"
-					onclick={downloadTemplate}
-					data-testid="template-download">{t('invoice.template.download')}</button
-				>
-				<label class="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm"
-					>{t('invoice.template.upload')}<input
-						type="file"
-						accept=".md,.markdown,.txt,text/markdown,text/plain"
-						class="sr-only"
-						onchange={uploadTemplate}
-						data-testid="template-upload"
-					/></label
-				>
-				<button
-					type="button"
-					class="rounded-md border border-border px-3 py-1.5 text-sm"
-					onclick={resetTemplate}
-					data-testid="template-reset">{t('invoice.template.reset')}</button
-				>
-			</div>
-			<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.frozen')}</p>
-		</fieldset>
+		{/if}
 
-		<div class="flex items-center gap-2">
-			<button
-				type="button"
-				class="rounded-md bg-coral-700 px-4 py-2 text-sm font-medium text-white hover:bg-coral-800 disabled:opacity-50"
-				disabled={busy}
-				onclick={save}
-				data-testid="save-settings">{t('invoice.app.settings.save')}</button
-			>
-			{#if saved}<span class="text-sm text-success" role="status"
-					>{t('invoice.app.settings.saved')}</span
-				>{/if}
-		</div>
-	</section>
-{/if}
-
-<div class="mt-8">
-	<KeysSection />
-	<BackupSection />
+		<section id="sicherheit" class={chapter}>
+			<header>
+				<h2 class={chapterHeading}>{t('invoice.app.settings.chapterSecurity')}</h2>
+				<p class="text-xs text-faint">{t('invoice.app.settings.chapterSecurityHint')}</p>
+			</header>
+			<KeysSection />
+			<BackupSection />
+		</section>
+	</div>
 </div>
