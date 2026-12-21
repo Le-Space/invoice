@@ -6,6 +6,7 @@ that section as its notes.
 
 ## [Unreleased]
 
+- The settings are easier to get around (#107): one page in four chapters – Unternehmen, Zahlung, Neue Rechnungen, Schlüssel & Sicherung – with a jump menu, beside the page on a wide screen and as a row that stays at the top on a phone. "Speichern" is a bar that stays at the bottom of the screen; it says when something is not saved yet, has "Verwerfen", and leaving the page with unsaved changes asks first. The boxes not everybody needs (commercial register, XRechnung, crypto addresses, payment in Bitcoin) say so and are folded to one line while nothing is in them. "Voreinstellungen" is now "Vorgaben". Nothing about what is stored changes.
 - Paying out on request (#105): in the settings, under "Zahlung in Bitcoin", "Stand abrufen" asks the payout service what waits to be paid out, what is on its way to the bank and what went last, and "Jetzt überweisen" asks it to send what waits in one transfer to the bank account it has on file. The request names no amount and no destination. Asking is a permission of its own at the service, beside registering invoices; the app says so when the key lacks it, and says when nothing waits, when the service's limit for the day is used up, when it is stopped or cannot be reached. Nothing is asked before somebody clicks.
 
 ## [0.4.0] – 2026-12-20

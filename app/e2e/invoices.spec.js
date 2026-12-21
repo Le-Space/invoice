@@ -3,6 +3,7 @@
 // printed, still there after a reload — and nothing of it readable on disk.
 import { test, expect } from '@playwright/test';
 import { addVirtualAuthenticator, recordCeremonies, takeCeremonies } from './webauthn.js';
+import { unfold } from './fold.js';
 import { everythingStoredAsText, spellings } from './storage-scan.js';
 
 // Made-up data; the EVM address is made of zero bytes but the last.
@@ -33,6 +34,7 @@ test('a USDC invoice from a template, issued, printed and sealed', async ({ page
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'krypto');
 	await page.getByTestId('crypto-eth').fill('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4');
 	await expect(page.getByTestId('crypto-eth-invalid')).toBeVisible();
 	await page.getByTestId('crypto-eth').fill(ETH);

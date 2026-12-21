@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 
 import { startFakePayout } from './fake-payout.js';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 /** The app's origin, as playwright.config.js serves it: the fake allows it, as the real one allows rechnung.le-space.de. */
 const APP = `http://localhost:${Number(process.env.E2E_PORT || 4491)}`;
@@ -85,6 +86,7 @@ test('a euro invoice payable in Bitcoin: registered, linked, printed, and closed
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
 	await page.getByLabel('IBAN').fill('DE89370400440532013000');
+	await unfold(page, 'bitcoin-zahlung');
 	const section = page.getByTestId('payout-settings');
 	await expect(section.getByTestId('payout-origin')).toHaveValue('https://credits.le-space.de');
 	await section.getByTestId('payout-bitcoin').check();
@@ -167,6 +169,7 @@ test('a payout service that cannot be reached: issued without the link, with a w
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
 	await page.getByLabel('IBAN').fill('DE89370400440532013000');
+	await unfold(page, 'bitcoin-zahlung');
 	const section = page.getByTestId('payout-settings');
 	await section.getByTestId('payout-bitcoin').check();
 	await section.getByTestId('payout-origin').fill(payout.url);

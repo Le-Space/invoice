@@ -1,5 +1,6 @@
 <script>
 	import {
+		DEFAULT_PAYOUT_ORIGIN,
 		UNIT_MAX_LENGTH,
 		circleOf,
 		normalisePayout,
@@ -16,7 +17,7 @@
 	import { documentLabels } from '@le-space/invoice/labels';
 	import { emptyDraft, emptyLine } from '@le-space/invoice/records';
 	import { TAX_MODES } from '@le-space/invoice/tax-modes';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
@@ -36,12 +37,80 @@
 
 	const formText = () => JSON.stringify($state.snapshot(form));
 
+	/**
+	 * The boxes not everybody needs, by their anchor: folded to one line while
+	 * the settings keep nothing in them, open once they do or somebody opens
+	 * them. Folding is a matter of this visit, never of what is stored.
+	 */
+	let open = $state({
+		handelsregister: false,
+		xrechnung: false,
+		krypto: false,
+		'bitcoin-zahlung': false
+	});
+
+	/**
+	 * Which of them the settings fill. Post code, city and country that only
+	 * repeat the printed address are no filling: the form reads them from it
+	 * by itself (`fillPostal`).
+	 *
+	 * @param {any} settings
+	 * @returns {Record<keyof typeof open, boolean>}
+	 */
+	function filledBoxes(settings) {
+		const text = (/** @type {unknown} */ value) => (typeof value === 'string' ? value.trim() : '');
+		const issuer = settings?.issuer ?? {};
+		const read = postalFromAddress(issuer.address);
+		/** @type {Record<string, string>} */
+		const fromAddress = {
+			postcode: read.postcode ?? '',
+			city: read.city ?? '',
+			country: read.country || (read.postcode?.length === 5 ? 'DE' : '')
+		};
+		return {
+			handelsregister: ['court', 'number', 'managingDirector'].some((key) =>
+				text(issuer.register?.[key])
+			),
+			xrechnung:
+				Boolean(text(issuer.contactName)) ||
+				['postcode', 'city', 'country'].some(
+					(key) => text(issuer[key]) && text(issuer[key]) !== fromAddress[key]
+				),
+			krypto: Object.values(issuer.crypto ?? {}).some((address) => text(address)),
+			// The service's address is there from the start; only another one is typed.
+			'bitcoin-zahlung':
+				settings?.payout?.bitcoin === true ||
+				normalisePayout(settings?.payout).origin !== DEFAULT_PAYOUT_ORIGIN
+		};
+	}
+
+	/** What a folded box says of itself: whether the form has something in it. */
+	let filled = $derived(filledBoxes(form));
+
+	/** @param {keyof typeof open} id */
+	const foldHint = (id) =>
+		t(
+			`invoice.app.settings.${filled[id] ? 'foldFilled' : id === 'bitcoin-zahlung' ? 'foldOff' : 'foldEmpty'}`
+		);
+
+	/** Open a folded box, before a jump to it. @param {string} id */
+	function unfold(id) {
+		if (id in open) open[/** @type {keyof typeof open} */ (id)] = true;
+	}
+
 	/** The form as the settings have it, with the post code read from the address. */
 	function readForm() {
-		form = structuredClone($state.snapshot(app.settings));
+		const stored = $state.snapshot(app.settings);
+		for (const [id, has] of Object.entries(filledBoxes(stored))) if (has) unfold(id);
+		form = structuredClone(stored);
 		fillPostal();
 		kept = formText();
 	}
+
+	// An address that names a folded box finds it open: on arriving, and when
+	// only the anchor changes (a link elsewhere on the page, "back").
+	const unfoldAnchor = () => unfold(decodeURIComponent(location.hash.slice(1)));
+	onMount(unfoldAnchor);
 
 	$effect(() => {
 		if (app.settings && !form) untrack(readForm);
@@ -276,14 +345,48 @@
 	const legend =
 		'float-left col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 p-0 text-sm font-medium text-heading';
 	const badge = 'rounded-full border border-border px-2 py-0.5 text-xs font-normal text-faint';
+	// A box that folds: its heading is the line that opens it, its fields are a
+	// group of their own below.
+	const fold = `group rounded-lg border border-border bg-surface ${anchor}`;
+	const foldHeading =
+		'flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-lg p-4 text-sm font-medium text-heading group-open:pb-3 [&::-webkit-details-marker]:hidden';
+	const folded = 'grid gap-3 px-4 pb-4';
 	const chapter = `space-y-3 ${anchor}`;
 	const chapterHeading = 'text-base font-semibold text-heading';
 </script>
 
+<svelte:window onhashchange={unfoldAnchor} />
+
+{#snippet foldHead(
+	/** @type {keyof typeof open} */ id,
+	/** @type {string} */ title,
+	/** @type {string} */ note
+)}
+	<summary class={foldHeading}>
+		<svg
+			class="size-3 shrink-0 text-faint transition-transform group-open:rotate-90"
+			viewBox="0 0 12 12"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.75"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg
+		>
+		<span id="{id}-titel">{title}</span>
+		<span class={badge}>{note}</span>
+		{#if !open[id]}
+			<span class="ml-auto text-xs font-normal text-faint" data-testid="fold-state"
+				>{foldHint(id)}</span
+			>
+		{/if}
+	</summary>
+{/snippet}
+
 <h1 class="mb-4 text-lg font-semibold text-heading">{t('invoice.app.settings.heading')}</h1>
 
 <div class="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-	<SettingsNav {chapters} />
+	<SettingsNav {chapters} onjump={unfold} />
 
 	<div class="space-y-8">
 		{#if form}
@@ -335,74 +438,93 @@
 						>
 					</fieldset>
 
-					<fieldset
+					<details
 						id="handelsregister"
-						class="{frame} sm:grid-cols-3"
+						class={fold}
+						bind:open={open.handelsregister}
 						data-testid="issuer-register"
 					>
-						<legend class={legend}
-							>{t('invoice.settings.registerHeading')}
-							<span class={badge}>{t('invoice.app.settings.registerOnly')}</span></legend
-						>
-						<label class="text-sm"
-							><span class={label}>{t('invoice.settings.registerCourt')}</span>
-							<input class={input} bind:value={form.issuer.register.court} /></label
-						>
-						<label class="text-sm"
-							><span class={label}>{t('invoice.settings.registerNumber')}</span>
-							<input class={input} bind:value={form.issuer.register.number} /></label
-						>
-						<label class="text-sm"
-							><span class={label}>{t('invoice.settings.managingDirector')}</span>
-							<input
-								class={input}
-								bind:value={form.issuer.register.managingDirector}
-								data-testid="issuer-managing-director"
-							/></label
-						>
-					</fieldset>
+						{@render foldHead(
+							'handelsregister',
+							t('invoice.settings.registerHeading'),
+							t('invoice.app.settings.registerOnly')
+						)}
+						<fieldset class="{folded} sm:grid-cols-3" aria-labelledby="handelsregister-titel">
+							<label class="text-sm"
+								><span class={label}>{t('invoice.settings.registerCourt')}</span>
+								<input class={input} bind:value={form.issuer.register.court} /></label
+							>
+							<label class="text-sm"
+								><span class={label}>{t('invoice.settings.registerNumber')}</span>
+								<input class={input} bind:value={form.issuer.register.number} /></label
+							>
+							<label class="text-sm"
+								><span class={label}>{t('invoice.settings.managingDirector')}</span>
+								<input
+									class={input}
+									bind:value={form.issuer.register.managingDirector}
+									data-testid="issuer-managing-director"
+								/></label
+							>
+						</fieldset>
+					</details>
 
-					<fieldset id="xrechnung" class="{frame} grid-cols-12" data-testid="issuer-e-invoice">
-						<legend class={legend}
-							>{t('invoice.app.settings.eInvoice')}
-							<span class={badge}>{t('invoice.app.settings.eInvoiceOnly')}</span></legend
-						>
-						<p class="col-span-full text-xs text-faint">{t('invoice.app.settings.eInvoiceHint')}</p>
-						<label class="col-span-full text-sm sm:col-span-5"
-							><span class={label}>{t('invoice.app.settings.contactName')}</span>
-							<input
-								class={input}
-								bind:value={form.issuer.contactName}
-								data-testid="issuer-contact"
-							/></label
-						>
-						<label class="col-span-3 text-sm sm:col-span-2"
-							><span class={label}>{t('invoice.app.settings.postcode')}</span>
-							<input
-								class={input}
-								bind:value={form.issuer.postcode}
-								onfocus={fillPostal}
-								data-testid="issuer-postcode"
-							/></label
-						>
-						<label class="col-span-6 text-sm sm:col-span-3"
-							><span class={label}>{t('invoice.app.settings.city')}</span>
-							<input class={input} bind:value={form.issuer.city} data-testid="issuer-city" /></label
-						>
-						<label
-							class="col-span-3 text-sm sm:col-span-2"
-							title={t('invoice.app.settings.countryHint')}
-							><span class={label}>{t('invoice.app.settings.country')}</span>
-							<input
-								class={input}
-								value={form.issuer.country}
-								oninput={(e) => (form.issuer.country = e.currentTarget.value.trim().toUpperCase())}
-								maxlength="2"
-								placeholder="DE"
-								data-testid="issuer-country"
-							/></label
-						>
-					</fieldset>
+					<details
+						id="xrechnung"
+						class={fold}
+						bind:open={open.xrechnung}
+						data-testid="issuer-e-invoice"
+					>
+						{@render foldHead(
+							'xrechnung',
+							t('invoice.app.settings.eInvoice'),
+							t('invoice.app.settings.eInvoiceOnly')
+						)}
+						<fieldset class="{folded} grid-cols-12" aria-labelledby="xrechnung-titel">
+							<p class="col-span-full text-xs text-faint">
+								{t('invoice.app.settings.eInvoiceHint')}
+							</p>
+							<label class="col-span-full text-sm sm:col-span-5"
+								><span class={label}>{t('invoice.app.settings.contactName')}</span>
+								<input
+									class={input}
+									bind:value={form.issuer.contactName}
+									data-testid="issuer-contact"
+								/></label
+							>
+							<label class="col-span-3 text-sm sm:col-span-2"
+								><span class={label}>{t('invoice.app.settings.postcode')}</span>
+								<input
+									class={input}
+									bind:value={form.issuer.postcode}
+									onfocus={fillPostal}
+									data-testid="issuer-postcode"
+								/></label
+							>
+							<label class="col-span-6 text-sm sm:col-span-3"
+								><span class={label}>{t('invoice.app.settings.city')}</span>
+								<input
+									class={input}
+									bind:value={form.issuer.city}
+									data-testid="issuer-city"
+								/></label
+							>
+							<label
+								class="col-span-3 text-sm sm:col-span-2"
+								title={t('invoice.app.settings.countryHint')}
+								><span class={label}>{t('invoice.app.settings.country')}</span>
+								<input
+									class={input}
+									value={form.issuer.country}
+									oninput={(e) =>
+										(form.issuer.country = e.currentTarget.value.trim().toUpperCase())}
+									maxlength="2"
+									placeholder="DE"
+									data-testid="issuer-country"
+								/></label
+							>
+						</fieldset>
+					</details>
 				</section>
 
 				<section id="zahlung" class={chapter}>
@@ -427,68 +549,79 @@
 						>
 					</fieldset>
 
-					<fieldset id="krypto" class={box}>
-						<legend class={legend}
-							>{t('invoice.app.settings.crypto')}
-							<span class={badge}>{t('invoice.app.settings.optional')}</span></legend
-						>
-						<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.cryptoHint')}</p>
-						{#each cryptoFields as [key, currency] (key)}
-							<label class="text-sm"
-								><span class={label}>{t(`invoice.app.settings.${key}`)}</span>
+					<details id="krypto" class={fold} bind:open={open.krypto} data-testid="issuer-crypto">
+						{@render foldHead(
+							'krypto',
+							t('invoice.app.settings.crypto'),
+							t('invoice.app.settings.optional')
+						)}
+						<fieldset class="{folded} sm:grid-cols-2" aria-labelledby="krypto-titel">
+							<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.cryptoHint')}</p>
+							{#each cryptoFields as [key, currency] (key)}
+								<label class="text-sm"
+									><span class={label}>{t(`invoice.app.settings.${key}`)}</span>
+									<input
+										class="{input} font-mono {invalid(key, currency) ? 'border-danger' : ''}"
+										bind:value={form.issuer.crypto[key]}
+										spellcheck="false"
+										data-testid={`crypto-${key}`}
+									/>
+									{#if invalid(key, currency)}
+										<span class="text-xs text-danger" data-testid={`crypto-${key}-invalid`}
+											>{t('invoice.app.settings.invalidAddress')}</span
+										>
+									{/if}
+								</label>
+							{/each}
+						</fieldset>
+					</details>
+
+					<details
+						id="bitcoin-zahlung"
+						class={fold}
+						bind:open={open['bitcoin-zahlung']}
+						data-testid="payout-settings"
+					>
+						{@render foldHead(
+							'bitcoin-zahlung',
+							t('invoice.app.settings.payout'),
+							t('invoice.app.settings.optional')
+						)}
+						<fieldset class="{folded} sm:grid-cols-2" aria-labelledby="bitcoin-zahlung-titel">
+							<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.payoutHint')}</p>
+							<label class="flex items-center gap-2 text-sm sm:col-span-2"
+								><input
+									type="checkbox"
+									bind:checked={form.payout.bitcoin}
+									data-testid="payout-bitcoin"
+								/>{t('invoice.app.settings.payoutBitcoin')}</label
+							>
+							<label class="text-sm sm:col-span-2"
+								><span class={label}>{t('invoice.app.settings.payoutOrigin')}</span>
 								<input
-									class="{input} font-mono {invalid(key, currency) ? 'border-danger' : ''}"
-									bind:value={form.issuer.crypto[key]}
+									class="{input} font-mono {payoutInvalid ? 'border-danger' : ''}"
+									bind:value={form.payout.origin}
 									spellcheck="false"
-									data-testid={`crypto-${key}`}
+									inputmode="url"
+									data-testid="payout-origin"
 								/>
-								{#if invalid(key, currency)}
-									<span class="text-xs text-danger" data-testid={`crypto-${key}-invalid`}
-										>{t('invoice.app.settings.invalidAddress')}</span
+								{#if payoutInvalid}
+									<span class="text-xs text-danger" data-testid="payout-origin-invalid"
+										>{t('invoice.app.settings.payoutOriginInvalid')}</span
 									>
 								{/if}
 							</label>
-						{/each}
-					</fieldset>
-
-					<fieldset id="bitcoin-zahlung" class={box} data-testid="payout-settings">
-						<legend class={legend}
-							>{t('invoice.app.settings.payout')}
-							<span class={badge}>{t('invoice.app.settings.optional')}</span></legend
-						>
-						<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.settings.payoutHint')}</p>
-						<label class="flex items-center gap-2 text-sm sm:col-span-2"
-							><input
-								type="checkbox"
-								bind:checked={form.payout.bitcoin}
-								data-testid="payout-bitcoin"
-							/>{t('invoice.app.settings.payoutBitcoin')}</label
-						>
-						<label class="text-sm sm:col-span-2"
-							><span class={label}>{t('invoice.app.settings.payoutOrigin')}</span>
-							<input
-								class="{input} font-mono {payoutInvalid ? 'border-danger' : ''}"
-								bind:value={form.payout.origin}
-								spellcheck="false"
-								inputmode="url"
-								data-testid="payout-origin"
-							/>
-							{#if payoutInvalid}
-								<span class="text-xs text-danger" data-testid="payout-origin-invalid"
-									>{t('invoice.app.settings.payoutOriginInvalid')}</span
-								>
+							{#if app.backup.address}
+								<p class="text-xs text-faint sm:col-span-2">
+									{t('invoice.app.settings.payoutAddress')}
+									<code class="break-all text-text" data-testid="payout-address"
+										>{app.backup.address}</code
+									>
+								</p>
 							{/if}
-						</label>
-						{#if app.backup.address}
-							<p class="text-xs text-faint sm:col-span-2">
-								{t('invoice.app.settings.payoutAddress')}
-								<code class="break-all text-text" data-testid="payout-address"
-									>{app.backup.address}</code
-								>
-							</p>
-						{/if}
-						<PayoutRequest unsaved={payoutUnsaved} />
-					</fieldset>
+							<PayoutRequest unsaved={payoutUnsaved} />
+						</fieldset>
+					</details>
 				</section>
 
 				<section id="rechnungen" class={chapter}>

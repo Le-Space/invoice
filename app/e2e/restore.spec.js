@@ -14,6 +14,7 @@ import { test, expect } from '@playwright/test';
 import { toChecksumAddress } from '../src/lib/aleph-signer.js';
 import { startFakeAleph } from './fake-aleph.js';
 import { forgetThisDevice, recordCeremonies, takeCeremonies } from './webauthn.js';
+import { unfold } from './fold.js';
 
 const OWNER = toChecksumAddress(`0x${'7a'.repeat(20)}`);
 const KEY = {
@@ -90,6 +91,7 @@ test('key B alone brings the books back from a backup on an empty device, and wr
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'krypto');
 	await page.getByTestId('crypto-eth').fill('0x0000000000000000000000000000000000000001');
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status').first()).toContainText('Gespeichert');
@@ -286,6 +288,7 @@ test('removing a key renews the backup keys: the removed key opens no newer back
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'krypto');
 	await page.getByTestId('crypto-eth').fill('0x0000000000000000000000000000000000000001');
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status').first()).toContainText('Gespeichert');

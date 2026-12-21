@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { readFacturXml } from '@le-space/invoice/facturx';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
 
 test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the format', async ({
 	page
@@ -19,6 +20,7 @@ test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the f
 	await page.getByRole('link', { name: 'Einstellungen' }).click();
 	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting GmbH');
 	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await unfold(page, 'xrechnung');
 	await page.getByTestId('issuer-postcode').focus();
 	await expect(page.getByTestId('issuer-country')).toHaveValue('DE');
 	await page.getByTestId('issuer-contact').fill('Erika Mustermann');

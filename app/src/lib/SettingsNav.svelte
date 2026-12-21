@@ -7,8 +7,16 @@
 	import { onMount } from 'svelte';
 	import { t } from './i18n/index.js';
 
-	/** @type {{ chapters: { id: string, label: string, items: { id: string, label: string }[] }[] }} */
-	let { chapters } = $props();
+	/**
+	 * `onjump`: told the box a link is about to jump to, before the jump — a
+	 * folded box opens first.
+	 *
+	 * @type {{
+	 *   chapters: { id: string, label: string, items: { id: string, label: string }[] }[],
+	 *   onjump?: (id: string) => void
+	 * }}
+	 */
+	let { chapters, onjump } = $props();
 
 	/** The box at the top of the screen, and its chapter. */
 	let current = $state('');
@@ -82,6 +90,7 @@
 						<li>
 							<a
 								href="#{item.id}"
+								onclick={() => onjump?.(item.id)}
 								class="block border-l-2 py-1 pl-3 {item.id === current
 									? 'border-coral text-heading'
 									: 'border-border text-faint hover:text-heading'}"

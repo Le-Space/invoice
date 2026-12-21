@@ -1,10 +1,21 @@
 // The settings page as a whole: four chapters with a jump menu to them and to
 // their boxes, and one form whose every field "Speichern" keeps, also across
 // a lock. Its bar stays on the screen, says when something is not saved yet,
-// and nothing typed is lost by leaving unasked. Every name, address and
-// number is made up.
+// and nothing typed is lost by leaving unasked. The boxes not everybody needs
+// are folded while nothing is in them. Every name, address and number is
+// made up.
 import { test, expect } from '@playwright/test';
 import { addVirtualAuthenticator } from './webauthn.js';
+import { unfold } from './fold.js';
+
+/** The boxes that fold, by their anchor, and a field of each. */
+const FOLDING = /** @type {const} */ ({
+	handelsregister: 'issuer-managing-director',
+	xrechnung: 'issuer-contact',
+	krypto: 'crypto-eth',
+	'bitcoin-zahlung': 'payout-bitcoin'
+});
+const BOXES = /** @type {(keyof typeof FOLDING)[]} */ (Object.keys(FOLDING));
 
 /** The form's text fields that have a test id, and what is typed into each. */
 const BY_TEST_ID = {
@@ -57,6 +68,7 @@ test('every field of the settings is kept by "Speichern" and is back after a loc
 	await openSettings(page);
 	const form = page.getByTestId('settings');
 
+	for (const id of BOXES) await unfold(page, id);
 	for (const [id, value] of Object.entries(BY_TEST_ID)) await form.getByTestId(id).fill(value);
 	// Entering the post code reads it, the city and the country from the address.
 	await form.getByTestId('issuer-postcode').focus();
@@ -83,6 +95,8 @@ test('every field of the settings is kept by "Speichern" and is back after a loc
 	await expect(page.getByTestId('own-did')).toBeVisible();
 	await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
 
+	// With something in them, the boxes that fold are open by themselves.
+	for (const field of Object.values(FOLDING)) await expect(form.getByTestId(field)).toBeVisible();
 	for (const [id, value] of Object.entries({ ...BY_TEST_ID, ...POSTAL })) {
 		await expect(form.getByTestId(id), id).toHaveValue(value);
 	}
@@ -159,6 +173,75 @@ test('changes nobody saved are shown, are not lost by leaving unasked, and can b
 	await expect(page.getByTestId('empty')).toBeVisible();
 	await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
 	await expect(name).toHaveValue('Wolkenfabrik Hosting GmbH');
+});
+
+test('the boxes not everybody needs are folded while empty and open once something is in them', async ({
+	page
+}) => {
+	await openSettings(page);
+	const form = page.getByTestId('settings');
+	const ETH = '0x0000000000000000000000000000000000000001';
+
+	// Nothing in them: one line each that says so, and no field to tab into.
+	for (const id of BOXES) {
+		await expect(form.locator(`#${id}`).getByTestId('fold-state')).toContainText(
+			id === 'bitcoin-zahlung' ? 'aus' : 'leer'
+		);
+		await expect(form.getByTestId(FOLDING[id])).toBeHidden();
+	}
+	// The boxes everybody needs do not fold.
+	await expect(form.getByLabel('IBAN', { exact: true })).toBeVisible();
+
+	// A click on the heading opens a box, another folds it again.
+	const register = form.locator('#handelsregister');
+	await register.locator('summary').click();
+	await expect(form.getByTestId(FOLDING.handelsregister)).toBeVisible();
+	await expect(register.getByTestId('fold-state')).toHaveCount(0);
+	await register.locator('summary').click();
+	await expect(form.getByTestId(FOLDING.handelsregister)).toBeHidden();
+
+	// The jump menu opens the box it jumps to.
+	await page.getByTestId('settings-nav').getByRole('link', { name: 'Krypto-Adressen' }).click();
+	await expect(page).toHaveURL(/#krypto$/);
+	await expect(form.getByTestId('crypto-eth')).toBeInViewport();
+	await form.getByTestId('crypto-eth').fill(ETH);
+	// Folded with something in it, the line says that instead.
+	await form.locator('#krypto summary').click();
+	await expect(form.locator('#krypto').getByTestId('fold-state')).toContainText('ausgefüllt');
+
+	// An address with a post code is no filling of the XRechnung box: the box
+	// reads post code, city and country from it by itself.
+	await form.getByTestId('issuer-name').fill('Wolkenfabrik Hosting GmbH');
+	await form.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await page.getByTestId('save-settings').click();
+	await expect(page.getByTestId('save-bar').getByRole('status')).toHaveText('Gespeichert');
+
+	// Read again: what has something in it is open, the rest stays one line.
+	await page.getByTestId('lock').click();
+	await page.getByTestId('passkey-unlock').click();
+	await expect(page.getByTestId('own-did')).toBeVisible();
+	await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
+	await expect(form.getByTestId('crypto-eth')).toBeVisible();
+	await expect(form.getByTestId('crypto-eth')).toHaveValue(ETH);
+	for (const id of /** @type {const} */ (['handelsregister', 'xrechnung', 'bitcoin-zahlung'])) {
+		await expect(form.getByTestId(FOLDING[id])).toBeHidden();
+	}
+
+	// An address that names a folded box opens it: when only the anchor
+	// changes, and on arriving from another page.
+	await page.goto('/einstellungen#handelsregister');
+	await expect(form.getByTestId(FOLDING.handelsregister)).toBeVisible();
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	await expect(page.getByTestId('empty')).toBeVisible();
+	await page.goto('/einstellungen#bitcoin-zahlung');
+	await page.getByTestId('passkey-unlock').click();
+	await expect(form.getByTestId(FOLDING['bitcoin-zahlung'])).toBeVisible();
+	await expect(form.getByTestId(FOLDING.handelsregister)).toBeHidden();
+
+	await unfold(page, 'xrechnung');
+	await expect(form.getByTestId('issuer-postcode')).toHaveValue('12345');
+	// Opening a box is no change to save.
+	await expect(page.getByTestId('save-bar').getByRole('status')).toHaveText('Keine Änderungen');
 });
 
 test('the jump menu lists the chapters and their boxes and marks where the page is', async ({
