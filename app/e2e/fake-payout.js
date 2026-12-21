@@ -12,10 +12,21 @@
 //   GET  /v1/payout/invoices/<token>        its state
 //   POST /v1/payout/invoices/<token>/cancel → 200 (`cancelled`), 409 PAID once paid
 //   GET  /zahlen/<token>                    a page, for a link that is followed
+//   GET  /v1/payout/withdrawals             what waits to be paid out, what is on its way
+//       → 200 { mode, stopped, waiting: { cents, sales }, underway: [...], last }
+//   POST /v1/payout/withdrawals             pay out now what waits; no body
+//       → 201 { withdrawal: { id, amountCents, sales }, … }; nothing to send →
+//       200 { withdrawal: null, reason: 'nothing' | 'limit', … }; 409 STOPPED
 //
-// For the specs: `allow(address)` does what PAYOUT_ISSUER_ADDRESSES does,
-// `pay(token)` what a confirmed payment does, `requests` keeps every body that
-// was posted, and `down()` / `up()` make it unreachable and back.
+// The two withdrawal routes take an operator's signature, a list of its own:
+// a key that registers invoices is refused there as NOT_OPERATOR.
+//
+// For the specs: `allow(address)` does what PAYOUT_ISSUER_ADDRESSES does and
+// `permit(address)` what PAYOUT_OPERATOR_ADDRESSES does, `pay(token)` what a
+// confirmed payment does, `sold(cents)` what a finished sale does (its euros
+// wait), `settle()` what the bank does, `stop()` what the emergency brake
+// does, `requests` keeps every body that was posted, and `down()` / `up()`
+// make it unreachable and back.
 import http from 'node:http';
 
 import { secp256k1 } from '@noble/curves/secp256k1.js';
@@ -58,11 +69,28 @@ class Refusal extends Error {
 }
 
 /**
- * @param {{ corsOrigins?: string[], now?: () => number }} [options] `now` in seconds
+ * @param {{
+ *   corsOrigins?: string[],
+ *   now?: () => number,
+ *   mode?: 'payment' | 'daily' | 'request',
+ *   maxDayCents?: number
+ * }} [options] `now` in seconds; `mode` and `maxDayCents` as the service's PAYOUT_WITHDRAW and PAYOUT_MAX_DAY_EUR
  */
-export async function startFakePayout({ corsOrigins = [], now = () => Date.now() / 1000 } = {}) {
+export async function startFakePayout({
+	corsOrigins = [],
+	now = () => Date.now() / 1000,
+	mode = 'request',
+	maxDayCents = Infinity
+} = {}) {
 	/** @type {Set<string>} lower case */
 	const issuers = new Set();
+	/** @type {Set<string>} lower case */
+	const operators = new Set();
+	/** What finished sales fetched and no withdrawal carries yet, in cents, oldest first. @type {number[]} */
+	const waiting = [];
+	/** @type {{ id: number, amountCents: number, feeCents: number | null, state: string, createdAt: string, doneAt: string | null, by: string }[]} */
+	const withdrawals = [];
+	let stopped = false;
 	/** @type {Map<string, number>} address:timestamp → when seen */
 	const seen = new Map();
 	/**
@@ -90,8 +118,8 @@ export async function startFakePayout({ corsOrigins = [], now = () => Date.now()
 		};
 	};
 
-	/** @param {http.IncomingMessage} req @param {string} path */
-	const issuer = (req, path) => {
+	/** Who signed the request; a signature counts once. @param {http.IncomingMessage} req @param {string} path */
+	const signerOfRequest = (req, path) => {
 		const header = (/** @type {string} */ name) => {
 			const value = req.headers[name];
 			return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
@@ -110,8 +138,70 @@ export async function startFakePayout({ corsOrigins = [], now = () => Date.now()
 		const key = `${address.toLowerCase()}:${timestamp}`;
 		if (seen.has(key)) throw new Refusal(401, 'REPLAY');
 		seen.set(key, now());
-		if (!issuers.has(address.toLowerCase())) throw new Refusal(403, 'NOT_ISSUER');
 		return toChecksumAddress(address);
+	};
+
+	/** @param {http.IncomingMessage} req @param {string} path */
+	const issuer = (req, path) => {
+		const address = signerOfRequest(req, path);
+		if (!issuers.has(address.toLowerCase())) throw new Refusal(403, 'NOT_ISSUER');
+		return address;
+	};
+
+	/** @param {http.IncomingMessage} req @param {string} path */
+	const operator = (req, path) => {
+		const address = signerOfRequest(req, path);
+		if (!operators.has(address.toLowerCase())) throw new Refusal(403, 'NOT_OPERATOR');
+		return address;
+	};
+
+	const iso = () => new Date(now() * 1000).toISOString();
+	/** @param {typeof withdrawals[number]} w */
+	const describeWithdrawal = ({ id, amountCents, feeCents, state, createdAt, doneAt }) => ({
+		id,
+		amountCents,
+		feeCents,
+		state,
+		createdAt,
+		doneAt
+	});
+	/** What waits, what is on its way, and the last that arrived or failed. */
+	const view = () => {
+		const last = [...withdrawals].reverse().find((w) => w.state === 'done' || w.state === 'failed');
+		return {
+			mode,
+			stopped,
+			waiting: { cents: waiting.reduce((sum, cents) => sum + cents, 0), sales: waiting.length },
+			underway: withdrawals
+				.filter((w) => w.state === 'pending' || w.state === 'requested')
+				.map(describeWithdrawal),
+			last: last ? describeWithdrawal(last) : null
+		};
+	};
+	/** Whole sales, oldest first, as far as the day's limit goes. @param {string} by */
+	const payOut = (by) => {
+		if (stopped) throw new Refusal(409, 'STOPPED');
+		if (waiting.length === 0) return { status: 200, body: { withdrawal: null, reason: 'nothing' } };
+		const room = maxDayCents - withdrawals.reduce((sum, w) => sum + w.amountCents, 0);
+		let amountCents = 0;
+		let sales = 0;
+		while (sales < waiting.length && amountCents + waiting[sales] <= room) {
+			amountCents += waiting[sales];
+			sales += 1;
+		}
+		if (sales === 0) return { status: 200, body: { withdrawal: null, reason: 'limit' } };
+		waiting.splice(0, sales);
+		const id = withdrawals.length + 1;
+		withdrawals.push({
+			id,
+			amountCents,
+			feeCents: null,
+			state: 'pending',
+			createdAt: iso(),
+			doneAt: null,
+			by
+		});
+		return { status: 201, body: { withdrawal: { id, amountCents, sales } } };
 	};
 
 	/** @param {http.IncomingMessage} req */
@@ -207,6 +297,17 @@ export async function startFakePayout({ corsOrigins = [], now = () => Date.now()
 				invoices.set(token, invoice);
 				return json(201, describe(invoice));
 			}
+			if (path === '/v1/payout/withdrawals' && (method === 'GET' || method === 'POST')) {
+				const address = operator(req, path);
+				if (method === 'GET') return json(200, view());
+				// The request takes no body; what was sent anyway is kept as it came,
+				// so a spec sees that nothing was.
+				const chunks = [];
+				for await (const chunk of req) chunks.push(chunk);
+				requests.push({ method, path, body: Buffer.concat(chunks).toString('utf8') || null });
+				const { status, body } = payOut(address);
+				return json(status, { ...body, ...view() });
+			}
 			const one = /^\/v1\/payout\/invoices\/([^/]+)(\/cancel)?$/.exec(path);
 			if (one && TOKEN.test(one[1])) {
 				if ((method === 'POST' && one[2]) || (method === 'GET' && !one[2])) {
@@ -237,6 +338,32 @@ export async function startFakePayout({ corsOrigins = [], now = () => Date.now()
 		/** @param {string} address */
 		allow(address) {
 			issuers.add(address.toLowerCase());
+		},
+		/** As PAYOUT_OPERATOR_ADDRESSES: this key may see what waits and ask for it. @param {string} address */
+		permit(address) {
+			operators.add(address.toLowerCase());
+		},
+		/** A finished sale: its euros wait to be paid out. @param {number} cents */
+		sold(cents) {
+			if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error('cents: a positive integer');
+			waiting.push(cents);
+		},
+		/** Every withdrawal asked for, as the service keeps it. */
+		withdrawals() {
+			return withdrawals.map((w) => ({ ...w }));
+		},
+		/** The bank sent what was on its way, for a made-up fee. @param {number} [feeCents] */
+		settle(feeCents = 100) {
+			for (const w of withdrawals) {
+				if (w.state !== 'pending' && w.state !== 'requested') continue;
+				w.state = 'done';
+				w.feeCents = feeCents;
+				w.doneAt = iso();
+			}
+		},
+		/** The emergency brake. @param {boolean} [on] */
+		stop(on = true) {
+			stopped = on;
 		},
 		/** Every invoice registered, as the service keeps it. */
 		invoices() {

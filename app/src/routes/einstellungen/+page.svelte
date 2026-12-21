@@ -1,5 +1,10 @@
 <script>
-	import { UNIT_MAX_LENGTH, circleOf, normaliseUnits } from '@le-space/invoice/settings';
+	import {
+		UNIT_MAX_LENGTH,
+		circleOf,
+		normalisePayout,
+		normaliseUnits
+	} from '@le-space/invoice/settings';
 	import { payToAddress } from '@le-space/invoice/payment-code';
 	import { postalFromAddress } from '@le-space/invoice/xrechnung-rules';
 	import {
@@ -17,6 +22,7 @@
 	import { payoutOrigin } from '#lib/payout.js';
 	import KeysSection from '#lib/KeysSection.svelte';
 	import BackupSection from '#lib/BackupSection.svelte';
+	import PayoutRequest from '#lib/PayoutRequest.svelte';
 
 	/** A copy of the settings, written back on "Speichern". @type {any} */
 	let form = $state(null);
@@ -76,6 +82,16 @@
 
 	/** The payout service's address, flagged when the app would not talk to it. */
 	let payoutInvalid = $derived(Boolean(form?.payout?.origin) && !payoutOrigin(form.payout.origin));
+	/**
+	 * The payout box differs from what is saved. Paying out on request asks
+	 * the saved service, so its buttons wait for "Speichern".
+	 */
+	let payoutUnsaved = $derived.by(() => {
+		const kept = app.settings?.payout;
+		if (!form?.payout || !kept) return false;
+		const typed = normalisePayout(form.payout);
+		return typed.bitcoin !== kept.bitcoin || typed.origin !== kept.origin;
+	});
 
 	let series = $derived(app.settings && app.did ? circleOf(app.settings, app.did)?.pattern : '');
 
@@ -343,6 +359,7 @@
 					<code class="break-all text-text" data-testid="payout-address">{app.backup.address}</code>
 				</p>
 			{/if}
+			<PayoutRequest unsaved={payoutUnsaved} />
 		</fieldset>
 
 		<fieldset class={box}>

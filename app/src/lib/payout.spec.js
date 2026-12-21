@@ -242,6 +242,126 @@ describe('the client', () => {
 	});
 });
 
+describe('paying out on request', () => {
+	/** A service of its own, so what waits here does not depend on the tests above. */
+	/** @type {Awaited<ReturnType<typeof startFakePayout>>} */ let service;
+	beforeAll(async () => {
+		service = await startFakePayout({ maxDayCents: 30_000 });
+		service.allow(alephAddressOf(KEY));
+		service.permit(alephAddressOf(OTHER));
+	});
+	afterAll(async () => {
+		await service?.close();
+	});
+
+	it('is a permission of its own: a key that only registers invoices is refused', async () => {
+		const issuer = payoutClient({ origin: service.url, key: KEY });
+		await expect(issuer.balance()).rejects.toMatchObject({ code: 'NOT_OPERATOR', status: 403 });
+		await expect(issuer.payOut()).rejects.toMatchObject({ code: 'NOT_OPERATOR', status: 403 });
+		expect(service.withdrawals()).toEqual([]);
+	});
+
+	it('reads what waits, asks for it in one transfer without naming an amount, and sees it arrive', async () => {
+		const operator = payoutClient({ origin: service.url, key: OTHER });
+		expect(await operator.balance()).toEqual({
+			mode: 'request',
+			stopped: false,
+			waiting: { cents: 0, sales: 0 },
+			underway: [],
+			last: null
+		});
+		// Nothing waits: nothing is asked for.
+		expect(await operator.payOut()).toMatchObject({ asked: null, reason: 'nothing' });
+
+		service.sold(11_900);
+		service.sold(5_950);
+		expect((await operator.balance()).waiting).toEqual({ cents: 17_850, sales: 2 });
+
+		const answer = await operator.payOut();
+		expect(answer.asked).toEqual({ id: 1, amountCents: 17_850, sales: 2 });
+		expect(answer.reason).toBeNull();
+		expect(answer.waiting).toEqual({ cents: 0, sales: 0 });
+		expect(answer.underway).toMatchObject([{ id: 1, amountCents: 17_850, state: 'pending' }]);
+		// The request carried no body: no amount, no destination.
+		expect(service.requests.at(-1)).toEqual({
+			method: 'POST',
+			path: '/v1/payout/withdrawals',
+			body: null
+		});
+		expect(service.withdrawals()).toMatchObject([
+			{ amountCents: 17_850, by: alephAddressOf(OTHER) }
+		]);
+
+		service.settle(100);
+		const after = await operator.balance();
+		expect(after.underway).toEqual([]);
+		expect(after.last).toMatchObject({ id: 1, amountCents: 17_850, feeCents: 100, state: 'done' });
+	});
+
+	it('takes what the service’s limit for the day leaves room for, and says when it has none', async () => {
+		// 178,50 € went out above; the day's limit of 300,00 € has room for one more sale.
+		const operator = payoutClient({ origin: service.url, key: OTHER });
+		service.sold(10_000);
+		service.sold(9_000);
+		const first = await operator.payOut();
+		expect(first.asked).toEqual({ id: 2, amountCents: 10_000, sales: 1 });
+		expect(first.waiting).toEqual({ cents: 9_000, sales: 1 });
+		const second = await operator.payOut();
+		expect(second).toMatchObject({ asked: null, reason: 'limit' });
+		expect(second.waiting).toEqual({ cents: 9_000, sales: 1 });
+		expect(service.withdrawals()).toHaveLength(2);
+	});
+
+	it('is refused while the service is stopped', async () => {
+		const operator = payoutClient({ origin: service.url, key: OTHER });
+		service.stop();
+		try {
+			expect((await operator.balance()).stopped).toBe(true);
+			await expect(operator.payOut()).rejects.toMatchObject({ code: 'STOPPED', status: 409 });
+			expect(service.withdrawals()).toHaveLength(2);
+		} finally {
+			service.stop(false);
+		}
+	});
+
+	it('takes only whole cents and the service’s own shape for an answer', async () => {
+		/** @param {unknown} body @param {number} [status] */
+		const answering = (body, status = 200) =>
+			payoutClient({
+				origin: service.url,
+				key: OTHER,
+				fetch: async () => new Response(JSON.stringify(body), { status })
+			});
+		const fine = {
+			mode: 'request',
+			stopped: false,
+			waiting: { cents: 100, sales: 1 },
+			underway: []
+		};
+		expect((await answering({ ...fine, last: null }).balance()).waiting.cents).toBe(100);
+		for (const wrong of [
+			{ ...fine, waiting: { cents: 12.5, sales: 1 } },
+			{ ...fine, waiting: { cents: '100', sales: 1 } },
+			{ ...fine, waiting: { cents: -100, sales: 1 } },
+			{ ...fine, mode: 'weekly' },
+			{ ...fine, underway: [{ id: 1, amountCents: 1.5, state: 'pending' }] },
+			{ ...fine, underway: undefined },
+			{}
+		]) {
+			await expect(answering(wrong).balance()).rejects.toMatchObject({ code: 'UNREACHABLE' });
+		}
+		// An answer to the request that names neither a withdrawal nor none.
+		await expect(answering(fine, 201).payOut()).rejects.toMatchObject({ code: 'UNREACHABLE' });
+		await expect(
+			answering({ ...fine, withdrawal: { id: 1, amountCents: 0.5, sales: 1 } }, 201).payOut()
+		).rejects.toMatchObject({ code: 'UNREACHABLE' });
+		// A service that does not know the request yet.
+		await expect(
+			answering({ error: 'NOT_FOUND', message: 'no such route' }, 404).balance()
+		).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+	});
+});
+
 describe('the settings', () => {
 	it('keep the switch off and the service of Le Space until somebody changes them', () => {
 		const settings = normaliseInvoiceSettings(null, 'did:key:z6MkExample');
