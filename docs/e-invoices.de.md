@@ -41,7 +41,7 @@ Das Format gehört zum Kunden der Rechnung, und ein Storno behält es. Rechnunge
 
 ## Was die App prüft und was KoSIT prüft
 
-KoSIT ist die Referenz: Es ist die Prüfung, die das Portal eines Empfängers fährt. KoSIT braucht Java und läuft deshalb nicht in dieser App. Die App prüft stattdessen vor dem Ausstellen, wofür KoSIT die Rechnung ablehnen würde (`src/core/xrechnung-rules.js`):
+KoSIT ist die Referenz: Es ist die Prüfung, die das Portal eines Empfängers fährt. KoSIT braucht Java und läuft deshalb nicht in dieser App. Die App prüft stattdessen vor dem Ausstellen, wofür KoSIT die Rechnung ablehnen würde (`src/core/xrechnung-rules.js`, mit den Regeln aus `@le-space/einvoice`, die die Eigenbeleg-API teilt):
 
 | Regel                          | Was                                                                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -94,7 +94,7 @@ pnpm zugferd:validate
 
 ## Wie das XML entsteht
 
-`src/core/xrechnung.js` schreibt das XML aus dem ausgestellten Datensatz. Es nimmt dasselbe `computeTotals` wie das PDF, und ein Spec liest die Summen zurück.
+`src/core/xrechnung.js` schreibt das XML aus dem ausgestellten Datensatz, über [`@le-space/einvoice`](https://github.com/Le-Space/belege/tree/main/packages/einvoice) (`src/core/einvoice.js` liest den Datensatz als E-Rechnung). Es nimmt dasselbe `computeTotals` wie das PDF, und ein Spec liest die Summen zurück.
 
 - **Storno:** eine Credit Note (Typcode 381, in der XRechnung „Gutschrift“ genannt, aber keine Gutschrift nach § 14 Abs. 2 UStG). Die Mengen sind wieder positiv, sie nennt die stornierte Rechnung (BT-25), und ihr Zahlungsweg ist „nicht festgelegt“, weil sie nichts einzieht.
 - **Besteuerung:** Reverse-Charge ist Kategorie AE mit `VATEX-EU-AE`, § 19 UStG ist Kategorie E. Beide nennen ihren Grund (BT-120).
@@ -104,7 +104,7 @@ pnpm zugferd:validate
 
 ## Wie das ZUGFeRD-PDF entsteht
 
-`src/core/facturx.js` macht aus der gezeichneten Rechnung ein PDF/A-3b. Jede andere Rechnung bleibt das einfache PDF, das sie war, Byte für Byte.
+`src/core/facturx.js` macht aus der gezeichneten Rechnung ein PDF/A-3b, mit `makeFacturX` aus `@le-space/einvoice`. Jede andere Rechnung bleibt das einfache PDF, das sie war, Byte für Byte.
 
 - **Das XML** ist `xrechnungXml` mit einer Änderung: Ein Unternehmen bekommt die Guideline EN 16931 (BT-24 `urn:cen.eu:en16931:2017`). Eine Behörde bekommt die XRechnung-Guideline. Die App erkennt eine Behörde an der Leitweg-ID in der Käuferreferenz. Eine XRechnung ist EN 16931 mit mehr Regeln, also besteht das XML beides.
 - **Die zugeordnete Datei:** Das XML ist als `factur-x.xml` eingebettet, mit `AFRelationship /Alternative` und dem MIME-Typ `text/xml`. Es steht in `/AF` am Katalog und im Namensbaum EmbeddedFiles.
@@ -112,7 +112,7 @@ pnpm zugferd:validate
   - `pdfaid` Teil 3, Konformität B;
   - das Factur-X-Erweiterungsschema, mit `fx:DocumentType` INVOICE, `fx:DocumentFileName` factur-x.xml, `fx:Version` 1.0 und `fx:ConformanceLevel`. Ein Storno ist auch eine INVOICE; der Typcode 381 im XML sagt, dass es eine Credit Note ist.
   - Titel, Producer, Creator und Daten wie im Dokumentinfo-Verzeichnis.
-- **Farben:** Der Output-Intent ist sRGB. Das Profil ist `sRGB-v2-micro.icc` aus [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), CC0 1.0, eingebettet in `src/core/srgb-icc.js`.
+- **Farben:** Der Output-Intent ist sRGB. Das Profil ist `sRGB-v2-micro.icc` aus [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), CC0 1.0, eingebettet in `@le-space/einvoice` (dort `src/srgb-icc.js`).
 - **Schriften:** DejaVu Sans, eingebettet. Den Helvetica-Ersatz des einfachen PDFs lehnt es ab, denn PDF/A will jede Schrift in der Datei.
 - **Jedes Mal dieselben Bytes:** Die Daten sind der Moment der Ausstellung, und die Datei-ID kommt aus dem XML. So gelten SHA-256 und CID, die UCEPs `get-pdf` für sie nennt.
 - **Keine Verschlüsselung.**

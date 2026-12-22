@@ -17,9 +17,7 @@
  */
 
 import { VAT_CURRENCY, currencyOf } from './currency.js';
-import { vatCategoryFor } from './tax-modes.js';
-
-const QTY_SCALE = 10_000n;
+import { divRound, toUnits } from '@le-space/einvoice/totals';
 
 /**
  * What an amount is in: a currency code, or — as an invoice gives it — the
@@ -46,36 +44,10 @@ function resolve(unit) {
 	return { ...known, decimals: unit.decimals };
 }
 
-/**
- * Integer division rounding half away from zero.
- *
- * @param {bigint} numerator
- * @param {bigint} divisor positive
- * @returns {bigint}
- */
-function divRound(numerator, divisor) {
-	const negative = numerator < 0n;
-	const abs = negative ? -numerator : numerator;
-	const quotient = abs / divisor;
-	const remainder = abs - quotient * divisor;
-	const rounded = remainder * 2n >= divisor ? quotient + 1n : quotient;
-	return negative ? -rounded : rounded;
-}
-
-/**
- * An amount in the smallest unit, or null when it is not a whole number of
- * them. Strings are what records carry; numbers are accepted where they are
- * safe integers, which is what cents were before this module knew currencies.
- *
- * @param {unknown} value
- * @returns {bigint | null}
- */
-export function toUnits(value) {
-	if (typeof value === 'bigint') return value;
-	if (typeof value === 'number') return Number.isSafeInteger(value) ? BigInt(value) : null;
-	if (typeof value === 'string' && /^-?\d+$/.test(value)) return BigInt(value);
-	return null;
-}
+// The arithmetic an invoice's totals and its e-invoice share lives in
+// @le-space/einvoice: the line net, the VAT per rate and the totals.
+export { computeTotals, lineNet, toUnits, vatAmount } from '@le-space/einvoice/totals';
+export { vatCategoryFor } from '@le-space/einvoice/tax-modes';
 
 /** @param {unknown} value */
 function units(value) {
@@ -85,99 +57,10 @@ function units(value) {
 }
 
 /**
- * Net amount of one invoice line (BT-131 = BT-129 × BT-146).
- *
- * @param {number} quantity may carry up to four decimals, e.g. 1.5 hours
- * @param {string | number | bigint} unitPrice net price per unit, in the smallest unit
- * @returns {bigint}
- */
-export function lineNet(quantity, unitPrice) {
-	const scaledQuantity = BigInt(Math.round(quantity * Number(QTY_SCALE)));
-	return divRound(scaledQuantity * units(unitPrice), QTY_SCALE);
-}
-
-/**
- * VAT for one rate, taken on the sum of the net amounts at that rate
- * (BT-117 = BT-116 × BT-119 / 100). Computing it per line and adding up would be
- * a cent off now and then, and it is the per-rate figure that EN 16931 checks.
- *
- * @param {string | number | bigint} taxable
- * @param {number} ratePercent e.g. 19 or 7
- * @returns {bigint}
- */
-export function vatAmount(taxable, ratePercent) {
-	const basisPoints = BigInt(Math.round(ratePercent * 100));
-	return divRound(units(taxable) * basisPoints, 10_000n);
-}
-
-/** @typedef {import('./tax-modes.js').TaxMode} TaxMode */
-
-export { vatCategoryFor };
-
-/**
+ * @typedef {import('./tax-modes.js').TaxMode} TaxMode
  * @typedef {{ quantity: number, unitPrice: string, vatRate: number }} PricedLine
- * @typedef {{ category: import('./tax-modes.js').VatCategory, rate: number, taxable: string, tax: string }} VatBreakdown
+ * @typedef {import('@le-space/einvoice/totals').VatBreakdown} VatBreakdown
  */
-
-/**
- * Line amounts, the VAT breakdown and the totals of an invoice, all in the
- * smallest unit of its currency, as strings.
- *
- * Without allowances or charges the EN 16931 totals collapse to three figures:
- * the sum of line nets (BT-106, equal to BT-109), the VAT total (BT-110) and
- * the gross total (BT-112), which is also the amount due (BT-115).
- *
- * @template {PricedLine} L
- * @param {L[]} lines
- * @param {TaxMode} [taxMode]
- */
-export function computeTotals(lines, taxMode = 'standard') {
-	const priced = lines.map((line) => {
-		const vatRate = taxMode === 'standard' ? line.vatRate : 0;
-		return {
-			...line,
-			vatRate,
-			vatCategory: vatCategoryFor(vatRate, taxMode),
-			net: lineNet(line.quantity, line.unitPrice)
-		};
-	});
-
-	/** @type {Map<string, { category: VatBreakdown['category'], rate: number, taxable: bigint }>} */
-	const groups = new Map();
-	for (const line of priced) {
-		const key = `${line.vatCategory}:${line.vatRate}`;
-		const group = groups.get(key) ?? {
-			category: line.vatCategory,
-			rate: line.vatRate,
-			taxable: 0n
-		};
-		group.taxable += line.net;
-		groups.set(key, group);
-	}
-
-	const breakdown = [...groups.values()]
-		.map((group) => ({ ...group, tax: vatAmount(group.taxable, group.rate) }))
-		.sort((a, b) => b.rate - a.rate);
-
-	const net = priced.reduce((sum, line) => sum + line.net, 0n);
-	const tax = breakdown.reduce((sum, group) => sum + group.tax, 0n);
-	const gross = net + tax;
-
-	return {
-		lines: priced.map((line) => ({ ...line, net: line.net.toString() })),
-		/** @type {VatBreakdown[]} */
-		vatBreakdown: breakdown.map((group) => ({
-			category: group.category,
-			rate: group.rate,
-			taxable: group.taxable.toString(),
-			tax: group.tax.toString()
-		})),
-		net: net.toString(),
-		tax: tax.toString(),
-		gross: gross.toString(),
-		due: gross.toString()
-	};
-}
 
 /**
  * A rate as it is typed or delivered ("0,0612", "95000.5"), as an exact
