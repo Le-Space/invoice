@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/network.js) at 9a40d22 and published here
-// under the MIT license by its author. Changed: Belege's names (storage paths,
+// under AGPL-3.0-or-later by its author. Changed: Belege's names (storage paths,
 // key info strings, database names) are the invoice app's.
 // The libp2p node under Helia and OrbitDB: prepared for P2P, used offline.
 //

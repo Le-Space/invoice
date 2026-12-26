@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/e2e/webauthn.js) at 9a40d22 and published
-// here under the MIT license by its author, unchanged but for this header.
+// here under AGPL-3.0-or-later by its author, unchanged but for this header.
 // Ported from Le-Space/simple-todo packages/e2e-kit (src/webauthn.mjs) at 56647d5.
 // Changed: nothing but this header; `forgetThisDevice` defaults to /robots.txt,
 // which this app ships in static/.

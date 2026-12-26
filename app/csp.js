@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/csp.js) at a4a37f7 and published here under
-// the MIT license by its author. Changed: no frame (this app embeds no payment
+// AGPL-3.0-or-later by its author. Changed: no frame (this app embeds no payment
 // page), no Trusted Types yet (a step of its own), no allowance for a bridge on
 // 127.0.0.1 in `frame-src`.
 //

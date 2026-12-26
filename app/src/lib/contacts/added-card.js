@@ -6,7 +6,7 @@
 //
 // The rules of `addArgsOf` are ported from NiKrause/deContact
 // (src/lib/apps/contacts-cards.js and src/lib/forms/form-template.js at
-// 597e89a) and published here under the MIT license by their author.
+// 597e89a) and published here under AGPL-3.0-or-later by their author.
 // Changed: a lone surrogate is found by a regular expression rather than
 // String.prototype.isWellFormed. added-card.spec.js runs them against the
 // spec's test-vectors/contacts-add-v1.json.

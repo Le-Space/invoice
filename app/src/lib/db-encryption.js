@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/db-encryption.js) at 9a40d22 and published here
-// under the MIT license by its author. Changed: Belege's names (storage paths,
+// under AGPL-3.0-or-later by its author. Changed: Belege's names (storage paths,
 // key info strings, database names) are the invoice app's.
 // Ported from Le-Space/simple-todo apps/invoice01 (src/lib/db-encryption.js) at 56647d5.
 // Changed: nothing but this header; the cryptography is the part that must stay as proven.

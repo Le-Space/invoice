@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/moment.spec.js) at a4a37f7 and published
-// here under the MIT license by its author.
+// here under AGPL-3.0-or-later by its author.
 // Ported from Le-Space/simple-todo packages/todo (src/moment.spec.js) at f0d3df4. Changed: nothing
 // but this header.
 import { describe, expect, it } from 'vitest';

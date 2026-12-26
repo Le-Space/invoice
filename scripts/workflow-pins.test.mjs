@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (scripts/workflow-pins.test.mjs) at a4a37f7 and
-// published here under the MIT license by its author. Changed: this
+// published here under AGPL-3.0-or-later by its author. Changed: this
 // repository's workflows, which install nothing outside a lockfile, so the
 // list of other chains is empty.
 //

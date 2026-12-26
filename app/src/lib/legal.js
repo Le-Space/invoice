@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/legal.js) at a4a37f7 and published
-// here under the MIT license by its author. Changed: imprint and privacy
+// here under AGPL-3.0-or-later by its author. Changed: imprint and privacy
 // policy only; this app has no paid offer, so no terms and no security page.
 //
 // Who offers the app: the Le Space UG's imprint and privacy policy, kept once

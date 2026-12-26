@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Ported from Le-Space/belege (scripts/check-production-build.mjs) at a4a37f7 and
-// published here under the MIT license by its author. Changed: this app's test
+// published here under AGPL-3.0-or-later by its author. Changed: this app's test
 // hooks.
 //
 // A production build carries no test hook.

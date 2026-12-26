@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/session-identities.js) at 9a40d22 and
-// published here under the MIT license by its author. Changed: no legacy
+// published here under AGPL-3.0-or-later by its author. Changed: no legacy
 // keystore to forget, which only a Belege build ever wrote.
 // Follows Le-Space/simple-todo apps/privacy01 (src/lib/p2p.js, `createOrbitDBInstance`)
 // and packages/todo (src/memory-identities.js) at lespace/main: the OrbitDB

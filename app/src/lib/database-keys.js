@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/database-keys.js) at 9a40d22 and published here
-// under the MIT license by its author. Changed: Belege's names (storage paths,
+// under AGPL-3.0-or-later by its author. Changed: Belege's names (storage paths,
 // key info strings, database names) are the invoice app's; no key for receipt files.
 // Ported from Le-Space/simple-todo apps/invoice01 (src/lib/database-keys.js) at 56647d5.
 // Changed: rewritten to what that file and invoice01's docs/invoicing.md

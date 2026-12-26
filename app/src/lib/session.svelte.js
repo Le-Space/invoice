@@ -1,5 +1,5 @@
 // After Le-Space/belege (app/src/lib/session.svelte.js) at 9a40d22, published
-// here under the MIT license by its author. Kept: the passkey flow (create,
+// here under AGPL-3.0-or-later by its author. Kept: the passkey flow (create,
 // restore, unlock) and the lazy start of Helia and OrbitDB. Changed: the
 // state is an invoice list's — invoices, customers and the invoice settings.
 //
