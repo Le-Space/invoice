@@ -25,8 +25,8 @@ Die App baut auf diesen Modulen auf ([app.de.md](app.de.md)).
 | `eigenbeleg.js`, `eigenbeleg-pdf.js` | Eigenbelege für UCEP `create-eigenbeleg`: geprüfte Angaben, ein eigener Nummernkreis, das PDF                                                                                                   |
 | `payments.js`                        | Gemeldete Zahlungen zu einer ausgestellten Rechnung (UCEP `record-payment`): nach Referenz, Teilzahlungen, Fälligkeit                                                                           |
 | `duplicates.js`                      | Eine Nummer auf zwei Rechnungen wird gemeldet, nicht umnummeriert                                                                                                                               |
-| `xrechnung-rules.js`                 | Was eine XRechnung braucht, vor dem Ausstellen geprüft: BR-DE-Pflichtangaben, elektronische Adressen                                                                                            |
-| `xrechnung.js`                       | Eine ausgestellte Rechnung als XRechnung (UN/CEFACT CII, XRechnung 3.0); ein Storno als Credit Note 381                                                                                         |
-| `facturx.js`, `srgb-icc.js`          | Das PDF als ZUGFeRD / Factur-X: PDF/A-3b, XMP, sRGB-Output-Intent, das CII als `factur-x.xml` eingebettet                                                                                       |
+| `xrechnung-rules.js`                 | Was eine XRechnung braucht, vor dem Ausstellen geprüft (Regeln aus `@le-space/einvoice`)                                                                                                        |
+| `xrechnung.js`, `einvoice.js`        | Eine ausgestellte Rechnung als XRechnung, geschrieben von `@le-space/einvoice`                                                                                                                  |
+| `facturx.js`                         | Das PDF als ZUGFeRD / Factur-X (PDF/A-3b, CII eingebettet), erzeugt von `@le-space/einvoice`                                                                                                    |
 
 `src/i18n/` – die deutschen und englischen Wörter der gedruckten Rechnung.

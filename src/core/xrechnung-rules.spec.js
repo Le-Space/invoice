@@ -68,8 +68,9 @@ describe('reading an address block', () => {
 	});
 
 	it('knows the EN 16931 country codes and the XRechnung e-mail pattern', () => {
-		expect(['DE', 'AT', 'EL', 'XI', '1A'].every(isCountryCode)).toBe(true);
-		expect(['de', 'D', 'XX', ''].some(isCountryCode)).toBe(false);
+		expect(['DE', 'AT', 'GR', 'XI', '1A'].every(isCountryCode)).toBe(true);
+		// EL is Greece's VAT prefix, not its country code: KoSIT rejects it (BR-CL-14).
+		expect(['EL', 'de', 'D', 'XX', ''].some(isCountryCode)).toBe(false);
 		expect(isEmail('rechnung@example.com')).toBe(true);
 		expect(isEmail('rechnung@example')).toBe(false);
 	});

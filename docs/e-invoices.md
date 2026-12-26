@@ -41,7 +41,7 @@ The format is kept with the invoice's customer, and a Storno keeps it. Invoices 
 
 ## What the app checks, and what KoSIT checks
 
-KoSIT is the reference: it is the check a recipient's portal runs. It needs Java, so it cannot run in this app. Instead, the app checks before issuing what KoSIT would reject the invoice for (`src/core/xrechnung-rules.js`):
+KoSIT is the reference: it is the check a recipient's portal runs. It needs Java, so it cannot run in this app. Instead, the app checks before issuing what KoSIT would reject the invoice for (`src/core/xrechnung-rules.js`, with the rules of [`@le-space/einvoice`](https://github.com/Le-Space/belege/tree/main/packages/einvoice), which the Eigenbeleg API shares):
 
 | Rule                           | What                                                                                                                         |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -94,7 +94,7 @@ pnpm zugferd:validate
 
 ## How the XML is made
 
-`src/core/xrechnung.js` writes the XML from the issued record. It uses the same `computeTotals` as the PDF, and a spec reads the totals back.
+`src/core/xrechnung.js` writes the XML from the issued record, through `@le-space/einvoice` (`src/core/einvoice.js` reads the record as an e-invoice). It uses the same `computeTotals` as the PDF, and a spec reads the totals back.
 
 - **Storno:** a credit note (type code 381). The quantities are positive again, it names the invoice it cancels (BT-25), and its payment means is "not defined", since it pays nothing in.
 - **Tax modes:** reverse charge is category AE with `VATEX-EU-AE`; § 19 UStG is category E. Both give their reason (BT-120).
@@ -104,7 +104,7 @@ pnpm zugferd:validate
 
 ## How the ZUGFeRD PDF is made
 
-`src/core/facturx.js` turns the drawn invoice into a PDF/A-3b. Every other invoice stays the plain PDF it was, byte for byte.
+`src/core/facturx.js` turns the drawn invoice into a PDF/A-3b, with `makeFacturX` from `@le-space/einvoice`. Every other invoice stays the plain PDF it was, byte for byte.
 
 - **The XML** is `xrechnungXml` with one change: a business gets the EN 16931 guideline (BT-24 `urn:cen.eu:en16931:2017`). A public body gets the XRechnung guideline. The app recognises a public body by the Leitweg-ID in the buyer reference. An XRechnung is EN 16931 with more rules, so the XML passes both.
 - **The associated file:** the XML is embedded as `factur-x.xml`, with `AFRelationship /Alternative` and the MIME type `text/xml`. It is listed in `/AF` on the catalogue and in the EmbeddedFiles name tree.
@@ -112,7 +112,7 @@ pnpm zugferd:validate
   - `pdfaid` part 3, conformance B;
   - the Factur-X extension schema, with `fx:DocumentType` INVOICE, `fx:DocumentFileName` factur-x.xml, `fx:Version` 1.0 and `fx:ConformanceLevel`. A Storno is an INVOICE too; the XML's type code 381 says that it is a credit note.
   - the same title, producer, creator and dates as the document information dictionary.
-- **Colours:** the output intent is sRGB. The profile is `sRGB-v2-micro.icc` from [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), CC0 1.0, inlined in `src/core/srgb-icc.js`.
+- **Colours:** the output intent is sRGB. The profile is `sRGB-v2-micro.icc` from [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles), CC0 1.0, inlined in `@le-space/einvoice` (`src/srgb-icc.js` there).
 - **Fonts:** DejaVu Sans, embedded. The Helvetica fallback of the plain PDF is refused, since PDF/A wants every font in the file.
 - **Same bytes every time:** the dates are the moment the invoice was issued, and the file identifier comes from the XML. So the SHA-256 and the CID that UCEP's `get-pdf` names for it hold.
 - **No encryption.**
