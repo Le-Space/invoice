@@ -1,6 +1,6 @@
 <script>
 	// Ported from Le-Space/belege (app/src/lib/PasskeyOnboarding.svelte) at 9a40d22
-	// and published here under the MIT license by its author, unchanged but for
+	// and published here under AGPL-3.0-or-later by its author, unchanged but for
 	// the words, which are the invoice app's (i18n/de.js).
 	// Ported from Le-Space/simple-todo apps/invoice01 (src/lib/PasskeyOnboarding.svelte) at 56647d5.
 	// Changed: Svelte 5 runes, German text, no anonymous identity and no

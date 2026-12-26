@@ -98,4 +98,4 @@ Everything about it: [backup.md](backup.md).
 
 Nothing is readable on disk and no private key is kept (`app/src/lib/node.js`, `books-vault.js`, `books-move.js`, `session-identities.js`, `backup.js`). The books stay off the network: OrbitDB and Helia run on an offline node (`app/src/lib/network.js`), and the UCEP node, the one that goes through a relay, carries no database.
 
-The session and store layer comes from Le-Space/belege, where its author wrote it, and is published here under MIT.
+The session and store layer comes from Le-Space/belege, where its author wrote it, and is published here under AGPL-3.0-or-later, like the rest of this app.

@@ -1,5 +1,5 @@
 // Ported from NiKrause/deContact (src/lib/forms/form-template.js) at 597e89a
-// and published here under the MIT license by its author. Changed: only the
+// and published here under AGPL-3.0-or-later by its author. Changed: only the
 // checks of a template, its file and its CID; no form values, no intro, no
 // languages, and no country list.
 //

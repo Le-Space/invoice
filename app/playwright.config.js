@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/playwright.config.js) at 9a40d22 and
-// published here under the MIT license by its author. Changed: no bridge.
+// published here under AGPL-3.0-or-later by its author. Changed: no bridge.
 // The app is built with VITE_E2E=true and served by `vite preview` on a port
 // of its own, and Playwright never reuses a server it did not start.
 import { defineConfig, devices } from '@playwright/test';

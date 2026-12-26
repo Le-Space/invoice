@@ -1,6 +1,6 @@
 <script>
 	// Ported from Le-Space/belege (app/src/lib/AppFooter.svelte) at a4a37f7 and
-	// published here under the MIT license by its author. Changed: no history
+	// published here under AGPL-3.0-or-later by its author. Changed: no history
 	// link, no consent screen and no help, which this app does not have; the
 	// commit, the release and the source link to this repository.
 	//

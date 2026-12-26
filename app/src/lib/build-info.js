@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/build-info.js) at a4a37f7 and published
-// here under the MIT license by its author. Changed: SOURCE_URL is this
+// here under AGPL-3.0-or-later by its author. Changed: SOURCE_URL is this
 // repository; the globals are declared in eslint.config.js.
 // Ported from Le-Space/simple-todo packages/todo (src/build-info.js) at f0d3df4.
 // Changed: only `builtFrom` and `shortCommit`; this app shows no dependency

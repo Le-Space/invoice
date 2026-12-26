@@ -1,7 +1,7 @@
 # Release Le Space Rechnungen – from a button.
 #
 # Ported from Le-Space/invoice (.github/workflows/release.yml) at a4a37f7 and
-# published here under the MIT license by its author. Changed: the names; the
+# published here under AGPL-3.0-or-later by its author. Changed: the names; the
 # first release takes `-f version=0.1.0` (no tag exists yet).
 #
 #   gh workflow run release.yml -R Le-Space/invoice                   # the next patch: 0.2.0 → 0.2.1

@@ -64,4 +64,4 @@ pnpm zugferd:validate     # the ZUGFeRD fixtures through veraPDF and KoSIT (need
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The embedded DejaVu font (src/core/fonts/) keeps its own licence, see [src/core/fonts/LICENSE.dejavu](src/core/fonts/LICENSE.dejavu).
+AGPL-3.0-or-later, see [LICENSE](LICENSE), like Belege and the `@le-space/*` packages it uses (`@le-space/einvoice`). Code ported from other projects keeps a note of its origin; the orbitdb port keeps its MIT notice. The embedded DejaVu font (src/core/fonts/) keeps its own licence, see [src/core/fonts/LICENSE.dejavu](src/core/fonts/LICENSE.dejavu).

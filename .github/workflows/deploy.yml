@@ -2,7 +2,7 @@
 # https://rechnung.le-space.de at it.
 #
 # Ported from Le-Space/belege (.github/workflows/deploy.yml) at a4a37f7 and
-# published here under the MIT license by its author; Belege modelled it on
+# published here under AGPL-3.0-or-later by its author; Belege modelled it on
 # Le-Space/ablage's deploy.yml (same tooling, same retention). Changed: the
 # names, the app's build (`pnpm app:build`), and the catch-all: this app has
 # no prerendered page, so the SPA fallback is index.html.

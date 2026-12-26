@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/e2e/storage-scan.js) at 9a40d22 and published
-// here under the MIT license by its author, unchanged but for this header.
+// here under AGPL-3.0-or-later by its author, unchanged but for this header.
 // What this origin keeps on disk, as text, for at-rest checks. Moved out of
 // passkey-books.spec.js so every spec can scan the same way.
 

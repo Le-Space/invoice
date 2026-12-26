@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/src/lib/i18n/index.js) at 9a40d22 and
-// published here under the MIT license by its author. Changed: the app's own
+// published here under AGPL-3.0-or-later by its author. Changed: the app's own
 // words (de.js) and the invoice core's catalogue (`invoice.*`, the words of
 // the printed invoice) are one catalogue.
 // The app's words, from one place.

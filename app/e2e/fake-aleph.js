@@ -1,5 +1,5 @@
 // After Le-Space/belege (bridge/test/support/fake-aleph.js) at 4505177,
-// published here under the MIT license by its author. Kept: how strictly it
+// published here under AGPL-3.0-or-later by its author. Kept: how strictly it
 // takes STORE and AGGREGATE messages, as Aleph was measured on 2026-10-02 and
 // 2026-10-03 (NiKrause/orbitdb-storage-bridge#147). Changed: only what a
 // backup from the browser touches, with CORS on every answer — this app speaks

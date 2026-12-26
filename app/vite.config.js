@@ -1,5 +1,5 @@
 // Ported from Le-Space/belege (app/vite.config.js) at 9a40d22 and published
-// here under the MIT license by its author.
+// here under AGPL-3.0-or-later by its author.
 // Ported from Le-Space/simple-todo apps/invoice01 (vite.config.js) at 56647d5.
 // Changed: the build stamp is the last commit touching the app (not a
 // chapter's), no version defines; unit tests run in Node rather than in a

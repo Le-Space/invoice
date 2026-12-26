@@ -98,4 +98,4 @@ Alles dazu: [backup.de.md](backup.de.md).
 
 Auf der Festplatte ist nichts lesbar, und kein privater Schlüssel wird gespeichert (`app/src/lib/node.js`, `books-vault.js`, `books-move.js`, `session-identities.js`, `backup.js`). Die Bücher bleiben vom Netz: OrbitDB und Helia laufen auf einem Knoten ohne Netz (`app/src/lib/network.js`), und der UCEP-Knoten, der einzige, der über einen Relay geht, trägt keine Datenbank.
 
-Die Sitzungs- und Speicherschicht kommt aus Le-Space/belege, wo ihr Autor sie geschrieben hat, und steht hier unter MIT.
+Die Sitzungs- und Speicherschicht kommt aus Le-Space/belege, wo ihr Autor sie geschrieben hat, und steht hier, wie die ganze App, unter AGPL-3.0-or-later.
