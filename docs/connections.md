@@ -2,7 +2,7 @@
 
 _Deutsch: [connections.de.md](connections.de.md)_
 
-The app serves the UCEP `invoice` extension ([Le-Space/ucep-spec](https://github.com/Le-Space/ucep-spec)) through a relay. It uses the Le-Space relays, as their two wallets register them on Aleph; `VITE_RELAY_ADDRS` overrides them, and a fallback list is used when Aleph cannot be asked.
+The app serves the UCEP `invoice` extension ([Le-Space/ucep-spec](https://github.com/Le-Space/ucep-spec)) through a relay. It uses the Le-Space relays as they register on Aleph, found with `@le-space/aleph-bootstrap`: an orbitdb-relay under the production name, whose owner authorization one of the two Le-Space accounts signed and whose own key vouches for it, so a relay deployed again is found without a new build. The relays found are remembered in the browser (the signed records, checked again on load, at most a day old) for a start when Aleph does not answer. `VITE_RELAY_ADDRS` overrides all of it.
 
 ## Pairing
 

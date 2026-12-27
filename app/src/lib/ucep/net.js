@@ -27,45 +27,49 @@ import { webRTC } from '@libp2p/webrtc';
 import { circuitRelayTransport } from '@libp2p/circuit-relay-v2';
 import { generateKeyPairFromSeed } from '@libp2p/crypto/keys';
 import { FaultTolerance } from '@libp2p/interface';
+import {
+	createAlephRelayCache,
+	discoverAlephBootstrapMultiaddrsCached,
+	relayCacheKey
+} from '@le-space/aleph-bootstrap';
 
 /**
  * Where the relays come from: the Le-Space relays register their current
  * addresses on Aleph (Le-Space/relay-button, @le-space/aleph-bootstrap), as
- * POST messages in the channel `simple-todo` under the ref
- * `simple-todo-bootstrap`. Anybody can post there, so only the wallets that
- * run the Le-Space relays count (Nico's choice, 2026-09-28), and only their
- * orbitdb-relay registration, newest first.
+ * POST messages in the shared channel `simple-todo` under the ref
+ * `simple-todo-bootstrap`. Anybody can post there, so a registration counts
+ * only when its owner authorization is signed by one of the accounts that run
+ * the Le-Space relays, and the relay's own key vouches for it too — the
+ * dual-key attestation @le-space/aleph-bootstrap checks, as Le-Space/pad and
+ * deContact use it. A relay deployed again comes back with a new peer id, a
+ * new `*.2n6.me` name and a new publishing key; its owner stays, so the app
+ * finds it without a new build. (Until 0.4.0 the app trusted fixed publishing
+ * keys, and lost every relay with the redeploys.)
  *
  * Trusting a relay is about metadata and availability, not about content:
  * every connection through it is encrypted end to end (Noise), and a relay
  * cannot pose as the app (Noise checks the peer id, the invitation names it).
  * A stranger's relay could still see who connects when, or refuse to relay.
  */
-export const ALEPH_API = 'https://api.aleph.im';
-export const RELAY_REGISTRATION = Object.freeze({
-	channel: 'simple-todo',
-	ref: 'simple-todo-bootstrap',
-	type: 'relay-bootstrap-v2',
+export const ALEPH_RELAY_SCOPE = Object.freeze({
+	// The kind of relay the app can use.
+	profile: 'orbitdb-relay',
+	// A deployed relay registers as `relay:orbitdb-relay:orbitdb-relay:<instance>`;
+	// the name finds it on whatever instance it runs, and keeps out the
+	// throwaway relays smoke and E2E runs register in the same channel.
 	registrationId: 'relay:orbitdb-relay:orbitdb-relay'
 });
-export const TRUSTED_RELAY_SENDERS = Object.freeze([
-	// The orbitdb-relay VM deployed on 2026-10-14 (NiKrause/orbitdb-relay#60,
-	// 0.10.10). A guest publishes with a key made at deploy time, so every
-	// redeploy means a new wallet here — and until it lands, no relay.
-	'0x50c78C0286D1d6b465Ab96ac3313b1985854b38C',
-	// The second Le-Space relay (job-blanket-biology-typical).
-	'0x28BbF08A50eB88253cDc25Fe36eE345Dd7937cC6'
-]);
 
 /**
- * The relays as they were registered on 2026-10-14, for when Aleph cannot be
- * asked. A relay moves when it is redeployed; the lookup is what keeps up.
- * The relay registered on 2026-09-28 (improve-empty-grass-tent) was forgotten
- * by the redeploy of 2026-10-14 and answers no more.
+ * The Aleph accounts that run Le Space's relays, as in Le-Space/pad and
+ * Le-Space/simple-todo. A mistyped address would restrict nothing (the
+ * package skips it), so net.spec.js checks each one's EIP-55 checksum.
  */
-export const FALLBACK_RELAYS = Object.freeze([
-	'/dns4/exhaust-tobacco-abuse-purchase.2n6.me/tcp/443/tls/ws/p2p/12D3KooWC9tUS4mSjada8VN4AvAfv4gpgGutnsVFtS6a3Y1mjjSq',
-	'/dns4/job-blanket-biology-typical.2n6.me/tcp/443/tls/ws/p2p/12D3KooWSEfBQ6yJ19ebpoWvx1T5yWL3UtjkN1muJJ4djyTfPtsZ'
+export const TRUSTED_RELAY_OWNERS = Object.freeze([
+	// relay-button
+	'0x28129bdDa64310221480d4eF903446b0cdFD4BEb',
+	// orbitdb-relay
+	'0x2bd014B41FEa490320187b5FAdf413dab88f7628'
 ]);
 
 /**
@@ -78,56 +82,74 @@ export const browserDialable = (addr) =>
 	/^\/dns[46]?\/[^/]+\/tcp\/\d+\/(tls\/ws|wss)\/p2p\/[1-9A-HJ-NP-Za-km-z]+$/.test(addr);
 
 /**
- * The trusted relays' current addresses, from the Aleph posts: the newest
- * orbitdb-relay registration of each trusted wallet, one browser-dialable
- * address per relay (IPv4 by name first).
+ * One address per relay, of those a browser can dial, IPv4 by name first, in
+ * the order the relays come. The node takes a reservation on each and an
+ * invitation names this node through each, so a relay listed twice would
+ * only double both.
  *
- * @param {any} payload the answer of `/api/v0/posts.json`
- * @param {readonly string[]} [senders]
+ * @param {readonly string[]} addrs
  * @returns {string[]}
  */
-export function relaysFromPosts(payload, senders = TRUSTED_RELAY_SENDERS) {
-	const trusted = new Set(senders.map((s) => s.toLowerCase()));
-	/** @type {Map<string, { time: number, addrs: string[] }>} */
-	const newest = new Map();
-	for (const post of Array.isArray(payload?.posts) ? payload.posts : []) {
-		const sender = String(post?.sender ?? '').toLowerCase();
-		if (!trusted.has(sender)) continue;
-		let content = post?.content;
-		if (!content && typeof post?.item_content === 'string') {
-			try {
-				content = JSON.parse(post.item_content)?.content;
-			} catch {
-				continue;
-			}
-		}
-		if (content?.registrationId !== RELAY_REGISTRATION.registrationId) continue;
-		const time = Number(post?.time ?? 0);
-		const addrs = (Array.isArray(content?.multiaddrs) ? content.multiaddrs : [])
-			.map(String)
-			.filter(browserDialable)
-			.sort(
-				(/** @type {string} */ a, /** @type {string} */ b) =>
-					Number(b.startsWith('/dns4/')) - Number(a.startsWith('/dns4/'))
-			);
-		if (addrs.length === 0) continue;
-		if ((newest.get(sender)?.time ?? -1) < time) newest.set(sender, { time, addrs });
+export function onePerRelay(addrs) {
+	/** @type {Map<string, string[]>} */
+	const byPeer = new Map();
+	for (const addr of addrs.map(String).filter(browserDialable)) {
+		const peer = addr.slice(addr.lastIndexOf('/p2p/') + '/p2p/'.length);
+		byPeer.set(peer, [...(byPeer.get(peer) ?? []), addr]);
 	}
-	return [...newest.values()].sort((a, b) => b.time - a.time).map((entry) => entry.addrs[0]);
+	return [...byPeer.values()].map((list) => list.find((a) => a.startsWith('/dns4/')) ?? list[0]);
+}
+
+/**
+ * A promise's value, or null when it fails or takes longer than `ms`.
+ *
+ * @template T
+ * @param {Promise<T> | null | undefined} promise
+ * @param {number} ms
+ * @returns {Promise<T | null>}
+ */
+async function within(promise, ms) {
+	if (!promise) return null;
+	/** @type {ReturnType<typeof setTimeout> | undefined} */
+	let timer;
+	const late = new Promise((resolve) => {
+		timer = setTimeout(() => resolve(null), ms);
+	});
+	try {
+		return /** @type {T | null} */ (await Promise.race([promise.catch(() => null), late]));
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**
  * The relays to use: the configured ones (VITE_RELAY_ADDRS, comma-separated;
- * the browser specs set it), else the trusted relays as Aleph knows them now,
- * else the fallback.
+ * the browser specs set it), else the Le-Space relays Aleph lists now, else
+ * those it listed on an earlier start — remembered in this browser as the
+ * signed records, checked again on every load and dropped after a day — else
+ * none, and the app is not reachable until the next unlock.
  *
- * @param {{ configured?: string, fetch?: typeof fetch, timeoutMs?: number }} [options]
+ * Aleph is asked on every start (api.aleph.im, then api2 and api3 when it does
+ * not answer). The start waits for its answer up to `timeoutMs` when relays are
+ * remembered, else up to `coldTimeoutMs`: then there is nothing else to use.
+ *
+ * @param {{
+ *   configured?: string,
+ *   fetch?: typeof fetch,
+ *   owners?: readonly string[],
+ *   cache?: import('@le-space/aleph-bootstrap').AlephRelayCache,
+ *   timeoutMs?: number,
+ *   coldTimeoutMs?: number
+ * }} [options] `fetch`, `owners` and `cache` for the specs
  * @returns {Promise<string[]>}
  */
 export async function relayAddrs({
 	configured = import.meta.env?.VITE_RELAY_ADDRS,
-	fetch: fetchImpl = globalThis.fetch,
-	timeoutMs = 5000
+	fetch: fetchImpl,
+	owners = TRUSTED_RELAY_OWNERS,
+	cache,
+	timeoutMs = 8000,
+	coldTimeoutMs = 30000
 } = {}) {
 	const list = String(configured ?? '')
 		.split(',')
@@ -135,24 +157,29 @@ export async function relayAddrs({
 		.filter(Boolean);
 	if (list.length > 0) return list;
 	try {
-		const url = new URL('/api/v0/posts.json', ALEPH_API);
-		url.searchParams.set('channels', RELAY_REGISTRATION.channel);
-		url.searchParams.set('refs', RELAY_REGISTRATION.ref);
-		url.searchParams.set('types', RELAY_REGISTRATION.type);
-		url.searchParams.set('addresses', TRUSTED_RELAY_SENDERS.join(','));
-		url.searchParams.set('pagination', '20');
-		const response = await fetchImpl(url, {
-			signal: AbortSignal.timeout(timeoutMs),
-			cache: 'no-cache'
+		const found = await discoverAlephBootstrapMultiaddrsCached({
+			...ALEPH_RELAY_SCOPE,
+			trustedOwnerAddresses: owners,
+			browserDialableOnly: true,
+			refresh: 'always',
+			...(fetchImpl ? { fetch: fetchImpl } : {}),
+			// The cache is told the owners too: what it remembered is checked
+			// again on every load. Its key names the scope.
+			cache:
+				cache ??
+				createAlephRelayCache({
+					key: relayCacheKey(ALEPH_RELAY_SCOPE),
+					trustedOwnerAddresses: owners
+				})
 		});
-		if (response.ok) {
-			const found = relaysFromPosts(await response.json());
-			if (found.length > 0) return found;
-		}
+		const remembered = onePerRelay(found.addrs);
+		const wait = remembered.length > 0 ? timeoutMs : coldTimeoutMs;
+		const fresh = onePerRelay((await within(found.refreshed, wait))?.addrs ?? []);
+		return fresh.length > 0 ? fresh : remembered;
 	} catch {
-		// Aleph not reachable: the relays as they were last known.
+		// Neither Aleph nor this browser's memory has a relay.
+		return [];
 	}
-	return [...FALLBACK_RELAYS];
 }
 
 /**
