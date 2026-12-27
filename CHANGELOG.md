@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.7.0] – 2026-12-27
+
 - **The header shows which apps this one is connected to.** A switch beside the passkey's badge opens a small panel: this app in the middle, a dotted line to each app that would fit (Kontakte, Belege), a drawn line to each that is paired, and below it the list with what each may do. A paired app sits beside the switch as its sign. An app that asks to be paired shows as a number at the switch on every page; the six digits it shows are typed right there, or it is declined. While the panel is open and the app is online, it looks whether each paired app is there now ("verbunden", "nicht erreichbar"). "Trennen" ends a pairing; "Verbinden" leads to the place under "Verbindungen" where one is made. Opening the panel starts no network: as long as nothing is paired, the app stays offline. Nothing moves unless something changed, and nothing at all for whoever asked their system for less motion. The switch is a plain custom element (`app/src/lib/apps/constellation.js`), so that other apps can use the same one ([docs/connections.md](docs/connections.md#the-app-switch-in-the-header)).
 - **The guide on checking the app builds a release the way the release is built.** [`docs/verify.md`](docs/verify.md) said `pnpm app:build`; the release is built with `VITE_PASSKEY_RP_ID=belege.le-space.de`, so whoever followed the guide for v0.6.0 got another CID than the one on the release page, from the same code. With the setting, a build of v0.6.0 on another computer gives exactly the published CID. A test now compares the guide's command with the deploy's.
 
