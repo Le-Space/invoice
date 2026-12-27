@@ -52,3 +52,16 @@ test('the footer names the release, the build and the source, and links imprint 
 		'https://le-space.de/#impressum'
 	);
 });
+
+test('the first page says how anybody checks that this is the published app', async ({ page }) => {
+	await page.goto('/');
+	const note = page.getByTestId('verify-note');
+	await expect(note).toBeVisible();
+	await expect(note).toContainText('Ist das die echte App? Prüf es nach.');
+	const guide = note.getByTestId('verify-link');
+	await expect(guide).toHaveAttribute(
+		'href',
+		'https://github.com/Le-Space/invoice/blob/main/docs/verify.de.md'
+	);
+	await expect(guide).toHaveAttribute('target', '_blank');
+});

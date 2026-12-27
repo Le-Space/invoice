@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import AppFooter from '#lib/AppFooter.svelte';
 	import PasskeyOnboarding from '#lib/PasskeyOnboarding.svelte';
+	import VerifyNote from '#lib/VerifyNote.svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { app, lock } from '#lib/session.svelte.js';
 
@@ -74,6 +75,7 @@
 	{#if !ready}
 		<main>
 			<PasskeyOnboarding />
+			<VerifyNote />
 		</main>
 	{:else}
 		<nav class="mb-4 flex gap-1 border-b border-border" aria-label={t('app.name')}>
