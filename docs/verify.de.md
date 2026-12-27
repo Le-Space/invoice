@@ -36,10 +36,11 @@ Die beiden Prüfungen oben zeigen, dass du bekommst, was GitHub veröffentlicht 
 ```bash
 git clone --branch vX.Y.Z https://github.com/Le-Space/invoice.git && cd invoice
 pnpm install --frozen-lockfile
-pnpm app:build
+VITE_PASSKEY_RP_ID=belege.le-space.de pnpm app:build
 ipfs add -r -Q --only-hash --hidden --cid-version=1 --chunker=size-262144 app/build
 ```
 
+- Das Release wird mit `VITE_PASSKEY_RP_ID=belege.le-space.de` gebaut (`.github/workflows/deploy.yml`): Die App legt ihre Passkeys unter der Relying Party von Belege an, damit ein Passkey beide Apps öffnet. Ohne die Angabe entsteht eine andere App und damit eine andere CID. In der Fassung dieser Anleitung in v0.6.0 fehlte sie.
 - Das geht mit Releases, deren `app/vite.config.js` ein `buildName()` hat. Frühere, bis v0.5.0, tragen die Uhrzeit ihres Builds und ergeben eine andere CID.
 - Baue einen sauberen Klon: Mit nicht committeten Änderungen oder aus einem Archiv ohne git heißt der Build nach der Uhrzeit.
 - `node scripts/check-reproducible-build.mjs app/build https://rechnung.le-space.de` vergleicht Datei für Datei, fragt jede so ab wie ein Browser und nennt, was abweicht.

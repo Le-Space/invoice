@@ -10,7 +10,9 @@
 //   - every action is named by a commit, with its version beside it – a tag
 //     can be moved to other code, a commit cannot;
 //   - nothing a workflow installs comes from outside a lockfile;
-//   - a deploy takes a release tag and nothing else.
+//   - a deploy takes a release tag and nothing else;
+//   - the guide on building a release oneself (docs/verify.md) builds it the
+//     way the deploy does.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -159,5 +161,44 @@ test('a deploy takes a release tag and nothing else', () => {
 		const run = whichTag(env);
 		assert.equal(run.status, 1, JSON.stringify(env));
 		assert.equal(run.output, '', JSON.stringify(env));
+	}
+});
+
+/** What the step that builds the release sets, as `NAME=value`. @returns {string[]} */
+function releaseBuildSettings() {
+	const lines = code(workflows.find((w) => w.name === 'deploy.yml')?.text ?? '').map(
+		({ line }) => line
+	);
+	const at = lines.findIndex((line) => /^\s*- run: pnpm app:build\s*$/.test(line));
+	assert.notEqual(at, -1, 'deploy.yml builds the release with `pnpm app:build`');
+	const step = lines[at].indexOf('-');
+	const settings = [];
+	let inEnv = false;
+	for (const line of lines.slice(at + 1)) {
+		if (line.trim() === '') continue;
+		// the next step, or the end of the steps
+		if (line.search(/\S/) <= step) break;
+		const setting = inEnv && line.match(/^\s*([A-Za-z0-9_]+):\s*(.+?)\s*$/);
+		if (setting) settings.push(`${setting[1]}=${setting[2]}`);
+		inEnv ||= /^\s*env:\s*$/.test(line);
+	}
+	return settings;
+}
+
+// v0.6.0's guide said `pnpm app:build`. The release is built with
+// VITE_PASSKEY_RP_ID, so whoever followed the guide got another CID than the
+// one on the release page, from the same code.
+test('the guide builds a release with the settings the deploy builds it with', () => {
+	const settings = releaseBuildSettings().sort();
+	for (const guide of ['docs/verify.md', 'docs/verify.de.md']) {
+		const text = readFileSync(fileURLToPath(new URL(`../${guide}`, import.meta.url)), 'utf8');
+		const command = text.split('\n').find((line) => /(^|\s)pnpm app:build\s*$/.test(line));
+		assert.ok(command, `${guide} has the build command`);
+		const set = command
+			.replace(/pnpm app:build\s*$/, '')
+			.split(/\s+/)
+			.filter(Boolean)
+			.sort();
+		assert.deepEqual(set, settings, guide);
 	}
 });

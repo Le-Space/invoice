@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+- **The guide on checking the app builds a release the way the release is built.** [`docs/verify.md`](docs/verify.md) said `pnpm app:build`; the release is built with `VITE_PASSKEY_RP_ID=belege.le-space.de`, so whoever followed the guide for v0.6.0 got another CID than the one on the release page, from the same code. With the setting, a build of v0.6.0 on another computer gives exactly the published CID. A test now compares the guide's command with the deploy's.
+
 ## [0.6.0] – 2026-12-27
 
 - **Anybody can check that rechnung.le-space.de serves the published app.** [`docs/verify.md`](docs/verify.md) says how, for everyone: compare the CID on the GitHub release with the one the domain names, compute it from a download, or build the release from the code – and what that does not show. The README and the first page of the app point there. For that, the same commit now gives the same files, and so the same CID: SvelteKit named the build after the clock, now it is named after the commit. CI builds the app twice, in two folders, and compares the files.
