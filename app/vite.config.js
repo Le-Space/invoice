@@ -52,6 +52,28 @@ function lastAppCommit() {
 const built = lastAppCommit();
 
 /**
+ * The build's name for SvelteKit (`_app/version.json` and every page). The
+ * commit checked out, not SvelteKit's default, the build clock: so anybody can
+ * build a release again and get the same files, and with them the same CID
+ * (docs/verify.md). With uncommitted changes, or without git, the clock: no
+ * commit names those files.
+ */
+function buildName() {
+	try {
+		const git = (/** @type {string[]} */ ...args) =>
+			execFileSync('git', args, {
+				cwd: fileURLToPath(new URL('.', import.meta.url)),
+				encoding: 'utf8',
+				stdio: ['ignore', 'pipe', 'ignore']
+			}).trim();
+		if (!git('status', '--porcelain')) return git('rev-parse', 'HEAD');
+	} catch {
+		// no git here: the clock
+	}
+	return Date.now().toString();
+}
+
+/**
  * The release this build is: `v0.2.0` on a release tag, `v0.2.0+3` three
  * commits after it (git describe), else the version in package.json (a
  * checkout without tags, e.g. a shallow CI clone of a tag, where that version
@@ -99,6 +121,7 @@ export default defineConfig({
 		// IndexedDB).
 		sveltekit({
 			adapter: adapter({ fallback: 'index.html' }),
+			version: { name: buildName() },
 			// The Content-Security-Policy of every page, as a meta tag with the
 			// hash of SvelteKit's start script (csp.js, after Le-Space/belege).
 			csp: { mode: 'hash', directives: /** @type {any} */ (cspDirectives()) }

@@ -7,7 +7,9 @@ name: CI
 # ZUGFeRD / Factur-X PDFs, checked by veraPDF against PDF/A-3B and the XML read
 # back out of them by KoSIT (scripts/zugferd.sh). app: the PWA under app/ — lint,
 # types, unit specs (a real OrbitDB and Helia in Node), the build, and the
-# browser specs with a virtual passkey.
+# browser specs with a virtual passkey. reproducible: the app built twice, in two
+# folders, gives the same files, so anybody can build a release and get the CID
+# the domain names (docs/verify.md).
 #
 # release.yml and deploy.yml call this workflow (workflow_call) before anything
 # is tagged or published. Every action is pinned to a commit, with its version
@@ -116,6 +118,29 @@ jobs:
           name: zugferd-reports
           path: .verapdf/run/
           retention-days: 7
+
+  reproducible:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: pnpm
+      - name: The check's own tests
+        run: node --test scripts/check-reproducible-build.test.mjs
+      - name: A first build
+        run: pnpm install --frozen-lockfile && pnpm app:build
+      - name: A second build gives the same files
+        env:
+          AGAIN: ${{ runner.temp }}/a-second-build
+        run: |
+          set -eo pipefail
+          git worktree add --quiet --detach "$AGAIN" HEAD
+          (cd "$AGAIN" && pnpm install --frozen-lockfile && pnpm app:build)
+          node scripts/check-reproducible-build.mjs app/build "$AGAIN/app/build"
 
   app:
     runs-on: ubuntu-latest
