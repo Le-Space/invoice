@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+- **The test on the guide's build recipe reads every setting the release's build can see.** It compared the guide's build command with the settings of the build step alone; a setting for the whole job or the whole workflow would have passed unseen, and so would another step before the build. It now takes all three levels and every command up to the build, as the same test in Belege does. The one setting the guide leaves out, the domain for the steps after the build, is on a list, and the test checks that no file of the app names it.
+
 ## [0.7.0] – 2026-12-27
 
 - **The header shows which apps this one is connected to.** A switch beside the passkey's badge opens a small panel: this app in the middle, a dotted line to each app that would fit (Kontakte, Belege), a drawn line to each that is paired, and below it the list with what each may do. A paired app sits beside the switch as its sign. An app that asks to be paired shows as a number at the switch on every page; the six digits it shows are typed right there, or it is declined. While the panel is open and the app is online, it looks whether each paired app is there now ("verbunden", "nicht erreichbar"). "Trennen" ends a pairing; "Verbinden" leads to the place under "Verbindungen" where one is made. Opening the panel starts no network: as long as nothing is paired, the app stays offline. Nothing moves unless something changed, and nothing at all for whoever asked their system for less motion. The switch is a plain custom element (`app/src/lib/apps/constellation.js`), so that other apps can use the same one ([docs/connections.md](docs/connections.md#the-app-switch-in-the-header)).
