@@ -2,6 +2,8 @@
 // published here under AGPL-3.0-or-later by its author. Changed: this
 // repository's workflows, which install nothing outside a lockfile, so the
 // list of other chains is empty.
+// The tests on the guide are Belege's scripts/verify-guide.test.mjs at 6ffce52,
+// in this file because ci.yml runs it for every change.
 //
 // node --test scripts/workflow-pins.test.mjs – runs in ci.yml (core).
 //
@@ -12,7 +14,7 @@
 //   - nothing a workflow installs comes from outside a lockfile;
 //   - a deploy takes a release tag and nothing else;
 //   - the guide on building a release oneself (docs/verify.md) builds it the
-//     way the deploy does.
+//     way the deploy does: the same commands, with the same settings.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -164,41 +166,156 @@ test('a deploy takes a release tag and nothing else', () => {
 	}
 });
 
-/** What the step that builds the release sets, as `NAME=value`. @returns {string[]} */
-function releaseBuildSettings() {
-	const lines = code(workflows.find((w) => w.name === 'deploy.yml')?.text ?? '').map(
-		({ line }) => line
-	);
-	const at = lines.findIndex((line) => /^\s*- run: pnpm app:build\s*$/.test(line));
-	assert.notEqual(at, -1, 'deploy.yml builds the release with `pnpm app:build`');
-	const step = lines[at].indexOf('-');
-	const settings = [];
-	let inEnv = false;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BUILD = 'pnpm app:build';
+const GUIDES = ['docs/verify.md', 'docs/verify.de.md'];
+
+/**
+ * Settings the build step can see and does not read, so the guide leaves them
+ * out. A new setting in deploy.yml fails the test until it stands in the
+ * guide or here – and here only what no file of the app names.
+ */
+const NOT_FOR_THE_BUILD = [
+	// The domain the steps after the build link and check.
+	'SITE_DOMAIN'
+];
+
+const RUN = /^(\s*- |\s+)run:\s*(.*?)\s*$/;
+/** @param {string} line */
+const indent = (line) => line.search(/\S/);
+
+/**
+ * The `NAME: value` pairs of the `env:` that stands `depth` columns in.
+ *
+ * @param {string[]} lines
+ * @param {number} depth
+ */
+function settingsOf(lines, depth) {
+	/** @type {Record<string, string>} */
+	const out = {};
+	const at = lines.findIndex((line) => indent(line) === depth && /^\s*env:\s*$/.test(line));
+	if (at === -1) return out;
 	for (const line of lines.slice(at + 1)) {
-		if (line.trim() === '') continue;
-		// the next step, or the end of the steps
-		if (line.search(/\S/) <= step) break;
-		const setting = inEnv && line.match(/^\s*([A-Za-z0-9_]+):\s*(.+?)\s*$/);
-		if (setting) settings.push(`${setting[1]}=${setting[2]}`);
-		inEnv ||= /^\s*env:\s*$/.test(line);
+		if (indent(line) <= depth) break;
+		const pair = /^\s*([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(line);
+		if (pair) out[pair[1]] = pair[2].replace(/^(['"])(.*)\1$/, '$2');
 	}
-	return settings;
+	return out;
 }
+
+/**
+ * How a workflow builds the app: what the job runs up to the build, and every
+ * setting the build step can see – the workflow's, its job's, its own.
+ *
+ * @param {string} text the workflow
+ */
+function releaseBuild(text) {
+	const lines = text.split('\n').filter((line) => line.trim() !== '' && !/^\s*#/.test(line));
+	const run = lines.findIndex((line) => RUN.exec(line)?.[2] === BUILD);
+	assert.notEqual(run, -1, `the release is built with \`${BUILD}\``);
+	// A step begins at its dash, two columns before its keys; a job at its
+	// name, two columns in.
+	const dash = lines[run].indexOf('run:') - 2;
+	let step = run;
+	while (!(indent(lines[step]) === dash && lines[step][dash] === '-')) step--;
+	let stepEnd = step + 1;
+	while (stepEnd < lines.length && indent(lines[stepEnd]) > dash) stepEnd++;
+	let job = step;
+	while (indent(lines[job]) !== 2) job--;
+	let jobEnd = job + 1;
+	while (jobEnd < lines.length && indent(lines[jobEnd]) > 2) jobEnd++;
+	return {
+		commands: lines
+			.slice(job + 1, stepEnd)
+			.map((line) => RUN.exec(line))
+			.filter((found) => found?.[1].length === dash + 2)
+			.map((found) => /** @type {RegExpExecArray} */ (found)[2]),
+		settings: {
+			...settingsOf(lines, 0),
+			...settingsOf(lines.slice(job + 1, jobEnd), 4),
+			...settingsOf(lines.slice(step, stepEnd), dash + 2)
+		}
+	};
+}
+
+/**
+ * The guide's recipe: what stands between cloning the tag and computing the CID.
+ *
+ * @param {string} guide
+ */
+function recipe(guide) {
+	const lines = readFileSync(join(ROOT, guide), 'utf8').split('\n');
+	const from = lines.findIndex((line) => line.startsWith('git clone --branch '));
+	const to = lines.findIndex((line, i) => i > from && line.startsWith('ipfs add '));
+	assert.ok(from !== -1 && to !== -1, `${guide} clones a tag and computes the CID`);
+	return lines.slice(from + 1, to);
+}
+
+// deploy.yml sets one thing for the whole workflow and one at the build step.
+// That a job's settings are seen too, and those of other jobs and later steps
+// are not, is shown on a made-up workflow.
+test('every setting the build step can see is found', () => {
+	const workflow = [
+		'env:',
+		'  WHOLE_WORKFLOW: one',
+		'jobs:',
+		'  other:',
+		'    env:',
+		'      ANOTHER_JOB: no',
+		'    steps:',
+		'      - run: pnpm lint',
+		'  publish:',
+		'    env:',
+		"      THIS_JOB: 'two'",
+		'    steps:',
+		'      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v1.0.0',
+		'      - run: pnpm install --frozen-lockfile',
+		'      # what is published',
+		'      - name: Build',
+		'        env:',
+		'          THIS_STEP: three',
+		'        run: pnpm app:build',
+		'      - name: Publish',
+		'        env:',
+		'          A_LATER_STEP: no',
+		'        run: node publish.mjs'
+	].join('\n');
+	assert.deepEqual(releaseBuild(workflow), {
+		commands: ['pnpm install --frozen-lockfile', 'pnpm app:build'],
+		settings: { WHOLE_WORKFLOW: 'one', THIS_JOB: 'two', THIS_STEP: 'three' }
+	});
+});
 
 // v0.6.0's guide said `pnpm app:build`. The release is built with
 // VITE_PASSKEY_RP_ID, so whoever followed the guide got another CID than the
 // one on the release page, from the same code.
-test('the guide builds a release with the settings the deploy builds it with', () => {
-	const settings = releaseBuildSettings().sort();
-	for (const guide of ['docs/verify.md', 'docs/verify.de.md']) {
-		const text = readFileSync(fileURLToPath(new URL(`../${guide}`, import.meta.url)), 'utf8');
-		const command = text.split('\n').find((line) => /(^|\s)pnpm app:build\s*$/.test(line));
-		assert.ok(command, `${guide} has the build command`);
-		const set = command
-			.replace(/pnpm app:build\s*$/, '')
-			.split(/\s+/)
-			.filter(Boolean)
-			.sort();
-		assert.deepEqual(set, settings, guide);
+test('the guide builds a release the way deploy.yml builds it', () => {
+	const { commands, settings } = releaseBuild(deploy);
+	const named = Object.entries(settings).filter(([name]) => !NOT_FOR_THE_BUILD.includes(name));
+	for (const [name, value] of named) {
+		// A value from the repository's settings: nobody else could build with it.
+		assert.ok(!value.includes('${{'), `${name} has a value only this repository knows`);
+	}
+	const set = named
+		.map(([name, value]) => `${name}=${value} `)
+		.sort()
+		.join('');
+	const expected = commands.map((command) => (command === BUILD ? set + command : command));
+	for (const guide of GUIDES) assert.deepEqual(recipe(guide), expected, guide);
+});
+
+test('what the guide leaves out, no file of the app names', () => {
+	for (const name of NOT_FOR_THE_BUILD) {
+		// Everything that ends up in the build: the app and the modules it bundles.
+		const found = spawnSync('git', ['grep', '-l', '-F', name, '--', 'app', 'src'], {
+			cwd: ROOT,
+			encoding: 'utf8'
+		});
+		// git grep: 0 with matches, 1 without.
+		assert.equal(
+			found.status,
+			1,
+			`${name} is named in ${found.stdout.trim() || found.stderr.trim()}`
+		);
 	}
 });
