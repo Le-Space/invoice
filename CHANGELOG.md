@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-27
+
 - **The app finds the Le-Space relays again.** It looked for them by two fixed publishing keys on Aleph; every redeploy of a relay brings a new one, so since the relays were moved it found none and showed "Nicht erreichbar" under "Verbindungen". Now it uses `@le-space/aleph-bootstrap` 0.13.4, as deContact and pad do: an orbitdb-relay under the production name counts when one of the two Le-Space accounts signed its owner authorization and the relay's own key vouches for it. The relays found are remembered in the browser for a day, for a start when Aleph does not answer; the fixed fallback list, whose relays no longer exist, is gone.
 - **The invoice app is now licensed AGPL-3.0-or-later** instead of MIT, like Belege and the `@le-space/*` packages it uses: `@le-space/einvoice`, which writes its e-invoices, is AGPL-3.0-or-later. Code ported from other projects keeps a note of its origin; the port from OrbitDB keeps its MIT notice, the DejaVu font its own licence.
 - The XRechnung and ZUGFeRD / Factur-X writer, its checks, the tax modes and the totals now come from the shared package `@le-space/einvoice` (Le-Space/belege), which the Eigenbeleg API uses too (Le-Space/eigenbeleg-agent#124). Invoices are written as before. One check is stricter: `EL` is refused as a country code for an XRechnung, since KoSIT accepts only `GR` for Greece (`EL` is the prefix of Greek VAT IDs).
