@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-27
+
 - **Anybody can check that rechnung.le-space.de serves the published app.** [`docs/verify.md`](docs/verify.md) says how, for everyone: compare the CID on the GitHub release with the one the domain names, compute it from a download, or build the release from the code – and what that does not show. The README and the first page of the app point there. For that, the same commit now gives the same files, and so the same CID: SvelteKit named the build after the clock, now it is named after the commit. CI builds the app twice, in two folders, and compares the files.
 
 ## [0.5.0] – 2026-12-27
