@@ -130,6 +130,10 @@ export const app = $state({
 		peerId: null,
 		/** whether a relay holds a reservation for us, so another browser can reach us */
 		online: false,
+		/** @type {import('./ucep/peers.js').RelayState[]} each relay in use, and whether it holds a reservation for us */
+		relays: [],
+		/** @type {import('./ucep/peers.js').PeerState[]} who the node is connected to now, and how */
+		peers: [],
 		/** @type {string | null} */
 		error: null,
 		/** @type {any[]} pairings waiting for the human's word (PendingPairing) */
@@ -221,6 +225,7 @@ export async function startUcep() {
 	app.ucep.error = null;
 	try {
 		const { startUcepNode, relayAddrs, reachable } = await import('./ucep/net.js');
+		const { networkOf } = await import('./ucep/peers.js');
 		const { createInvoiceProvider } = await import('./ucep/provider.js');
 		// The trusted Le-Space relays as Aleph knows them now (ucep/net.js).
 		const relays = await relayAddrs();
@@ -241,11 +246,25 @@ export async function startUcep() {
 			import('./contacts/book.svelte.js').then((book) => book.sendIfWaiting());
 		}
 		app.ucep.peerId = node.peerId.toString();
-		const online = () => (app.ucep.online = reachable(node));
-		node.addEventListener('connection:open', online);
-		node.addEventListener('connection:close', online);
-		node.addEventListener('self:peer:update', online);
-		online();
+		// Whether it is reachable, through which relays, and who is connected
+		// now (Verbindungen shows it): libp2p updates its connections before it
+		// tells its listeners. Not once the node is locked away: stopping it
+		// closes its connections, and the state is already reset.
+		const network = () => {
+			if (ucep?.node !== node) return;
+			app.ucep.online = reachable(node);
+			const now = networkOf({
+				relays,
+				connections: node.getConnections(),
+				addrs: node.getMultiaddrs()
+			});
+			app.ucep.relays = now.relays;
+			app.ucep.peers = now.peers;
+		};
+		node.addEventListener('connection:open', network);
+		node.addEventListener('connection:close', network);
+		node.addEventListener('self:peer:update', network);
+		network();
 		provider.events.addEventListener('pairing:pending', (/** @type {any} */ e) => {
 			app.ucep.pending = [...app.ucep.pending.filter((p) => p.id !== e.detail.id), e.detail];
 		});
@@ -798,7 +817,16 @@ export async function lock() {
 	const closingUcep = ucep;
 	session = null;
 	ucep = null;
-	app.ucep = { status: 'off', peerId: null, online: false, error: null, pending: [], grants: [] };
+	app.ucep = {
+		status: 'off',
+		peerId: null,
+		online: false,
+		relays: [],
+		peers: [],
+		error: null,
+		pending: [],
+		grants: []
+	};
 	app.contacts = {
 		book: null,
 		reach: 'unknown',

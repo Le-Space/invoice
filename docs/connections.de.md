@@ -4,6 +4,10 @@ _English: [connections.md](connections.md)_
 
 Die App bietet die UCEP-Erweiterung `invoice` an ([Le-Space/ucep-spec](https://github.com/Le-Space/ucep-spec)), über einen Relay. Sie nutzt die Le-Space-Relays, so wie sie sich bei Aleph eintragen, gefunden mit `@le-space/aleph-bootstrap`: ein orbitdb-relay unter dem Produktionsnamen, dessen Freigabe eines der beiden Le-Space-Konten unterschrieben hat und für das sein eigener Schlüssel bürgt. So wird ein neu aufgesetzter Relay ohne neuen Build gefunden. Die gefundenen Relays merkt sich der Browser (die unterschriebenen Einträge, beim Laden neu geprüft, höchstens einen Tag alt) für einen Start, bei dem Aleph nicht antwortet. `VITE_RELAY_ADDRS` ersetzt das alles.
 
+## Was die Seite vom Netz zeigt
+
+Unter „Verbindungen → Diese App“, solange UCEP läuft: ob die App erreichbar ist, ihre Peer-ID (kurz; kopiert wird die ganze), jedes genutzte Relay und ob es eine Reservierung für die App hält (nur dann erreicht eine gekoppelte App sie über dieses Relay), nur verbunden ist oder gar nicht, und die Peers, mit denen sie gerade verbunden ist, jeweils wie: über ein Relay, direkt per WebRTC oder per WebSocket (die Relays). Eine gekoppelte App erscheint mit ihrem Namen, das Adressbuch als solches, ein Relay als „Relay“; jeder andere Peer nur mit seiner kurzen ID. Die Adresse eines anderen Peers erscheint nie, der Name eines Relays schon. Die Anzeige folgt jeder Verbindung, die auf- oder zugeht, und jeder Änderung der eigenen Adressen (`app/src/lib/ucep/peers.js`).
+
 ## Koppeln
 
 Eine App wird per Einladung gekoppelt (ein Link oder ein QR-Code) oder mit einem sechsstelligen Code. Ein Fremder bekommt `help` und sonst nichts.

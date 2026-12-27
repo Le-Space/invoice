@@ -6,6 +6,8 @@
 	import { list, t } from '#lib/i18n/index.js';
 	import { app, currentProvider, currentUcep, startUcep } from '#lib/session.svelte.js';
 	import { invitationAddrs } from '#lib/ucep/net.js';
+	import { shortId } from '#lib/ucep/peers.js';
+	import NetworkPanel from '#lib/ucep/NetworkPanel.svelte';
 	import { SCOPE_TEXT } from '#lib/ucep/scopes.js';
 	import ContactsConnection from '#lib/contacts/ContactsConnection.svelte';
 
@@ -108,12 +110,17 @@
 			</p>
 			<p class="flex flex-wrap items-center gap-2 text-sm">
 				<span class="text-faint">{t('ucep.pairing.peerId')}</span>
-				<code class="font-mono text-xs break-all" data-testid="ucep-peer-id">{app.ucep.peerId}</code
+				<code
+					class="font-mono text-xs"
+					title={app.ucep.peerId}
+					data-testid="ucep-peer-id"
+					data-peer-id={app.ucep.peerId}>{shortId(app.ucep.peerId)}</code
 				>
 				<button type="button" class={secondary} onclick={() => copy(app.ucep.peerId ?? '', 'peer')}
 					>{copied === 'peer' ? t('ucep.pairing.copied') : t('ucep.pairing.copy')}</button
 				>
 			</p>
+			<NetworkPanel />
 		{:else if app.ucep.status === 'off'}
 			<p class="text-xs text-faint">{t('ucep.pairing.offHint')}</p>
 			<button type="button" class={primary} onclick={startUcep} data-testid="ucep-start"
