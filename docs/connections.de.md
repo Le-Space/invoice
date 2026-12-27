@@ -2,7 +2,7 @@
 
 _English: [connections.md](connections.md)_
 
-Die App bietet die UCEP-Erweiterung `invoice` an ([Le-Space/ucep-spec](https://github.com/Le-Space/ucep-spec)), über einen Relay. Sie nutzt die Le-Space-Relays, so wie ihre beiden Wallets sie bei Aleph eintragen; `VITE_RELAY_ADDRS` ersetzt sie, und eine Ersatzliste greift, wenn Aleph nicht zu erreichen ist.
+Die App bietet die UCEP-Erweiterung `invoice` an ([Le-Space/ucep-spec](https://github.com/Le-Space/ucep-spec)), über einen Relay. Sie nutzt die Le-Space-Relays, so wie sie sich bei Aleph eintragen, gefunden mit `@le-space/aleph-bootstrap`: ein orbitdb-relay unter dem Produktionsnamen, dessen Freigabe eines der beiden Le-Space-Konten unterschrieben hat und für das sein eigener Schlüssel bürgt. So wird ein neu aufgesetzter Relay ohne neuen Build gefunden. Die gefundenen Relays merkt sich der Browser (die unterschriebenen Einträge, beim Laden neu geprüft, höchstens einen Tag alt) für einen Start, bei dem Aleph nicht antwortet. `VITE_RELAY_ADDRS` ersetzt das alles.
 
 ## Koppeln
 

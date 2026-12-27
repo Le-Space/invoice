@@ -40,7 +40,7 @@ pnpm app:build
 ipfs add -r -Q --only-hash --hidden --cid-version=1 --chunker=size-262144 app/build
 ```
 
-- Das geht mit Releases, deren `app/vite.config.js` ein `buildName()` hat. Frühere, bis v0.4.0, tragen die Uhrzeit ihres Builds und ergeben eine andere CID.
+- Das geht mit Releases, deren `app/vite.config.js` ein `buildName()` hat. Frühere, bis v0.5.0, tragen die Uhrzeit ihres Builds und ergeben eine andere CID.
 - Baue einen sauberen Klon: Mit nicht committeten Änderungen oder aus einem Archiv ohne git heißt der Build nach der Uhrzeit.
 - `node scripts/check-reproducible-build.mjs app/build https://rechnung.le-space.de` vergleicht Datei für Datei, fragt jede so ab wie ein Browser und nennt, was abweicht.
 - Die CI baut jede Änderung zweimal, in zwei Ordnern, und schlägt fehl, wenn eine Datei abweicht (`.github/workflows/ci.yml`).

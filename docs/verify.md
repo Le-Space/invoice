@@ -40,7 +40,7 @@ pnpm app:build
 ipfs add -r -Q --only-hash --hidden --cid-version=1 --chunker=size-262144 app/build
 ```
 
-- This works for releases whose `app/vite.config.js` has `buildName()`. Earlier ones, up to v0.4.0, carry the time of their build and give another CID.
+- This works for releases whose `app/vite.config.js` has `buildName()`. Earlier ones, up to v0.5.0, carry the time of their build and give another CID.
 - Build a clean clone: with uncommitted changes, or from an archive without git, the build is named after the clock.
 - `node scripts/check-reproducible-build.mjs app/build https://rechnung.le-space.de` compares file by file, asks for each file as a browser does, and names what differs.
 - CI builds every change twice, in two folders, and fails when a file differs (`.github/workflows/ci.yml`).
