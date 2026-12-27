@@ -14,7 +14,8 @@
 # turns "## [Unreleased]" in CHANGELOG.md into "## [x.y.z] – date", commits, tags vX.Y.Z and
 # pushes both, creates the GitHub release with that CHANGELOG section as its notes, and then
 # starts deploy.yml on the tag, which publishes it to Aleph and points rechnung.le-space.de
-# at it (a run on the tag is what the environment `production` allows).
+# at it (a run on the tag is what the environment `production` allows). deploy.yml then
+# starts sign.yml on main, which signs the CID that was published.
 # A version that fails its tests never gets a tag.
 name: Release
 

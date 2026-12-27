@@ -1,0 +1,129 @@
+# Sign what a release of Le Space Rechnungen published.
+#
+# The CID on a release page is a text, and whoever may write to the repository
+# can change a text. So GitHub signs, for a run of this workflow, which version,
+# commit and CID were published (an artifact attestation: signed through
+# Sigstore, entered in its public log). docs/verify.md has the command that
+# checks it.
+#
+# Why a workflow of its own: a signature names the workflow file and the ref it
+# ran from. deploy.yml runs on the release tag (the environment `production`
+# allows nothing else), and whoever may push a tag can put any deploy.yml
+# behind one. This file is signed for as it stands on main – the one signer the
+# guide accepts – and it does not believe what it is told: it takes the number
+# of a run and asks GitHub about it. It signs when that run
+#   - was a run of deploy.yml in this repository,
+#   - on a release tag vX.Y.Z that still names the commit the run built,
+#   - and that commit is on main, so the deploy.yml that ran is one main had;
+# and it signs the CID that run kept as a file of its own (its job `hand-over`),
+# which nobody but the run can write.
+#
+# deploy.yml starts it. By hand, for a release whose signing failed:
+#   gh workflow run sign.yml -R Le-Space/invoice -f run=<number of the deploy run>
+name: Sign a release
+
+permissions: {}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The run of deploy.yml that published the release (its number)
+        required: true
+        type: string
+
+env:
+  SITE_DOMAIN: rechnung.le-space.de
+  SIGNER: https://github.com/Le-Space/invoice/.github/workflows/sign.yml@refs/heads/main
+  STATEMENT: https://le-space.de/attestation/published-site/v1
+
+jobs:
+  # It builds nothing, checks nothing out and holds no key.
+  sign:
+    # Started from a branch, it would be signed for as that branch's copy of
+    # this file, which the guide does not accept: it signs nothing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # where the tag and main stand, asked of GitHub
+      actions: read # the run that published, and the CID it kept
+      id-token: write # this run's identity, which the signature names
+      attestations: write # the statement is kept with the repository
+    steps:
+      - name: What is signed
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          set -eo pipefail
+          refuse() {
+            echo "::error::$1 Not signing."
+            exit 1
+          }
+          # The whole value, not a line of it.
+          [[ "$RUN" =~ ^[0-9]+$ ]] || refuse "Not the number of a run: '$RUN'."
+          # What GitHub says about that run. Nothing here is the run's own word.
+          # One value on each line; one that is missing leaves its line empty.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" \
+            --jq '[.path, .event, .head_branch, .head_sha, .repository.full_name, .head_repository.full_name] | map(. // "") | .[]' > about.txt ||
+            refuse "Could not read run $RUN of $GITHUB_REPOSITORY."
+          about=()
+          while IFS= read -r line; do about+=("$line"); done < about.txt
+          path=${about[0]} event=${about[1]} tag=${about[2]} commit=${about[3]} repo=${about[4]} from=${about[5]}
+          [ "$path" = .github/workflows/deploy.yml ] || refuse "Run $RUN is a run of '$path', not of deploy.yml."
+          [ "$repo" = "$GITHUB_REPOSITORY" ] && [ "$from" = "$GITHUB_REPOSITORY" ] ||
+            refuse "Run $RUN built code of '$from'."
+          [ "$event" = workflow_dispatch ] || [ "$event" = release ] ||
+            refuse "Run $RUN was started by '$event'."
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || refuse "Run $RUN did not run on a release tag: '$tag'."
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || refuse "Run $RUN names no commit: '$commit'."
+          # The tag still names the commit that run built ...
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha) ||
+            refuse "Could not read the tag $tag."
+          [ "$tagged" = "$commit" ] || refuse "$tag names $tagged, run $RUN built $commit."
+          # ... and that commit is on main: the deploy.yml that ran is one main had.
+          state=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$commit" --jq .status) ||
+            refuse "Could not compare $commit with main."
+          [ "$state" = behind ] || [ "$state" = identical ] || refuse "$commit is not on main ($state)."
+          # The CID that run kept. Its last job may still be closing: wait a little.
+          for attempt in 1 2 3 4 5 6; do
+            rm -rf published
+            if gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n published-site -D published; then
+              break
+            fi
+            [ "$attempt" = 6 ] || sleep 10
+          done
+          [ -f published/cid ] || refuse "Run $RUN kept no CID: it did not publish and link the domain."
+          cid=$(cat published/cid)
+          [[ "$cid" =~ ^bafy[a-z2-7]{55}$ ]] || refuse "Not a CID: '$cid'."
+          # The subject is a file with the CID as its one line, as `echo` writes
+          # it: whoever has the CID can make that file, and ask with it.
+          echo "$cid" > "rechnung-$tag.cid"
+          jq -n \
+            --arg site "$SITE_DOMAIN" \
+            --arg version "$tag" \
+            --arg commit "$commit" \
+            --arg cid "$cid" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN" \
+            '{site: $site, version: $version, commit: $commit, cid: $cid, run: $run}' > statement.json
+          cat statement.json
+          echo "subject=rechnung-$tag.cid" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: ${{ steps.what.outputs.subject }}
+          predicate-type: ${{ env.STATEMENT }}
+          predicate-path: statement.json
+      # The command of docs/verify.md, on what was just signed: a release whose
+      # signature the guide would not accept ends red here.
+      - name: The guide's check accepts it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT: ${{ steps.what.outputs.subject }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -eo pipefail
+          cp "$SUBJECT" cid.txt
+          gh attestation verify cid.txt --repo "$GITHUB_REPOSITORY" --cert-identity "$SIGNER" --predicate-type "$STATEMENT" --bundle "$BUNDLE" --format json --jq '.[].verificationResult.statement.predicate'
