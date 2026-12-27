@@ -17,6 +17,68 @@ export default {
 		privacyPolicy: 'Datenschutzerklärung',
 		imprint: 'Impressum'
 	},
+	/** The app switch in the header (apps/). */
+	apps: {
+		button: 'Apps',
+		heading: 'Apps',
+		close: 'Schließen',
+		back: 'Zurück',
+		asking: 'Anfragen: {count}',
+		sections: { asks: 'Möchte sich verbinden', paired: 'Bei dir', possible: 'Passt dazu' },
+		words: {
+			here: 'verbunden',
+			away: 'nicht erreichbar',
+			looking: 'wird gesucht …',
+			unknown: 'gekoppelt',
+			possible: 'nicht verbunden',
+			asks: 'fragt an',
+			ended: 'dort getrennt'
+		},
+		network: {
+			off: 'Diese App ist nicht im Netz. Sie geht erst hinein, wenn du eine andere verbindest. Relays sehen dann deine IP-Adresse, aber keine Inhalte.',
+			starting: 'Verbindung wird aufgebaut …',
+			failed: 'Die Verbindung ins Netz hat nicht geklappt.',
+			retry: 'Erneut versuchen'
+		},
+		since: 'Von dir gekoppelt am {when}',
+		unconfirmed: 'Nennt sich so, noch nicht bestätigt',
+		mayTitle: '{name} darf',
+		asks: {
+			intro: '{name} möchte sich verbinden und darf dann:',
+			code: 'Sechs Ziffern, die die andere App zeigt',
+			approve: 'Erlauben',
+			decline: 'Ablehnen'
+		},
+		answer: {
+			approved: 'Erlaubt. Die andere App holt sich die Kopplung jetzt ab.',
+			wrong: 'Das sind andere Ziffern. Vergleich sie noch einmal.',
+			gone: 'Diese Anfrage gilt nicht mehr. Lass die andere App neu fragen.'
+		},
+		connect: 'Verbinden',
+		again: 'Neu verbinden',
+		disconnect: 'Trennen',
+		open: '{name} öffnen',
+		said: { asks: '{name} möchte sich verbinden.', here: '{name} ist wieder da.' },
+		contacts: {
+			name: 'Kontakte',
+			use: 'Kunden suchen statt abtippen',
+			canTitle: 'Rechnungen darf dort',
+			couldTitle: 'Verbunden darf Rechnungen dort',
+			more: 'Diese Verbindung erlaubt noch nicht alles, was Rechnungen anbietet. Neu verbinden ergänzt es.',
+			ended: 'Hat die Verbindung getrennt'
+		},
+		belege: {
+			use: 'Zahlungen melden, Eigenbelege anfordern',
+			couldTitle: 'Verbunden darf Belege hier'
+		},
+		scopes: {
+			eigenbeleg: 'Eigenbelege anfordern',
+			draft: 'Rechnungsentwürfe vorschlagen',
+			read: 'die selbst angeforderten Dokumente lesen',
+			issuedRead: 'ausgestellte Rechnungen lesen',
+			paymentRecord: 'melden, was bezahlt ist'
+		}
+	},
 	ucep: {
 		manifest: {
 			name: 'Rechnungen',

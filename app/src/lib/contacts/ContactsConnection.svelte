@@ -63,7 +63,7 @@
 	};
 </script>
 
-<div class={box} data-testid="contacts-connection">
+<div class="{box} scroll-mt-4" id="adressbuch" data-testid="contacts-connection">
 	<h2 class={heading}>{t('contacts.pair.heading')}</h2>
 	<p class="text-sm text-text">{t('contacts.pair.intro')}</p>
 	{#if app.contacts.did}

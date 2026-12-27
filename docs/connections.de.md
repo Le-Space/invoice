@@ -8,6 +8,19 @@ Die App bietet die UCEP-Erweiterung `invoice` an ([Le-Space/ucep-spec](https://g
 
 Unter „Verbindungen → Diese App“, solange UCEP läuft: ob die App erreichbar ist, ihre Peer-ID (kurz; kopiert wird die ganze), jedes genutzte Relay und ob es eine Reservierung für die App hält (nur dann erreicht eine gekoppelte App sie über dieses Relay), nur verbunden ist oder gar nicht, und die Peers, mit denen sie gerade verbunden ist, jeweils wie: über ein Relay, direkt per WebRTC oder per WebSocket (die Relays). Eine gekoppelte App erscheint mit ihrem Namen, das Adressbuch als solches, ein Relay als „Relay“; jeder andere Peer nur mit seiner kurzen ID. Die Adresse eines anderen Peers erscheint nie, der Name eines Relays schon. Die Anzeige folgt jeder Verbindung, die auf- oder zugeht, und jeder Änderung der eigenen Adressen (`app/src/lib/ucep/peers.js`).
 
+## Der App-Schalter in der Kopfzeile
+
+Neben dem Kennzeichen des Passkeys, auf jeder Seite, sobald die Bücher offen sind: mit welchen Apps diese verbunden ist. Gepunktet heißt möglich, eine gezogene Linie heißt verbunden.
+
+- **Zu:** das Zeichen jeder gekoppelten App (höchstens drei), blass, solange sie nicht erreichbar ist, und der Schalter. Eine App, die um Kopplung bittet, erscheint als Zahl am Schalter.
+- **Offen:** ein Bild mit dieser App in der Mitte und einem Faden zu jeder anderen, darunter die Liste: Apps, die anfragen, gekoppelte Apps, Apps, die dazu passen (Kontakte, Belege). Eine Zeile führt zu dem, was die App darf, zu einem Link, der sie öffnet, und zu „Trennen“ oder „Verbinden“. „Verbinden“ führt zum Kasten unter „Verbindungen“, in dem diese Kopplung gemacht wird; das Koppeln selbst bleibt dort.
+- **Eine App, die anfragt,** wird im Schalter beantwortet: Man tippt dort die sechs Ziffern ein, die sie zeigt („Erlauben“), oder lehnt ab. Sie erscheint unter dem Namen, den sie sich gibt, und ohne bekanntes Zeichen, denn jede App kann sich Belege nennen; das Zeichen kommt mit der Kopplung.
+- **Ob eine gekoppelte App da ist,** wird nur gesucht, solange der Schalter offen und die App im Netz ist. Eine gerade verbundene App ist da. Jede andere wird über die Relays dieser App angerufen (`app/src/lib/ucep/reach.js`), das Adressbuch mit seiner eigenen Prüfung; kommt der Anruf nicht durch, spätestens nach acht Sekunden, steht dort „nicht erreichbar“. Ist der Schalter zu, wird niemand angerufen, und die App sagt nur „gekoppelt“.
+- **Kein Netz von selbst:** Den Schalter zu öffnen verbindet mit nichts. Solange nichts gekoppelt ist, bleibt die App offline, und der Schalter sagt das.
+- **Bewegung** nur, wenn sich etwas geändert hat (eine App fragt an, ein Faden schließt sich, eine gekoppelte App rückt in die Kopfzeile), und keine bei `prefers-reduced-motion`.
+
+Der Schalter ist ein eigenes HTML-Element, `<app-constellation>` (`app/src/lib/apps/constellation.js`), das weder UCEP noch diese App kennt: Es bekommt eine Liste von Apps und jedes Wort, das es zeigt, und meldet, was die Person getan hat (`connect`, `disconnect`, `approve`, `decline`). Namen anderer Apps werden immer nur als Text gesetzt, und seine Stile sind ein konstruiertes Stylesheet; so läuft es unter der Content-Security-Policy der Seite. `app/src/lib/apps/model.js` macht aus dem, was diese App weiß, diese Liste; `AppSwitch.svelte` verbindet beides.
+
 ## Koppeln
 
 Eine App wird per Einladung gekoppelt (ein Link oder ein QR-Code) oder mit einem sechsstelligen Code. Ein Fremder bekommt `help` und sonst nichts.

@@ -195,6 +195,12 @@ async function startUcepIfPaired() {
 		where: (r) => typeof r.key === 'string' && r.key.startsWith('ucep/grant/') && r.value
 	});
 	const book = bookOf(await getSetting(session.store.settings, BOOK_SETTING));
+	// Who is paired is known before the network runs, and when it does not
+	// start. Newest first: the first record of a key is the one that counts
+	// (ucep/store.js).
+	app.ucep.grants = grants
+		.filter((record, at) => grants.findIndex((other) => other.key === record.key) === at)
+		.map((record) => record.value);
 	if (grants.length > 0 || book) await startUcep();
 }
 

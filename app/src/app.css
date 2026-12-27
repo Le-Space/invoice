@@ -32,6 +32,10 @@
 	--infra: #7c5cff;
 	--danger: #b91c1c;
 	--success: #047857;
+	/* The apps' own colours in the app switch (lib/apps/model.js): white on each is 3:1 or more. */
+	--app-invoice: #7c5cff;
+	--app-contacts: #0f62fe;
+	--app-belege: #cf3f30;
 }
 
 .dark {
@@ -50,6 +54,9 @@
 	--infra: #a78bfa;
 	--danger: #f87171;
 	--success: #34d399;
+	--app-invoice: #8f73ff;
+	--app-contacts: #4589ff;
+	--app-belege: #e0523f;
 }
 
 @theme inline {
@@ -131,4 +138,20 @@
 	textarea::placeholder {
 		color: var(--faint);
 	}
+}
+
+/* The app switch (lib/apps/constellation.js) lives in a shadow root: it takes
+   the page's colours by these names. */
+app-constellation {
+	--constellation-ink: var(--heading);
+	--constellation-text: var(--text);
+	--constellation-surface: var(--surface);
+	--constellation-raised: var(--surface-2);
+	--constellation-field: var(--surface-2);
+	--constellation-line: var(--border);
+	--constellation-link: var(--link);
+	--constellation-thread: #38b6ef;
+	--constellation-action: #cf3f30;
+	--constellation-danger: var(--danger);
+	--constellation-mono: var(--font-mono);
 }
