@@ -29,9 +29,29 @@ ipfs add -r -Q --only-hash --hidden --cid-version=1 --chunker=size-262144 site
 
 Die letzte Zeile gibt eine CID aus. Sie muss die von der Release-Seite sein. Der Download ist etwa 4 MB groß; der Gateway braucht dafür manchmal eine Minute, und wenn er abbricht, starte ihn noch einmal. Hochgeladen wird nichts (`--only-hash`).
 
+## Mit GitHubs Werkzeug: Ist die CID signiert?
+
+Die CID auf der Release-Seite ist ein Text, und wer ins Repository schreiben darf, kann einen Text ändern. Deshalb ist die CID jedes Releases zusätzlich signiert: Ist ein Release veröffentlicht, signiert GitHub für einen Lauf unseres Signier-Workflows eine Aussage, „diese CID wurde veröffentlicht, aus dieser Version und diesem Commit“. Von Hand kann niemand eine solche Aussage schreiben, und sie steht in einem öffentlichen Protokoll, das nur wächst ([Sigstore](https://www.sigstore.dev)).
+
+Du brauchst GitHubs Kommandozeilen-Werkzeug [`gh`](https://cli.github.com), angemeldet mit irgendeinem GitHub-Konto (`gh auth login`), und die CID: die von der Release-Seite, die der Domain oder die selbst berechnete. Setze sie an die Stelle von `bafy…`:
+
+```bash
+echo "bafy…" > cid.txt
+gh attestation verify cid.txt --repo Le-Space/invoice \
+  --cert-identity https://github.com/Le-Space/invoice/.github/workflows/sign.yml@refs/heads/main \
+  --predicate-type https://le-space.de/attestation/published-site/v1 \
+  --format json --jq '.[].verificationResult.statement.predicate'
+```
+
+Ausgegeben wird, was signiert wurde: die Version, der Commit und die CID. Für eine CID, die kein Release veröffentlicht hat, lautet die Antwort `HTTP 404: Not Found`.
+
+- Auf `--cert-identity` kommt es an. Jeder Workflow eines Repositorys kann eine Aussage signieren lassen; diese Zeile lässt nur einen Unterzeichner gelten, den Signier-Workflow, wie er auf `main` steht. Er signiert eine CID erst, nachdem er GitHub gefragt hat, woher sie kommt: aus einem Lauf des Deploy-Workflows, auf einem Release-Tag, von einem Commit auf `main` ([deploy.de.md](deploy.de.md)).
+- Signiert sind die Releases nach v0.7.0. Für ein früheres findet der Befehl nichts.
+- GitHub listet die Aussagen des Repositorys unter [github.com/Le-Space/invoice/attestations](https://github.com/Le-Space/invoice/attestations).
+
 ## Für Entwickler: aus dem Code selbst bauen
 
-Die beiden Prüfungen oben zeigen, dass du bekommst, was GitHub veröffentlicht hat. Dass GitHub genau diesen Code veröffentlicht hat, zeigt die dritte: selbst bauen. Der Build ist reproduzierbar: Derselbe Code ergibt auf jedem Rechner dieselben Dateien und dieselbe CID. Mit git, Node 22 und pnpm, für den Tag des Releases:
+Die Prüfungen oben zeigen, dass du bekommst, was GitHub veröffentlicht hat, und dass es unser Release-Workflow war, der es veröffentlicht hat. Dass er genau diesen Code veröffentlicht hat, zeigt die letzte: selbst bauen. Der Build ist reproduzierbar: Derselbe Code ergibt auf jedem Rechner dieselben Dateien und dieselbe CID. Mit git, Node 22 und pnpm, für den Tag des Releases:
 
 ```bash
 git clone --branch vX.Y.Z https://github.com/Le-Space/invoice.git && cd invoice
@@ -48,11 +68,12 @@ ipfs add -r -Q --only-hash --hidden --cid-version=1 --chunker=size-262144 app/bu
 
 ## Was das zeigt und was nicht
 
-| Es zeigt                                                                 | Es zeigt nicht                                                                                                                                                                                              |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Was du heruntergeladen hast, ist die Version, die GitHub veröffentlichte | Dass dein Browser dieselben Dateien bekam: Er fragt selbst an und vergleicht sie mit keiner CID. Ein Server, der eine bestimmte Person täuschen will, kann dem Browser andere Dateien geben als der Prüfung |
-| Mit eigenem Build: Diese Version ist dieser Code, ohne Zusätze           | Dass der Code fehlerfrei ist. Er ist öffentlich, andere können ihn lesen                                                                                                                                    |
-| Es gilt für den Moment deiner Prüfung                                    | Was die Domain morgen ausliefert. Die App wird bei jedem Öffnen von der Domain geholt                                                                                                                       |
+| Es zeigt                                                                                                     | Es zeigt nicht                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Was du heruntergeladen hast, ist die Version, die GitHub veröffentlichte                                     | Dass dein Browser dieselben Dateien bekam: Er fragt selbst an und vergleicht sie mit keiner CID. Ein Server, der eine bestimmte Person täuschen will, kann dem Browser andere Dateien geben als der Prüfung |
+| Mit der Signatur: Unser Release-Workflow hat diese CID veröffentlicht, aus dem Commit, den die Aussage nennt | Dass dieser Commit guter Code ist: Eine Signatur sagt, woher eine Version kommt, nicht, was in ihr steckt. Und sie stützt sich auf GitHub, das den Workflow ausführt und für ihn bürgt                      |
+| Mit eigenem Build: Diese Version ist dieser Code, ohne Zusätze                                               | Dass der Code fehlerfrei ist. Er ist öffentlich, andere können ihn lesen                                                                                                                                    |
+| Es gilt für den Moment deiner Prüfung                                                                        | Was die Domain morgen ausliefert. Die App wird bei jedem Öffnen von der Domain geholt                                                                                                                       |
 
 Volle Gewissheit gibt heute keine Webseite, egal von wem: Der Browser müsste jede Datei mit einer öffentlichen Liste vergleichen, bevor er sie ausführt. Mozilla und Cloudflare arbeiten daran ([WAICT](https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/)); bisher gibt es einen frühen Prototyp in einer Testversion von Firefox. Bis dahin schützt, dass jeder jederzeit nachprüfen kann und eine Fälschung so auffallen kann.
 

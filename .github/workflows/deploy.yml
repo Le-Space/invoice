@@ -15,6 +15,10 @@
 #   - the deploy tool comes from its own lockfile (deploy/);
 #   - both jobs that hold the key run in the environment `production`, where
 #     a required reviewer can be set.
+#   - the CID a release published is signed – not here: this run is on the tag,
+#     and a statement signed here would name the tag's copy of this file, which
+#     whoever may push a tag can write. The last job hands the CID to sign.yml,
+#     which signs on main after it checked this run.
 #
 # Needs the repository secret ALEPH_PRIVATE_KEY: the key of the account whose
 # address is in the TXT record _control.rechnung.le-space.de (the same account
@@ -231,3 +235,41 @@ jobs:
           # shared by every CID on it, and the app does not open there.
           printf '\n\n**On IPFS:** `%s`\n\nhttps://%s · https://rechnung-le--space-de.ipns.inbrowser.link/\n' "$CID" "$SITE_DOMAIN" >> notes.md
           gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
+
+  # The CID, kept as a file of this run – only a run can write its own files –
+  # and sign.yml started on main with this run's number. It signs the CID after
+  # it checked what GitHub says about this run: deploy.yml, on a release tag,
+  # from a commit on main (docs/deploy.md). This job builds nothing, checks
+  # nothing out and holds no key; it runs only after the domain was linked.
+  hand-over:
+    needs: [publish, link-domain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start sign.yml
+    steps:
+      - name: The CID, as a file of this run
+        env:
+          CID: ${{ needs.publish.outputs.cid }}
+        run: |
+          set -eo pipefail
+          if ! [[ "$CID" =~ ^bafy[a-z2-7]{55}$ ]]; then
+            echo "::error::Not a CID: '$CID'."
+            exit 1
+          fi
+          mkdir published
+          echo "$CID" > published/cid
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-site
+          path: published/cid
+          if-no-files-found: error
+          # Long enough to sign again, should sign.yml have to be mended first.
+          retention-days: 90
+      - name: Start sign.yml on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          gh workflow run sign.yml -R "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
+          echo "Signing started: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/sign.yml" >> "$GITHUB_STEP_SUMMARY"
