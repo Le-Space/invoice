@@ -320,12 +320,16 @@ test('a customer typed in while the address book is closed reaches it once it op
 		await page.getByRole('link', { name: 'Verbindungen' }).click();
 		await expect(waiting).toHaveCount(1);
 		await expect(waiting).toContainText('Wolkenfabrik Hosting GmbH');
+		// UCEP started with the books and tried the card at once, finding the
+		// address book closed. It opens again only once that try is over: a try
+		// that meets it sends the card on its own, and there is nothing to press.
+		await expect(page.getByTestId('contacts-reach')).toHaveAttribute('data-reach', 'offline');
+		const send = page.getByTestId('waiting-send');
+		await expect(send).toBeEnabled();
 
 		// The address book opens again: the card goes, once.
 		bookNode = await startAddressBookNode(relay, key);
 		await book.reopen(bookNode);
-		const send = page.getByTestId('waiting-send');
-		await expect(send).toBeEnabled({ timeout: 30_000 });
 		await send.click();
 		await expect(waiting).toHaveCount(0, { timeout: 30_000 });
 		expect(book.calls.add).toHaveLength(1);
