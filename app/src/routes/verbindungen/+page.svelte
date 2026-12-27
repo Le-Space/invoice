@@ -135,7 +135,7 @@
 
 	<ContactsConnection />
 
-	<div class={box}>
+	<div class="{box} scroll-mt-4" id="einladung">
 		<h2 class={heading}>{t('ucep.pairing.invitationHeading')}</h2>
 		<p class="text-xs text-faint">{t('ucep.pairing.invitationHint')}</p>
 		{#each Object.entries(SCOPE_TEXT) as [scope, text] (scope)}
@@ -273,6 +273,7 @@
 						<button
 							type="button"
 							class={secondary}
+							disabled={app.ucep.status !== 'running'}
 							onclick={() => unpair(grant.grantId)}
 							data-testid="unpair">{t('ucep.pairing.unpair')}</button
 						>

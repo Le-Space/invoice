@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import AppFooter from '#lib/AppFooter.svelte';
+	import AppSwitch from '#lib/apps/AppSwitch.svelte';
 	import PasskeyOnboarding from '#lib/PasskeyOnboarding.svelte';
 	import VerifyNote from '#lib/VerifyNote.svelte';
 	import { t } from '#lib/i18n/index.js';
@@ -46,8 +47,8 @@
 <svelte:window onfocus={backToTab} />
 
 <div class="mx-auto max-w-5xl px-4 pt-4 pb-10 sm:px-6 sm:pt-6">
-	<header class="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
-		<div class="min-w-0">
+	<header class="mb-4 flex flex-wrap items-center gap-3 sm:mb-6">
+		<div class="mr-auto min-w-0">
 			<p class="text-xl font-bold text-heading sm:text-3xl" data-testid="app-name">
 				<span class="text-faint">Le Space</span>
 				{t('app.name')}
@@ -55,7 +56,8 @@
 			<p class="mt-0.5 hidden text-sm text-faint sm:block">{t('app.tagline')}</p>
 		</div>
 		{#if ready && app.did}
-			<div class="flex items-center gap-2">
+			<div class="flex max-w-full items-center gap-2">
+				<AppSwitch />
 				<span
 					class="max-w-full truncate rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-xs text-text"
 					title={app.did}

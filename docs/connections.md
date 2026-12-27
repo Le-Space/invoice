@@ -8,6 +8,19 @@ The app serves the UCEP `invoice` extension ([Le-Space/ucep-spec](https://github
 
 Under "Verbindungen → Diese App", while UCEP runs: whether the app is reachable, its peer id (short, the whole one is copied), each relay in use with whether it holds a reservation for the app (only then can a paired app reach it through that relay), merely connected, or not connected, and the peers connected now, each with how: through a relay, WebRTC directly, or a WebSocket (the relays). A paired app shows by its name, the address book as such, a relay as "Relay"; any other peer by its short id only. Another peer's address never shows; a relay's name may. It updates on every connection that opens or closes and every change of the app's own addresses (`app/src/lib/ucep/peers.js`).
 
+## The app switch in the header
+
+Beside the passkey's badge, on every page once the books are open: which apps this one is connected to. Dotted is possible, a drawn line is connected.
+
+- **Closed:** the sign of each paired app (three at most), faint while it cannot be reached, and the switch. An app that asks to be paired shows as a number at the switch.
+- **Open:** a picture with this app in the middle and a thread to each other app, then the list: apps that ask, paired apps, apps that would fit (Kontakte, Belege). A row leads to what the app may do, a link to open it, and "Trennen" or "Verbinden". "Verbinden" leads to the box under "Verbindungen" where that pairing is made; pairing itself stays there.
+- **An app that asks** is answered in the panel: the six digits it shows are typed there ("Erlauben"), or it is declined. It shows by the name it gives itself and without a known sign, since anybody can call itself Belege; its sign comes with the pairing.
+- **Whether a paired app is there** is only looked for while the panel is open and the app is online. An app connected now is there. Any other is called through the relays this app uses (`app/src/lib/ucep/reach.js`), the address book by its own check; a call that does not get through, after eight seconds at the latest, reads "nicht erreichbar". With the panel closed nothing is called, and the app only says "gekoppelt".
+- **No network by itself:** opening the panel connects to nothing. As long as nothing is paired, the app stays offline and the panel says so.
+- **Motion** only when something changed (an app asks, a thread closes, a paired app moves into the header), and none under `prefers-reduced-motion`.
+
+The switch is a custom element, `<app-constellation>` (`app/src/lib/apps/constellation.js`), that knows nothing of UCEP or of this app: it is given a list of apps and every word it shows, and says what the person did (`connect`, `disconnect`, `approve`, `decline`). Names from other apps are only ever set as text, and its styles are a constructed stylesheet, so it runs under the page's Content-Security-Policy. `app/src/lib/apps/model.js` turns what this app knows into that list; `AppSwitch.svelte` wires the two.
+
 ## Pairing
 
 An app is paired by invitation (a link or a QR code) or by a six-digit code. A stranger gets `help` and nothing else.
