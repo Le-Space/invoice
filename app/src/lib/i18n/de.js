@@ -80,6 +80,29 @@ export default {
 			since: 'seit {when}',
 			unpair: 'Entkoppeln'
 		},
+		/** Verbindungen → Diese App: the relays and the peers connected now (ucep/peers.js). */
+		network: {
+			relays: 'Relays',
+			relaysHint: 'Über ein Relay mit Reservierung erreichen gekoppelte Apps diese App.',
+			noRelay:
+				'Kein Relay gefunden – so erreicht keine andere App diese. Beim nächsten Entsperren sucht die App wieder.',
+			relayState: {
+				reserved: 'Reservierung aktiv',
+				connected: 'Verbunden, noch ohne Reservierung',
+				away: 'Nicht verbunden'
+			},
+			peers: 'Verbundene Peers ({count})',
+			noPeers: 'Gerade mit niemandem verbunden.',
+			relay: 'Relay',
+			book: 'Adressbuch',
+			kind: {
+				webrtc: 'WebRTC direkt',
+				websocket: 'WebSocket',
+				circuit: 'über Relay',
+				other: 'andere Verbindung'
+			},
+			also: 'auch {kinds}'
+		},
 		commands: {
 			help: 'Was diese Erweiterung kann.',
 			createEigenbeleg: 'Einen Eigenbeleg für eine Zahlung ohne Beleg der Gegenseite erstellen.',

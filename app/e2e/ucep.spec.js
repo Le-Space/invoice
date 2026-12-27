@@ -67,8 +67,20 @@ test('a paired app gets an Eigenbeleg through the relay, a stranger does not', a
 		await page.getByTestId('ucep-start').click();
 		// Then the app is reachable through the relay.
 		await expect(page.getByTestId('ucep-online')).toHaveAttribute('data-online', 'true');
-		const providerId = /** @type {string} */ (await page.getByTestId('ucep-peer-id').textContent());
+		const providerId = /** @type {string} */ (
+			await page.getByTestId('ucep-peer-id').getAttribute('data-peer-id')
+		);
 		expect(providerId).toMatch(/^12D3Koo/);
+		// The peer id shows short; the whole one is copied.
+		await expect(page.getByTestId('ucep-peer-id')).toHaveText(
+			`${providerId.slice(0, 7)}…${providerId.slice(-4)}`
+		);
+		// The relay holds a reservation, and is connected over its WebSocket.
+		await expect(page.getByTestId('ucep-relay')).toHaveAttribute('data-state', 'reserved');
+		await expect(page.locator('[data-testid="ucep-peer"][data-relay="true"]')).toHaveAttribute(
+			'data-kind',
+			'websocket'
+		);
 		const through = `${relay}/p2p-circuit/p2p/${providerId}`;
 
 		// Belege pairs with an invitation it was handed.
@@ -110,6 +122,11 @@ test('a paired app gets an Eigenbeleg through the relay, a stranger does not', a
 			state: 'created',
 			number: expect.stringMatching(/^EB-\d{4}-0001$/)
 		});
+		// The paired app shows among the peers by its name, reached through the relay.
+		await expect(page.getByTestId('ucep-peer').filter({ hasText: 'Belege E2E' })).toHaveAttribute(
+			'data-kind',
+			'circuit'
+		);
 		const status = await belege.call(providerId, 'invoice', 'status', {
 			documentId: created.documentId
 		});
@@ -270,7 +287,7 @@ test('a paired app gets an Eigenbeleg through the relay, a stranger does not', a
 		await page.reload();
 		await page.getByRole('button', { name: 'Mit gespeichertem Passkey entsperren' }).click();
 		await page.getByRole('link', { name: 'Verbindungen' }).click();
-		await expect(page.getByTestId('ucep-peer-id')).toHaveText(providerId);
+		await expect(page.getByTestId('ucep-peer-id')).toHaveAttribute('data-peer-id', providerId);
 		await expect(page.getByTestId('ucep-online')).toHaveAttribute('data-online', 'true');
 		await expect(page.getByTestId('grant').filter({ hasText: 'Belege E2E' })).toBeVisible();
 		await belege.addProvider(through);
