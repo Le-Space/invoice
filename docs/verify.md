@@ -36,10 +36,11 @@ The two checks above show that you are served what GitHub published. That GitHub
 ```bash
 git clone --branch vX.Y.Z https://github.com/Le-Space/invoice.git && cd invoice
 pnpm install --frozen-lockfile
-pnpm app:build
+VITE_PASSKEY_RP_ID=belege.le-space.de pnpm app:build
 ipfs add -r -Q --only-hash --hidden --cid-version=1 --chunker=size-262144 app/build
 ```
 
+- The release is built with `VITE_PASSKEY_RP_ID=belege.le-space.de` (`.github/workflows/deploy.yml`): the app makes its passkeys under the relying party of Belege, so that one passkey opens both apps. Without it the app is another one, and so is the CID. v0.6.0's own copy of this guide left it out.
 - This works for releases whose `app/vite.config.js` has `buildName()`. Earlier ones, up to v0.5.0, carry the time of their build and give another CID.
 - Build a clean clone: with uncommitted changes, or from an archive without git, the build is named after the clock.
 - `node scripts/check-reproducible-build.mjs app/build https://rechnung.le-space.de` compares file by file, asks for each file as a browser does, and names what differs.
