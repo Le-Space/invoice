@@ -8,6 +8,9 @@ that section as its notes.
 
 - **An AI agent on your own computer can propose an invoice.** `agent/` has a command-line tool, `invoice-agent`: paired once with six digits, it sends a proposal through the relay, end-to-end encrypted, and the app keeps it as a draft marked with who proposed it. You check and issue it as always. The tool holds no copy of the books, and asks for two rights only: to propose drafts, and to see what became of them. The app itself did not change for it ([docs/agent.md](docs/agent.md)).
 - **"Open address book" opens the address book.** An address book that names no address of its own was opened at `kontakt.le-space.de`, which does not answer; it is at `kontakte.le-space.de`.
+- **One button adds a line, and the line says what its price was agreed in.** "Krypto-Position hinzufügen" is gone. Every line has a choice "Preis in": EUR, as before, or crypto (AKT, BTC, ETH, EURC, NYM, POL, SOL, USDC, or any other by its symbol). Only then does it ask for the amount, the rate and its day, and compute the price in euros; a sentence says that crypto the customer merely paid with belongs to "Bereits bezahlt". Going back to EUR brings back the price that was typed. Drafts and issued invoices with crypto lines stay as they are.
+- **"Bezahlt per" suggests EURC, USDC and SOL on Solana.** Any other way of paying can be typed, as before.
+- **A price computed from crypto no longer goes on as the same figure in another currency.** A draft with such a line that was changed from euros to dollars kept the figure – 0.77 € became 0.77 $, with a rate in euros below it – and could be issued. The line now has no price there, and the draft says why it cannot be issued; back in euros the price is computed again.
 
 ## [0.8.1] – 2026-12-30
 

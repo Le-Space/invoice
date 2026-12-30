@@ -15,7 +15,12 @@
 	} from '@le-space/invoice/records';
 	import { formatAmount, formatMoney, parseAmount, parseQuantity } from '@le-space/invoice/money';
 	import { formatDay } from '@le-space/invoice/document';
-	import { RATE_SOURCES, cryptoLine, cryptoSubtotals } from '@le-space/invoice/crypto-lines';
+	import {
+		PRICE_ASSETS,
+		RATE_SOURCES,
+		cryptoLine,
+		cryptoSubtotals
+	} from '@le-space/invoice/crypto-lines';
 	import { invoiceLabels } from '#lib/invoice-labels.js';
 	import { hasZugferd } from '@le-space/invoice/facturx';
 	import { invoiceFileName, invoicePdfBytes } from '@le-space/invoice/pdf';
@@ -35,6 +40,13 @@
 		eigenbelegRows
 	} from '@le-space/invoice/eigenbeleg-pdf';
 	import { list, t } from '#lib/i18n/index.js';
+	import {
+		INVOICE_CURRENCY,
+		OTHER,
+		agreedIn,
+		agreeInCrypto,
+		agreeInCurrency
+	} from '#lib/agreed-price.js';
 	import { app, closePaymentPage, currentStore, issuingPayout } from '#lib/session.svelte.js';
 	import {
 		closeCancelledPaymentPage,
@@ -63,6 +75,13 @@
 	let draft = $state(null);
 	/** What was typed into each price field, so a half-typed price stays as typed. @type {string[]} */
 	let priceText = $state([]);
+	/**
+	 * What each line's price was agreed in, as chosen: "Andere" stays chosen while
+	 * a symbol is typed that the list has too. `before` is what the line said in
+	 * the invoice's currency, so that a wrong choice costs nothing.
+	 * @type {{ choice: string, before?: import('#lib/agreed-price.js').Before | null }[]}
+	 */
+	let agreed = $state([]);
 	let saved = $state(false);
 	let busy = $state(false);
 	/** @type {string | null} */
@@ -94,6 +113,7 @@
 			priceText = (draft.lines ?? []).map((/** @type {any} */ line) =>
 				formatAmount(line.unitPrice, moneyUnit(draft))
 			);
+			agreed = (draft.lines ?? []).map((/** @type {any} */ line) => ({ choice: agreedIn(line) }));
 		}
 	});
 
@@ -111,6 +131,25 @@
 			return null;
 		}
 	});
+	/**
+	 * Whether the lines say what their price was agreed in: only euros are
+	 * computed from crypto. A line already in crypto says so in any invoice.
+	 */
+	let showsAsset = $derived(
+		Boolean(draft && !draft.cancels && draft.currency === 'EUR') ||
+			agreed.some((line) => line.choice !== INVOICE_CURRENCY)
+	);
+
+	/**
+	 * A line another app proposed keeps what that app booked, a Storno what it
+	 * takes back; and a line turns to crypto only in an invoice in euros.
+	 *
+	 * @param {any} line
+	 */
+	function assetFixed(line) {
+		if (draft.cancels || (line.source && !line.crypto)) return true;
+		return draft.currency !== 'EUR' && !line.crypto;
+	}
 	let networks = $derived(draft ? (CURRENCY_NETWORKS[draft.currency] ?? []) : []);
 	let payment = $derived(issued && !eigenbeleg ? paymentOf(stored, today()) : null);
 	/** An issued invoice to a customer who gets an XRechnung, and has what it needs. */
@@ -133,6 +172,13 @@
 		priceText = draft.lines.map((/** @type {any} */ line) =>
 			formatAmount(line.unitPrice, moneyUnit(draft))
 		);
+		draft.lines.forEach((/** @type {any} */ line, /** @type {number} */ index) => {
+			// A remembered price was one in the old currency, and so was one computed
+			// from crypto: its figure must not go on as one in the new currency. A
+			// Storno keeps its lines as they were issued, with their negative quantity.
+			agreed[index].before = null;
+			if (line.crypto && !draft.cancels) changeCrypto(index);
+		});
 		ensureRate();
 	}
 
@@ -155,6 +201,7 @@
 	function addLine() {
 		draft.lines.push(emptyLine({ unit: app.settings?.defaultUnit ?? 'Stück' }));
 		priceText.push(formatAmount('0', unit));
+		agreed.push({ choice: INVOICE_CURRENCY });
 	}
 
 	const cryptoLabels = {
@@ -162,20 +209,36 @@
 		transaction: t('invoice.cryptoLine.transaction')
 	};
 
-	/** A line of crypto: asset, quantity and rate typed in, the price in euros computed. */
-	function addCryptoLine() {
-		draft.lines.push({
-			...emptyLine({ unit: app.settings?.cryptoUnit ?? 'Pauschale' }),
-			crypto: {
-				asset: '',
-				quantity: '',
-				rate: '',
-				rateSource: 'coingecko',
-				rateAt: draft.deliveryDate || today(),
-				hash: ''
-			}
+	/**
+	 * What the line's price was agreed in. In crypto the amount and the rate are
+	 * typed in, and the price in euros is computed.
+	 *
+	 * @param {number} index
+	 * @param {string} choice
+	 */
+	function changeAsset(index, choice) {
+		const line = draft.lines[index];
+		if (choice === INVOICE_CURRENCY) {
+			agreeInCurrency(line, $state.snapshot(agreed[index].before));
+			agreed[index] = { choice };
+			priceText[index] = formatAmount(line.unitPrice, unit);
+			return;
+		}
+		const before = agreeInCrypto(line, choice, {
+			unit: app.settings?.cryptoUnit ?? 'Pauschale',
+			day: draft.deliveryDate || today()
 		});
-		priceText.push(formatAmount('0', unit));
+		agreed[index] = { choice, before: before ?? agreed[index].before };
+		changeCrypto(index);
+	}
+
+	/** The crypto of a line as its fields name it. @param {any} line */
+	function assetName(line) {
+		return (
+			String((line.crypto ?? line.source)?.asset ?? '')
+				.trim()
+				.toUpperCase() || t('invoice.app.editor.cryptoUnnamed')
+		);
 	}
 
 	/** Price a crypto line again from what was typed. @param {number} index */
@@ -292,6 +355,7 @@
 	function removeLine(index) {
 		draft.lines.splice(index, 1);
 		priceText.splice(index, 1);
+		agreed.splice(index, 1);
 	}
 
 	async function save() {
@@ -1017,7 +1081,9 @@
 			</datalist>
 			{#each draft.lines as line, index (index)}
 				<div
-					class="grid gap-2 border-b border-border pb-3 last:border-0 sm:grid-cols-[1fr_5rem_6rem_8rem_5rem_auto]"
+					class="grid items-end gap-2 border-b border-border pb-3 last:border-0 {showsAsset
+						? 'sm:grid-cols-[1fr_4.5rem_7rem_7rem_6rem_5rem_auto]'
+						: 'sm:grid-cols-[1fr_5rem_6rem_8rem_5rem_auto]'}"
 					data-testid="line"
 				>
 					<label class="text-sm"
@@ -1063,6 +1129,27 @@
 							data-testid="line-price"
 						/></label
 					>
+					{#if showsAsset}
+						{@const choice = agreed[index]?.choice ?? INVOICE_CURRENCY}
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.editor.priceIn')}</span>
+							<select
+								class={input}
+								value={choice}
+								disabled={assetFixed(line)}
+								onchange={(e) => changeAsset(index, e.currentTarget.value)}
+								data-testid="line-asset"
+							>
+								<option value={INVOICE_CURRENCY}>{draft.currency}</option>
+								{#each PRICE_ASSETS as asset (asset)}<option value={asset}>{asset}</option>{/each}
+								<option value={OTHER}
+									>{line.source && !line.crypto
+										? assetName(line)
+										: t('invoice.app.editor.priceInOther')}</option
+								>
+							</select></label
+						>
+					{/if}
 					{#if draft.taxMode === 'standard'}
 						<label class="text-sm"
 							><span class={label}>{t('invoice.form.lineVatRate')}</span>
@@ -1081,21 +1168,32 @@
 					>
 					{#if line.crypto}
 						<div
-							class="grid gap-2 sm:col-span-full sm:grid-cols-[6rem_8rem_8rem_10rem_10rem_1fr]"
+							class="grid items-end gap-2 sm:col-span-full {agreed[index]?.choice === OTHER
+								? 'sm:grid-cols-[6rem_8rem_8rem_10rem_10rem_1fr]'
+								: 'sm:grid-cols-[8rem_8rem_10rem_10rem_1fr]'}"
 							data-testid="crypto-line"
 						>
+							{#if draft.currency === 'EUR'}
+								<p class="text-xs text-faint sm:col-span-full" data-testid="crypto-hint">
+									{t('invoice.app.editor.cryptoHint', { asset: assetName(line) })}
+								</p>
+							{/if}
+							{#if agreed[index]?.choice === OTHER}
+								<label class="text-sm"
+									><span class={label}>{t('invoice.app.editor.cryptoAsset')}</span>
+									<input
+										class={input}
+										bind:value={line.crypto.asset}
+										oninput={() => changeCrypto(index)}
+										placeholder="FIL"
+										data-testid="crypto-asset"
+									/></label
+								>
+							{/if}
 							<label class="text-sm"
-								><span class={label}>{t('invoice.app.editor.cryptoAsset')}</span>
-								<input
-									class={input}
-									bind:value={line.crypto.asset}
-									oninput={() => changeCrypto(index)}
-									placeholder="NYM"
-									data-testid="crypto-asset"
-								/></label
-							>
-							<label class="text-sm"
-								><span class={label}>{t('invoice.app.editor.cryptoQuantity')}</span>
+								><span class={label}
+									>{t('invoice.app.editor.cryptoQuantity', { asset: assetName(line) })}</span
+								>
 								<input
 									class={input}
 									bind:value={line.crypto.quantity}
@@ -1105,7 +1203,9 @@
 								/></label
 							>
 							<label class="text-sm"
-								><span class={label}>{t('invoice.app.editor.cryptoRate')}</span>
+								><span class={label}
+									>{t('invoice.app.editor.cryptoRate', { asset: assetName(line) })}</span
+								>
 								<input
 									class={input}
 									bind:value={line.crypto.rate}
@@ -1156,19 +1256,9 @@
 					{/if}
 				</div>
 			{/each}
-			<div class="flex flex-wrap gap-2">
-				<button type="button" class={secondary} onclick={addLine} data-testid="add-line"
-					>{t('invoice.form.addLine')}</button
-				>
-				{#if draft.currency === 'EUR'}
-					<button
-						type="button"
-						class={secondary}
-						onclick={addCryptoLine}
-						data-testid="add-crypto-line">{t('invoice.app.editor.addCryptoLine')}</button
-					>
-				{/if}
-			</div>
+			<button type="button" class={secondary} onclick={addLine} data-testid="add-line"
+				>{t('invoice.form.addLine')}</button
+			>
 		</fieldset>
 
 		<label class="block text-sm"

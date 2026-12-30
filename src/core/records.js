@@ -268,6 +268,15 @@ export function draftProblems(draft, { issuer } = {}) {
 		}
 	}
 
+	// A price from crypto is one in euros, at the line's rate, or the crypto
+	// itself. In any other currency its figure would mean something else than the
+	// line says. A Storno takes back what was issued, as it was.
+	const code = currencyOf(draft.currency)?.code;
+	const cryptoFits = (/** @type {any} */ line) =>
+		Boolean(/** @type {{ cancels?: string }} */ (draft).cancels) ||
+		code === VAT_CURRENCY ||
+		text((line.source ?? line.crypto).asset).toUpperCase() === code;
+
 	const lines = Array.isArray(draft.lines) ? draft.lines : [];
 	if (lines.length === 0) {
 		problems.push({ code: 'invoice.problem.noLines', field: 'lines' });
@@ -275,7 +284,9 @@ export function draftProblems(draft, { issuer } = {}) {
 	lines.forEach((line, index) => {
 		// A crypto line entered by hand (`crypto` the typed input) is priced
 		// only once asset, quantity and rate make one (`source`).
-		if (line?.crypto && !line.source) {
+		if ((line?.crypto || line?.source) && !cryptoFits(line)) {
+			problems.push({ code: 'invoice.problem.cryptoLineCurrency', field: 'crypto', line: index });
+		} else if (line?.crypto && !line.source) {
 			problems.push({ code: 'invoice.problem.cryptoLine', field: 'crypto', line: index });
 		}
 		if (!text(line?.description)) {
