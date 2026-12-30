@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.8.1] – 2026-12-30
+
 - **The app goes online when two relays answer at the same moment.** "Verbindung aufbauen" could stay at "Verbindung wird aufgebaut …" for ever. libp2p makes one relay reservation at a time, and `@libp2p/circuit-relay-v2` (4.2.19) empties its queue whenever a reservation is done on a node that looks for no further relays: the second relay's reservation, waiting in that queue, was dropped and never settled, so the node never finished starting. With one relay, as every spec had it, it cannot happen; with the two Le-Space relays it depends on which answers when. The app now makes as many reservations at a time as it has relays, so none waits. A renewal goes through the same queue and would have been lost the same way.
 - **A start that does not end is given up after 30 seconds, and a failed start can be tried again.** "Verbindungen" says what went wrong and offers "Noch einmal versuchen"; until now a failed start left only reloading the page.
 - **Pairing with an address book that is on two relays works.** Such an address book's identify message is about 10 KiB: its addresses through each relay, each once more for WebRTC, the whole list twice. libp2p reads 8 KiB by default and drops a larger message whole, so the app connected, never learned that the peer serves `contacts`, and said "Das Adressbuch ist nicht erreichbar". The app now reads up to 64 KiB.
