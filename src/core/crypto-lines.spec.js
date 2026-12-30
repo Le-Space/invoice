@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import de from '../i18n/de.json';
 import {
+	PRICE_ASSETS,
 	cryptoLine,
 	cryptoSubtotals,
 	eurRateOf,
@@ -8,9 +9,10 @@ import {
 	parseCryptoQuantity,
 	rateSourceName
 } from './crypto-lines.js';
+import { CURRENCIES } from './currency.js';
 import { documentModel } from './document.js';
 import { documentLabels } from './labels.js';
-import { draftProblems, emptyDraft, issue, moneyUnit } from './records.js';
+import { draftProblems, emptyDraft, issue, moneyUnit, setCurrency } from './records.js';
 
 const LABELS = de.invoice.cryptoLine;
 const HASH = `0x${'ab12'.repeat(16)}`;
@@ -194,7 +196,66 @@ describe('an invoice in USDC made from a transaction', () => {
 	});
 });
 
+describe('the currency of an invoice with a price in crypto', () => {
+	const typed = {
+		asset: 'USDC',
+		quantity: '10',
+		rate: '0,9',
+		rateSource: 'coingecko',
+		rateAt: '2026-09-24'
+	};
+	const drafted = (/** @type {object} */ changes = {}) => {
+		const made = cryptoLine(typed, EUR, options);
+		if (!('line' in made)) throw new Error(made.problem);
+		return { ...emptyDraft(), lines: [{ ...made.line, crypto: typed }], ...changes };
+	};
+	const refused = (/** @type {any} */ draft) =>
+		draftProblems(draft)
+			.filter((problem) => problem.field === 'crypto')
+			.map((problem) => problem.code);
+
+	it('is the euro its rate is in, or the crypto itself', () => {
+		expect(refused(drafted())).toEqual([]);
+		expect(refused(setCurrency(drafted(), 'USDC'))).toEqual([]);
+	});
+
+	it('is no other: 9 € are not 9 dollars', () => {
+		const dollars = setCurrency(drafted(), 'USD');
+		expect(refused(dollars)).toEqual(['invoice.problem.cryptoLineCurrency']);
+		// Nor for a line another app proposed, or one with nothing typed yet.
+		const [line] = dollars.lines;
+		const { crypto: _typed, ...proposed } = line;
+		expect(refused({ ...dollars, lines: [proposed] })).toEqual([
+			'invoice.problem.cryptoLineCurrency'
+		]);
+		const { source: _source, ...unfinished } = line;
+		expect(refused({ ...dollars, lines: [unfinished] })).toEqual([
+			'invoice.problem.cryptoLineCurrency'
+		]);
+	});
+
+	it('is what the cancelled invoice was in, for a Storno', () => {
+		expect(refused(setCurrency(drafted({ cancels: 'RE-2026-0001' }), 'USD'))).toEqual([]);
+	});
+});
+
 describe('a crypto line entered by hand', () => {
+	it('is offered in every crypto the app knows, and each offered one makes a line', () => {
+		const known = Object.values(CURRENCIES).filter((currency) => currency.kind === 'crypto');
+		expect(PRICE_ASSETS).toEqual(expect.arrayContaining(known.map((currency) => currency.code)));
+		expect(PRICE_ASSETS).toEqual(expect.arrayContaining(['EURC', 'SOL']));
+		for (const asset of PRICE_ASSETS) {
+			const typed = {
+				asset,
+				quantity: '3',
+				rate: '2,94',
+				rateSource: 'kraken',
+				rateAt: '2026-09-24'
+			};
+			expect(cryptoLine(typed, EUR, options)).toMatchObject({ line: { unitPrice: '882' } });
+		}
+	});
+
 	it('reads a quantity as it is typed', () => {
 		expect(parseCryptoQuantity('12,5')).toEqual({ units: '125', decimals: 1 });
 		expect(parseCryptoQuantity('0.0015')).toEqual({ units: '15', decimals: 4 });

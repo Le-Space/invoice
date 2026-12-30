@@ -43,6 +43,22 @@ export const RATE_SOURCES = Object.freeze({
 });
 
 /**
+ * The crypto a form offers for a price; any other symbol can be typed. More
+ * than the currencies an invoice can be written in (`currency.js`): a price
+ * agreed in SOL or EURC is charged in euros, so it needs no address here.
+ */
+export const PRICE_ASSETS = Object.freeze([
+	'AKT',
+	'BTC',
+	'ETH',
+	'EURC',
+	'NYM',
+	'POL',
+	'SOL',
+	'USDC'
+]);
+
+/**
  * @typedef {object} CryptoTransaction a Belege booking of a crypto movement
  * @property {string} asset
  * @property {string} quantity smallest unit on the chain, signed
