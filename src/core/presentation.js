@@ -13,12 +13,33 @@
 export const INVOICE_LANGUAGES = /** @type {const} */ (['de', 'en']);
 
 /**
- * The layout a new invoice is drawn in. 1: the first one (header with every
- * company detail, delivery date under the lines, bank details in the foot).
- * 2: details in an information block beside the address, a slim header, the
- * foot in columns, the account in the payment block.
+ * The layout a new invoice is drawn in unless the settings choose another.
+ * 1: the first one (header with every company detail, delivery date under the
+ * lines, bank details in the foot); no new invoice is drawn in it. 2, the
+ * letter: details in an information block beside the address, a slim header,
+ * the foot in columns, the account in the payment block. 3, the classic
+ * (`CLASSIC`): no letter, the number large beside the address, the lines
+ * between rules and without a position, every company detail in the header
+ * and the foot.
  */
 export const LAYOUT = 2;
+
+/** The classic layout: one page with the figures, and a letter only if there is one. */
+export const CLASSIC = 3;
+
+/** The layouts a new invoice can be drawn in, as the settings offer them. */
+export const LAYOUTS = Object.freeze([CLASSIC, LAYOUT]);
+
+/**
+ * The layout chosen for new invoices, or the default where the settings name
+ * none a new invoice can have.
+ *
+ * @param {unknown} value
+ * @returns {number}
+ */
+export function layoutChoice(value) {
+	return LAYOUTS.includes(/** @type {number} */ (value)) ? /** @type {number} */ (value) : LAYOUT;
+}
 
 /** Where the reader understands German without being asked. */
 const GERMAN_SPEAKING = new Set(['DE', 'AT', 'CH', 'LI']);
@@ -52,14 +73,16 @@ export function localeOf(language) {
 }
 
 /**
- * The layout an invoice is drawn in: a draft in the current one, an issued
- * invoice in the one it was issued with.
+ * The layout an invoice is drawn in: a draft in the one its preview was given
+ * (the settings'), an issued invoice in the one it was issued with.
  *
  * @param {any} invoice
  * @returns {number}
  */
 export function layoutOf(invoice) {
-	if (invoice?.state !== 'issued') return LAYOUT;
+	if (invoice?.state !== 'issued') return layoutChoice(invoice?.layout);
 	const frozen = Number(invoice.layout);
-	return Number.isInteger(frozen) && frozen >= 1 ? Math.min(frozen, LAYOUT) : 1;
+	if (!Number.isInteger(frozen) || frozen < 1) return 1;
+	// One this build does not know was issued by a newer one: the default.
+	return frozen > CLASSIC ? LAYOUT : frozen;
 }

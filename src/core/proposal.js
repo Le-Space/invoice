@@ -18,6 +18,7 @@
 
 import { INVOICE_CURRENCIES, currencyOf } from './currency.js';
 import { RATE_SOURCES, lineFromTransaction, parseCryptoQuantity } from './crypto-lines.js';
+import { parseLineText } from './line-text.js';
 import { emptyDraft, emptyLine } from './records.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -205,7 +206,9 @@ export function draftFromProposal(args, { settings, today, proposal, labels }) {
 			vatId: text(customer.vatId),
 			number: text(customer.number),
 			email: text(customer.email),
-			country: text(customer.country).toUpperCase()
+			country: text(customer.country).toUpperCase(),
+			// The format new invoices go out in, as for a draft made by hand.
+			eInvoice: settings?.eInvoice ?? 'pdf'
 		}
 	});
 	const unit = { code: currency.code, decimals: currency.decimals };
@@ -255,7 +258,9 @@ export function draftFromProposal(args, { settings, today, proposal, labels }) {
 		} else {
 			lines.push(
 				emptyLine({
-					description: text(line.description),
+					// One text on the wire: its first line is what the line is, the rest
+					// explains it, as in the editor (line-text.js).
+					...parseLineText(line.description),
 					quantity,
 					unit: unitName,
 					unitPrice: price,

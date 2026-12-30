@@ -3,6 +3,7 @@ import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
 import { emptyLine, foldCancellations, setCurrency } from '@le-space/invoice/records';
 import { documentModel } from '@le-space/invoice/document';
 import { documentLabels } from '@le-space/invoice/labels';
+import { CLASSIC, LAYOUTS } from '@le-space/invoice/presentation';
 import { dueDay } from '@le-space/invoice/document';
 import de from '@le-space/invoice/i18n/de.json';
 import { startFakePayout } from '../../e2e/fake-payout.js';
@@ -16,6 +17,7 @@ import {
 	issueDraft,
 	paymentOf,
 	saveDraft,
+	sampleInvoice,
 	saveSettings,
 	today,
 	updatePayments
@@ -179,6 +181,41 @@ describe('the invoice actions', () => {
 		expect((await store.invoices.list()).length).toBe(before);
 		expect(await store.invoices.get(draft.id)).toMatchObject({ state: 'draft' });
 		expect((await store.invoices.get(draft.id)).template ?? '').not.toContain('Guten Tag');
+	});
+
+	it('issue in the settings’ layout, and in the format they start with', async () => {
+		const classic = normaliseInvoiceSettings(
+			{ ...settings, layout: CLASSIC, eInvoice: 'zugferd' },
+			DID
+		);
+		const draft = await createDraft(store, classic);
+		expect(draft.customer.eInvoice).toBe('zugferd');
+		const ready = await saveDraft(store, {
+			...draft,
+			customer: { ...customer, eInvoice: 'pdf' },
+			lines: [emptyLine({ description: 'Serverbetrieb', unitPrice: '10000' })]
+		});
+		expect(draftPreview(ready, classic).layout).toBe(CLASSIC);
+		const issued = await issueDraft(store, {
+			draft: ready,
+			settings: classic,
+			did: DID,
+			invoices: []
+		});
+		expect(issued.layout).toBe(CLASSIC);
+		// The usual letter belongs to the other layout; this one starts with its lines.
+		expect(issued.template ?? '').not.toContain('Anschreiben');
+		// Another choice later changes nothing that is issued.
+		expect(documentModel(issued, documentLabels((key) => key)).layout).toBe(CLASSIC);
+	});
+
+	it('show an example of the settings before they are kept, in either layout', () => {
+		for (const layout of LAYOUTS) {
+			const sample = sampleInvoice({ ...settings, layout }, '2026-006');
+			const model = documentModel(sample, invoiceLabels(sample));
+			expect([model.layout, model.number, model.rows.length]).toEqual([layout, '2026-006', 2]);
+			expect(model.draft).not.toBe('');
+		}
 	});
 
 	it('refuse to issue a draft with problems', async () => {

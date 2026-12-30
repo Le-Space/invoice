@@ -129,6 +129,28 @@ describe('proposalProblems', () => {
 });
 
 describe('draftFromProposal', () => {
+	it('starts in the settings’ format, and reads a line’s explanation out of its text', () => {
+		const made = draftFromProposal(
+			{
+				customer: { name: 'Beispiel Kunde GmbH' },
+				lines: [
+					{
+						description: 'Wartung\nServerraum Musterstadt\n- Updates eingespielt',
+						unitPrice: { value: '100.00', currency: 'EUR' }
+					}
+				]
+			},
+			{ settings: { eInvoice: 'zugferd' }, today: TODAY, proposal: PROPOSAL, labels: LABELS }
+		);
+		if (!('draft' in made)) throw new Error(made.code);
+		expect(made.draft.customer.eInvoice).toBe('zugferd');
+		expect(made.draft.lines[0]).toMatchObject({
+			description: 'Wartung',
+			subtitle: 'Serverraum Musterstadt',
+			details: ['Updates eingespielt']
+		});
+	});
+
 	it('becomes a draft with the settings, already paid, marked with who proposed it', () => {
 		const made = draftFromProposal(args(), {
 			settings: { taxMode: 'kleinunternehmer', paymentTermsDays: 30, defaultUnit: 'Monat' },

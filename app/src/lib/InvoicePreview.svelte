@@ -4,6 +4,9 @@
 	// says. The app's CSP allows no embedded PDF (`frame-src`, `object-src`
 	// 'none'); the exact layout is one click away as "Entwurf als PDF".
 	import { documentModel } from '@le-space/invoice/document';
+	import { CLASSIC } from '@le-space/invoice/presentation';
+	import ClassicPreview from '#lib/ClassicPreview.svelte';
+	import TemplateText from '#lib/TemplateText.svelte';
 	import { t } from '#lib/i18n/index.js';
 
 	/** @type {{ invoice: any, labels: Record<string, string> }} */
@@ -24,6 +27,14 @@
 	<p class="text-sm text-faint" data-testid="preview-unavailable">
 		{t('invoice.app.editor.previewUnavailable')}
 	</p>
+{:else if result.model.layout === CLASSIC}
+	<article
+		class="space-y-6 rounded-lg border border-border bg-surface p-5 text-sm text-text"
+		data-testid="invoice-preview"
+		data-layout="classic"
+	>
+		<ClassicPreview model={result.model} />
+	</article>
 {:else}
 	{@const m = result.model}
 	<article
@@ -32,6 +43,14 @@
 	>
 		<div class="flex flex-wrap justify-between gap-6">
 			<div class="min-w-0">
+				{#if m.logo}
+					<img
+						src={m.logo}
+						alt=""
+						class="mb-3 max-h-14 max-w-40 object-contain"
+						data-testid="preview-logo"
+					/>
+				{/if}
 				<p class="text-xs text-faint">{m.sender}</p>
 				{#each m.recipient as line, i (i)}
 					<p class={i === 0 ? 'font-medium' : ''}>{line}</p>
@@ -63,7 +82,7 @@
 
 		{#if m.intro.length > 0}
 			<div class="space-y-2" data-testid="preview-intro">
-				{@render blocks(m.intro)}
+				<TemplateText blocks={m.intro} />
 			</div>
 		{/if}
 
@@ -82,7 +101,9 @@
 							<td class="px-1 py-1">{row.position}</td>
 							<td class="px-1 py-1">
 								{row.description}
-								{#if row.subtitle}<span class="block text-faint">{row.subtitle}</span>{/if}
+								{#if row.subtitle}<span class="block whitespace-pre-line text-faint"
+										>{row.subtitle}</span
+									>{/if}
 								{#each row.details as detail, i (i)}
 									<span class="block text-faint">· {detail}</span>
 								{/each}
@@ -157,7 +178,7 @@
 
 		{#if m.closing.length > 0}
 			<div class="space-y-2" data-testid="preview-closing">
-				{@render blocks(m.closing)}
+				<TemplateText blocks={m.closing} />
 			</div>
 		{/if}
 
@@ -172,13 +193,3 @@
 		</footer>
 	</article>
 {/if}
-
-{#snippet blocks(/** @type {{ kind: string, runs: { text: string, bold: boolean }[] }[]} */ list)}
-	{#each list as block, i (i)}
-		<p class={block.kind === 'bullet' ? 'pl-4 -indent-3' : ''}>
-			{block.kind === 'bullet' ? '• ' : ''}{#each block.runs as run, j (j)}{#if run.bold}<strong
-						>{run.text}</strong
-					>{:else}{run.text}{/if}{/each}
-		</p>
-	{/each}
-{/snippet}

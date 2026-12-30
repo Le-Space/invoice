@@ -10,7 +10,9 @@
  */
 
 import { nextInvoiceNumber } from './numbering.js';
+import { LAYOUT, layoutChoice } from './presentation.js';
 import { circleForIdentity } from './series.js';
+import { E_INVOICE_FORMATS } from './xrechnung-rules.js';
 
 /** Where the settings sit in the list. Not a todo, not an invoice. */
 export const INVOICE_SETTINGS_KEY = 'settings/invoice';
@@ -107,6 +109,8 @@ export function normalisePayout(value) {
  *   taxMode: import('./records.js').TaxMode,
  *   paymentTermsDays: number,
  *   template: string,
+ *   layout: number,
+ *   eInvoice: 'pdf' | 'xrechnung' | 'zugferd',
  *   units: string[],
  *   defaultUnit: string,
  *   cryptoUnit: string,
@@ -127,6 +131,11 @@ export function defaultInvoiceSettings(identityId) {
 		// The wording of the letter, as Markdown. Empty means "whatever this
 		// reader's language says by default", which the app fills in.
 		template: '',
+		// How a new invoice is drawn (`presentation.js`), and the format a new
+		// customer gets it in; both can be chosen anew at any time, and an issued
+		// invoice keeps its own.
+		layout: LAYOUT,
+		eInvoice: 'pdf',
 		// The units a line may be counted in, as the person keeps them; a new
 		// line gets `defaultUnit`, a crypto line `cryptoUnit`.
 		units: [...DEFAULT_UNITS],
@@ -202,6 +211,10 @@ export function normaliseInvoiceSettings(stored, identityId) {
 			? value.paymentTermsDays
 			: defaults.paymentTermsDays,
 		template: typeof value.template === 'string' ? value.template : defaults.template,
+		layout: layoutChoice(value.layout),
+		eInvoice: /** @type {'pdf' | 'xrechnung' | 'zugferd'} */ (
+			E_INVOICE_FORMATS.includes(value.eInvoice) ? value.eInvoice : defaults.eInvoice
+		),
 		...(() => {
 			const units = value.units === undefined ? defaults.units : normaliseUnits(value.units);
 			return {

@@ -9,6 +9,7 @@ import {
 	normaliseInvoiceSettings,
 	normaliseUnits
 } from './settings.js';
+import { CLASSIC, LAYOUT } from './presentation.js';
 import { seriesDigits } from './series.js';
 
 const ALICE = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK';
@@ -77,6 +78,23 @@ describe('normaliseInvoiceSettings', () => {
 	it('survives a list that has no settings at all', () => {
 		expect(normaliseInvoiceSettings(null, ALICE).circles[ALICE]).toBeTruthy();
 		expect(circleOf(normaliseInvoiceSettings(undefined, ALICE), ALICE).reset).toBe('yearly');
+	});
+});
+
+describe('how new invoices look', () => {
+	it('starts as a letter and a plain PDF, and keeps what is chosen', () => {
+		const start = normaliseInvoiceSettings(null, ALICE);
+		expect([start.layout, start.eInvoice]).toEqual([LAYOUT, 'pdf']);
+		const kept = normaliseInvoiceSettings({ layout: CLASSIC, eInvoice: 'zugferd' }, ALICE);
+		expect([kept.layout, kept.eInvoice]).toEqual([CLASSIC, 'zugferd']);
+	});
+
+	it('takes no layout that cannot be chosen, and no unknown format', () => {
+		for (const value of [1, 99, '3', null]) {
+			const { layout } = normaliseInvoiceSettings({ layout: value }, ALICE);
+			expect(layout, String(value)).toBe(LAYOUT);
+		}
+		expect(normaliseInvoiceSettings({ eInvoice: 'edifact' }, ALICE).eInvoice).toBe('pdf');
 	});
 });
 

@@ -171,3 +171,52 @@ export function startFromNumber(circle, firstNumber) {
 	if (!parsed || parsed.counter < 1) return null;
 	return { period: periodKey(circle.reset, parsed), counter: parsed.counter };
 }
+
+/**
+ * The circle that goes on from a number as another program wrote it:
+ *
+ *   2026-006        →  {YYYY}-{NNN}, new every year
+ *   RE-2026-0815    →  RE-{YYYY}-{NNNN}, new every year
+ *   R1047           →  R{NNNN}, never starting over
+ *
+ * The digits at the end are the counter, as wide as they are written; the
+ * year of `date` before them is the year, if it is there. Nothing else is
+ * guessed: a month stays the figure it is, and a pattern can say more.
+ *
+ * @param {string} number the number the next invoice is to get
+ * @param {Date} [date]
+ * @returns {NumberCircle | null} null when it does not end on a counter
+ */
+export function circleFromNumber(number, date = new Date()) {
+	const match = /^(.*?)(\d{1,9})$/.exec(String(number ?? '').trim());
+	if (!match || Number(match[2]) < 1 || /[{}]/.test(match[1])) return null;
+	const year = String(date.getFullYear());
+	// The year on its own, not four digits out of a longer figure.
+	const at = new RegExp(`(?<!\\d)${year}(?!\\d)`).exec(match[1]);
+	const prefix = at
+		? `${match[1].slice(0, at.index)}{YYYY}${match[1].slice(at.index + year.length)}`
+		: match[1];
+	const pattern = `${prefix}{${'N'.repeat(match[2].length)}}`;
+	const reset = /** @type {ResetRule} */ (at ? 'yearly' : 'never');
+	if (validatePattern(pattern, reset)) return null;
+	const start = startFromNumber({ pattern, reset }, String(number).trim());
+	return start ? { pattern, reset, start } : null;
+}
+
+/**
+ * The next numbers of a circle, one invoice after the other: what a person
+ * sees before they keep it.
+ *
+ * @param {NumberCircle} circle
+ * @param {string[]} issuedNumbers
+ * @param {{ count?: number, date?: Date }} [options]
+ * @returns {string[]}
+ */
+export function upcomingNumbers(circle, issuedNumbers, { count = 3, date = new Date() } = {}) {
+	const issued = [...issuedNumbers];
+	return Array.from({ length: count }, () => {
+		const next = nextInvoiceNumber(circle, issued, date);
+		issued.push(next);
+		return next;
+	});
+}

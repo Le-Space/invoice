@@ -6,7 +6,7 @@
  * reverse charge, a Storno, and a public body, whose Leitweg-ID makes the
  * profile XRECHNUNG instead of EN 16931. And the 19 % case once more with a
  * payment page in Bitcoin (Le-Space/invoice#88), whose clickable link has to
- * leave the PDF a PDF/A-3B. Every name, address, number, account and link is
+ * leave the PDF a PDF/A-3B, and once in the classic layout with a logo. Every name, address, number, account and link is
  * invented.
  *
  * Writes `<name>.pdf` into `<directory>/pdf`, and the XML read back out of
@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { facturxProfile, readFacturXml } from '../src/core/facturx.js';
 import { documentLabels } from '../src/core/labels.js';
 import { invoicePdfBytes } from '../src/core/pdf.js';
+import { CLASSIC } from '../src/core/presentation.js';
 import { fixtures as xrechnungFixtures } from './xrechnung-fixtures.js';
 
 const ZUGFERD_CASES = [
@@ -34,6 +35,10 @@ const ZUGFERD_CASES = [
 	'13-already-paid'
 ];
 
+/** A logo as the settings keep it: a PNG without transparency, 2 × 1 pixels. */
+const FIXTURE_LOGO =
+	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPQqY34sMAAAAkgAsJ7nQT6AAAAAElFTkSuQmCC';
+
 /** @returns {{ name: string, invoice: any }[]} */
 export function fixtures() {
 	const cases = xrechnungFixtures()
@@ -45,17 +50,32 @@ export function fixtures() {
 	const standard = cases.find(({ name }) => name === '01-standard-19');
 	if (!standard) return cases;
 	const token = 'AAAAAAAAAAAAAAAAAAAAAA';
+	const paymentPage = {
+		url: `https://pay.example.org/zahlen/${token}`,
+		token,
+		service: 'https://pay.example.org'
+	};
 	return [
 		...cases,
+		{
+			// The classic layout with all it can carry: a logo, a period, and the
+			// payment page in Bitcoin beside the GiroCode. The customer gave neither
+			// a reference nor an e-mail address: EN 16931 asks for neither.
+			name: '14-classic-19-bitcoin-link',
+			invoice: {
+				...standard.invoice,
+				layout: CLASSIC,
+				deliveryFrom: '2026-10-01',
+				paymentPage,
+				customer: { ...standard.invoice.customer, buyerReference: '', email: '' },
+				issuer: { ...standard.invoice.issuer, logo: FIXTURE_LOGO }
+			}
+		},
 		{
 			name: '08-standard-19-bitcoin-link',
 			invoice: {
 				...standard.invoice,
-				paymentPage: {
-					url: `https://pay.example.org/zahlen/${token}`,
-					token,
-					service: 'https://pay.example.org'
-				}
+				paymentPage
 			}
 		}
 	];

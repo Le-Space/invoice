@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	circleFromNumber,
 	formatInvoiceNumber,
 	nextInvoiceNumber,
 	parseInvoiceNumber,
 	startFromNumber,
+	upcomingNumbers,
 	validatePattern
 } from './numbering.js';
 
@@ -130,5 +132,53 @@ describe('startFromNumber', () => {
 	it('refuses a number that does not fit the pattern', () => {
 		expect(startFromNumber(yearly, 'RE-2026-003')).toBeNull();
 		expect(startFromNumber(yearly, '2026-000')).toBeNull();
+	});
+});
+
+describe('circleFromNumber', () => {
+	const today = on('2026-12-30');
+
+	it('goes on from a number another program wrote', () => {
+		const circle = circleFromNumber('2026-006', today);
+		expect(circle).toEqual({
+			pattern: '{YYYY}-{NNN}',
+			reset: 'yearly',
+			start: { period: '2026', counter: 6 }
+		});
+		expect(nextInvoiceNumber(/** @type {any} */ (circle), [], today)).toBe('2026-006');
+		expect(nextInvoiceNumber(/** @type {any} */ (circle), [], on('2027-01-04'))).toBe('2027-001');
+	});
+
+	it('keeps what stands around the year, and never restarts without one', () => {
+		expect(circleFromNumber('RE-2026-0815', today)?.pattern).toBe('RE-{YYYY}-{NNNN}');
+		expect(circleFromNumber('R1047', today)).toEqual({
+			pattern: 'R{NNNN}',
+			reset: 'never',
+			start: { period: '', counter: 1047 }
+		});
+		// Last year's number, or a year inside a longer figure, is no year.
+		expect(circleFromNumber('2025-006', today)?.reset).toBe('never');
+		expect(circleFromNumber('120261-7', today)?.reset).toBe('never');
+	});
+
+	it('reads nothing from what does not end on a counter', () => {
+		for (const text of ['', '2026-', '2026-000', 'Rechnung', '{YYYY}-1', null]) {
+			expect(circleFromNumber(/** @type {any} */ (text), today), String(text)).toBeNull();
+		}
+	});
+});
+
+describe('upcomingNumbers', () => {
+	it('gives the numbers one invoice after the other gets', () => {
+		const circle = { ...yearly, start: { period: '2026', counter: 6 } };
+		expect(upcomingNumbers(circle, ['2026-004'], { date: on('2026-12-30') })).toEqual([
+			'2026-006',
+			'2026-007',
+			'2026-008'
+		]);
+		// What is issued counts for more than the start.
+		expect(upcomingNumbers(circle, ['2026-011'], { count: 1, date: on('2026-12-30') })).toEqual([
+			'2026-012'
+		]);
 	});
 });

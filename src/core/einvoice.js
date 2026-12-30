@@ -10,8 +10,33 @@
  */
 
 import { computeTotals } from '@le-space/einvoice/totals';
-import { dueDay } from './document.js';
+import { dueDay, formatDay } from './document.js';
+import { invoiceLanguage, localeOf } from './presentation.js';
 import { moneyUnit, paidAtIssue, upgradeInvoice, vatInEuroCents } from './records.js';
+
+/** What BT-22 says of a period of service, in the invoice's language. */
+const PERIOD_NOTE = {
+	de: 'Leistungszeitraum: {from} bis {to}',
+	en: 'Period of service: {from} to {to}'
+};
+
+/**
+ * The invoice's notes (BT-22), after its period of service, if it has one. The
+ * delivery date (BT-72) is the period's last day; `@le-space/einvoice` has no
+ * field for its first (BG-14), and the XML must not say less than the page.
+ *
+ * @param {any} invoice
+ */
+function noteOf(invoice) {
+	const { deliveryFrom: from, deliveryDate: to, notes } = invoice;
+	if (!from || !to || from === to) return notes;
+	const language = invoiceLanguage(invoice);
+	const locale = localeOf(language);
+	const period = PERIOD_NOTE[language]
+		.replace('{from}', formatDay(from, locale))
+		.replace('{to}', formatDay(to, locale));
+	return [period, String(notes ?? '').trim()].filter(Boolean).join('\n');
+}
 
 /**
  * @param {any} record a draft or an issued invoice
@@ -46,7 +71,7 @@ export function toEInvoice(record, { issuer } = {}) {
 		decimals,
 		taxMode,
 		taxExemption: invoice.taxExemption,
-		note: invoice.notes,
+		note: noteOf(invoice),
 		creditNoteFor: invoice.cancels || undefined,
 		// A draft whose payment day is typed but not yet valid asks for no
 		// transfer either; the form says what is wrong with the day.

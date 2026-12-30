@@ -15,6 +15,8 @@ export const DOCUMENT_LABEL_KEYS = [
 	'titleCancellation',
 	'invoiceDate',
 	'deliveryDate',
+	'deliveryPeriod',
+	'period',
 	'dueDate',
 	'customerNumber',
 	'cancels',

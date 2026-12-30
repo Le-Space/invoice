@@ -5,6 +5,7 @@
 import {
 	cancellationFor,
 	emptyDraft,
+	emptyLine,
 	invoiceTotals,
 	issue,
 	requiredNoteCode,
@@ -12,7 +13,7 @@ import {
 } from '@le-space/invoice/records';
 import { paidUnits, paymentStatus, settledPayments } from '@le-space/invoice/payments';
 import { defaultTemplate, withNetworkNotice } from '@le-space/invoice/template';
-import { invoiceLanguage } from '@le-space/invoice/presentation';
+import { CLASSIC, invoiceLanguage, layoutChoice } from '@le-space/invoice/presentation';
 import { nextNumberFor } from '@le-space/invoice/settings';
 import { setSetting } from './store/settings.js';
 import { PayoutError, paymentPageRequest } from './payout.js';
@@ -33,7 +34,8 @@ function forStore(draft) {
 }
 
 /**
- * A new draft in euros, with the settings' tax mode and payment terms. Its
+ * A new draft in euros, with the settings' tax mode, payment terms and format
+ * (PDF, XRechnung or ZUGFeRD). Its
  * currency and network are chosen in the draft itself.
  *
  * @param {Store} store
@@ -42,7 +44,10 @@ function forStore(draft) {
 export async function createDraft(store, settings) {
 	/** @type {any} */
 	const draft = {
-		...emptyDraft({ taxMode: settings?.taxMode ?? 'standard' }),
+		...emptyDraft({
+			taxMode: settings?.taxMode ?? 'standard',
+			customer: { eInvoice: settings?.eInvoice ?? 'pdf' }
+		}),
 		paymentTermsDays: settings?.paymentTermsDays ?? 14
 	};
 	// The first line in the unit the settings name for new lines.
@@ -182,7 +187,8 @@ export async function issueDraft(
 		issuer: settings.issuer,
 		issuedBy: did,
 		issuedAt: now.toISOString(),
-		template: issuingTemplate(upgraded, settings)
+		template: issuingTemplate(upgraded, settings),
+		layout: layoutChoice(settings?.layout)
 	});
 	const request = payout ? paymentPageRequest(issued, number) : null;
 	/** @type {{ url: string, token: string, service: string } | null} */
@@ -244,7 +250,7 @@ export async function closeCancelledPaymentPage(invoice, closePaymentPage) {
  * The wording a draft is issued with, in the invoice's language
  * (`invoiceLanguage`): the settings' template, or the default letter where
  * the settings have none, with the sentence on currency and network when it
- * is paid on a chain.
+ * is paid on a chain. The classic layout goes without a letter nobody wrote.
  *
  * @param {any} draft upgraded
  * @param {any} settings
@@ -253,7 +259,9 @@ function issuingTemplate(draft, settings) {
 	const language = invoiceLanguage(draft);
 	const own = String(settings?.template ?? '');
 	const template =
-		own.trim() === '' ? defaultTemplate(language, { ...draft, issuer: settings?.issuer }) : own;
+		own.trim() === '' && layoutChoice(settings?.layout) !== CLASSIC
+			? defaultTemplate(language, { ...draft, issuer: settings?.issuer })
+			: own;
 	return withNetworkNotice(template, draft, { language });
 }
 
@@ -274,6 +282,7 @@ export function draftPreview(draft, settings) {
 		number: '',
 		issuer: settings?.issuer ?? {},
 		template: issuingTemplate(upgraded, settings),
+		layout: layoutChoice(settings?.layout),
 		noteCode: requiredNoteCode(upgraded.taxMode),
 		// Issuing will register it with the payout service: the preview says
 		// so, without a link, which only the service gives.
@@ -281,6 +290,44 @@ export function draftPreview(draft, settings) {
 			? { paymentPage: { url: '' } }
 			: {})
 	};
+}
+
+/**
+ * An example invoice to a made-up customer, as these settings would draw it:
+ * what the settings show before anything is saved. It carries the number that
+ * comes next and still says that it is a draft, on the page and in its PDF.
+ *
+ * @param {any} settings the settings as they are being typed
+ * @param {string} number
+ */
+export function sampleInvoice(settings, number) {
+	const vatRate = 19;
+	const unit = settings?.defaultUnit ?? 'Stück';
+	const draft = {
+		...emptyDraft({
+			taxMode: settings?.taxMode ?? 'standard',
+			customer: {
+				number: '1',
+				name: 'Beispielkunde GmbH',
+				address: 'Beispielweg 2\n54321 Beispielstadt',
+				country: 'DE'
+			}
+		}),
+		paymentTermsDays: settings?.paymentTermsDays ?? 14,
+		lines: [
+			emptyLine({
+				description: 'Beispielposition',
+				subtitle: 'Eine Zeile, die sie erklärt',
+				details: ['Was getan wurde', 'Was noch getan wurde'],
+				quantity: 2.5,
+				unit,
+				unitPrice: '10000',
+				vatRate
+			}),
+			emptyLine({ description: 'Zweite Position', unit, unitPrice: '5000', vatRate })
+		]
+	};
+	return { ...draftPreview(draft, settings), number };
 }
 
 /**

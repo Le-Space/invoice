@@ -11,6 +11,15 @@ that section as its notes.
 - **One button adds a line, and the line says what its price was agreed in.** "Krypto-Position hinzufügen" is gone. Every line has a choice "Preis in": EUR, as before, or crypto (AKT, BTC, ETH, EURC, NYM, POL, SOL, USDC, or any other by its symbol). Only then does it ask for the amount, the rate and its day, and compute the price in euros; a sentence says that crypto the customer merely paid with belongs to "Bereits bezahlt". Going back to EUR brings back the price that was typed. Drafts and issued invoices with crypto lines stay as they are.
 - **"Bezahlt per" suggests EURC, USDC and SOL on Solana.** Any other way of paying can be typed, as before.
 - **A price computed from crypto no longer goes on as the same figure in another currency.** A draft with such a line that was changed from euros to dollars kept the figure – 0.77 € became 0.77 $, with a rate in euros below it – and could be issued. The line now has no price there, and the draft says why it cannot be issued; back in euros the price is computed again.
+- **An invoice can look another way: "Klassisch".** Logo and company details at the top, the number large beside the address, the lines between rules, the payment with its QR code under the total, no letter unless one is written. It is chosen in "Einstellungen → Gestaltung", where an example invoice follows every change and downloads as a PDF. The letter stays the default, and its PDFs stay as they were, byte for byte ([docs/template.md](docs/template.md)).
+- **The logo is chosen in the settings.** PNG, JPEG, WebP or SVG; kept as a small PNG and printed on every new invoice.
+- **The payment sentence can be written.** The text template has a third block, `## Zahlung`, printed by "Klassisch".
+- **The number range can be set.** Type the number the next invoice is to have, for example `2026-006`: the app reads the pattern from it, shows the numbers that follow, and says when one is taken.
+- **A new draft can start as ZUGFeRD or XRechnung**, set once under "Vorgaben".
+- **ZUGFeRD to a business no longer asks for a buyer reference, a contact and e-mail addresses.** These are rules of the XRechnung. The PDF declares EN 16931, and is now checked by its rules; a Leitweg-ID still brings the stricter ones.
+- **A line can say what was done.** More lines under the description become its explanation, those with a dash its bullets; they are in the PDF and in the XML.
+- **A service can take several days.** "Leistung von" beside the delivery date; the invoice prints the period.
+- **A change made right after "Stornieren" is kept.** Until the books had the new draft, the page showed the invoice just cancelled in its place, and what was changed in it was gone when the draft came. On a slow computer that took long enough to happen. The page now waits for the draft.
 
 ## [0.8.1] – 2026-12-30
 
