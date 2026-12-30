@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+- **"Open address book" opens the address book.** An address book that names no address of its own was opened at `kontakt.le-space.de`, which does not answer; it is at `kontakte.le-space.de`.
+
 ## [0.8.1] – 2026-12-30
 
 - **The app goes online when two relays answer at the same moment.** "Verbindung aufbauen" could stay at "Verbindung wird aufgebaut …" for ever. libp2p makes one relay reservation at a time, and `@libp2p/circuit-relay-v2` (4.2.19) empties its queue whenever a reservation is done on a node that looks for no further relays: the second relay's reservation, waiting in that queue, was dropped and never settled, so the node never finished starting. With one relay, as every spec had it, it cannot happen; with the two Le-Space relays it depends on which answers when. The app now makes as many reservations at a time as it has relays, so none waits. A renewal goes through the same queue and would have been lost the same way.

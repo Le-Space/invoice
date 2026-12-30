@@ -11,7 +11,7 @@ export const GRANT_PREFIX = 'ucep/contacts-grant/';
  */
 export const OUTBOX_PREFIX = 'contacts/outbox/';
 /** Opened by "Open address book" when the address book names no `publicUrl` of its own. */
-export const DEFAULT_CONTACTS_URL = 'https://kontakt.le-space.de/';
+export const DEFAULT_CONTACTS_URL = 'https://kontakte.le-space.de/';
 
 /**
  * The paired address book in a settings value, or null.
