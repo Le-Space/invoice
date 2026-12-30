@@ -295,6 +295,20 @@ test('a paired app gets an Eigenbeleg through the relay, a stranger does not', a
 			documentId: created.documentId
 		});
 		expect(third.number).toBe(created.number);
+
+		// The connection to the relay is lost, as when the network changes or
+		// the laptop slept: the reservation goes with it. The app asks for it
+		// again by itself, and the paired app gets through once more, without
+		// a reload.
+		await page.evaluate(() => /** @type {any} */ (window).__invoiceE2E.ucepLoseConnections());
+		await expect(page.getByTestId('ucep-online')).toHaveAttribute('data-online', 'false');
+		await expect(page.getByTestId('ucep-relay')).toHaveAttribute('data-state', 'reserved');
+		await expect(page.getByTestId('ucep-online')).toHaveAttribute('data-online', 'true');
+		await belege.addProvider(through);
+		const fourth = await belege.call(providerId, 'invoice', 'status', {
+			documentId: created.documentId
+		});
+		expect(fourth.number).toBe(created.number);
 	} finally {
 		await Promise.all(nodes.map((node) => node.stop().catch(() => {})));
 	}
