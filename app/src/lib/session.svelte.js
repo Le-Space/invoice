@@ -29,7 +29,7 @@ import {
 	makeDefaultPasskey,
 	rememberPasskey
 } from './stored-passkeys.js';
-import { getSetting } from './store/settings.js';
+import { getSetting, setSetting } from './store/settings.js';
 import {
 	BackupRefusedError,
 	appRelease,
@@ -54,6 +54,8 @@ import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
 import { payoutClient } from './payout.js';
 import { foldCancellations, upgradeInvoice } from '@le-space/invoice/records';
 import { t } from './i18n/index.js';
+import { agentPlaceOf, parseAgentLine } from '@le-space/invoice/agent-link';
+import { collectionKeyValue } from './ucep/store.js';
 import { BOOK_SETTING, bookOf } from './contacts/keys.js';
 import { waitingCards } from './contacts/outbox.js';
 import { rpIdOf } from './relying-party.js';
@@ -141,6 +143,19 @@ export const app = $state({
 		/** @type {any[]} the apps paired with this one (Grant) */
 		grants: []
 	},
+	/** The AI agent on this computer that proposes drafts (agent/). */
+	agent: {
+		/** @type {import('@le-space/invoice/agent-link').AgentPlace | null} where the last one was */
+		place: null,
+		/** @type {string[]} the grants made on this way, which need no network */
+		grants: [],
+		/** @type {'off' | 'connecting' | 'connected'} */
+		status: 'off',
+		/** whether it said that it does not know this app, so only a line helps */
+		needsLine: false,
+		/** @type {string | null} */
+		error: null
+	},
 	/**
 	 * The address book this app is paired with as a consumer (contacts/): the
 	 * draft searches it for the customer.
@@ -186,9 +201,16 @@ export const app = $state({
  */
 let ucep = null;
 
+/** The settings key of `app.agent.place` and `app.agent.grants`. */
+const AGENT_SETTING = 'localAgent';
+
+/** @type {Awaited<ReturnType<typeof import('./agent/link.js').reachAgent>> | null} */
+let agentLink = null;
+
 /**
  * Only when an app is paired with this one, or this one with an address
- * book: either is kept in the sealed settings.
+ * book: either is kept in the sealed settings. An agent on this computer,
+ * paired here, needs no network and does not count.
  */
 async function startUcepIfPaired() {
 	if (!session) return;
@@ -196,13 +218,18 @@ async function startUcepIfPaired() {
 		where: (r) => typeof r.key === 'string' && r.key.startsWith('ucep/grant/') && r.value
 	});
 	const book = bookOf(await getSetting(session.store.settings, BOOK_SETTING));
+	const kept = await getSetting(session.store.settings, AGENT_SETTING);
+	app.agent.place = agentPlaceOf(kept?.place);
+	app.agent.grants = Array.isArray(kept?.grants) ? kept.grants : [];
 	// Who is paired is known before the network runs, and when it does not
 	// start. Newest first: the first record of a key is the one that counts
 	// (ucep/store.js).
 	app.ucep.grants = grants
 		.filter((record, at) => grants.findIndex((other) => other.key === record.key) === at)
 		.map((record) => record.value);
-	if (grants.length > 0 || book) await startUcep();
+	if (app.ucep.grants.some((g) => !app.agent.grants.includes(g.grantId)) || book) {
+		await startUcep();
+	}
 }
 
 /** The running provider, for the pairing page. */
@@ -216,7 +243,107 @@ export function currentUcep() {
 }
 
 async function refreshGrants() {
-	if (ucep) app.ucep.grants = await ucep.provider.grants();
+	const provider = ucep?.provider ?? agentLink?.provider;
+	if (provider) app.ucep.grants = await provider.grants();
+}
+
+/** Keep where the agent is, and which of the grants there are came that way. */
+async function keepAgent() {
+	if (!session) return;
+	app.agent.grants = app.agent.grants.filter((id) => app.ucep.grants.some((g) => g.grantId === id));
+	const { place, grants } = $state.snapshot(app.agent);
+	await setSetting(session.store.settings, AGENT_SETTING, { place, grants });
+}
+
+/** End the pairing with an app, also while it is offline. @param {string} grantId */
+export async function revokeGrant(grantId) {
+	if (!session) return;
+	const peerId = app.ucep.grants.find((g) => g.grantId === grantId)?.consumerPeerId;
+	// Each provider remembers what was revoked, for a command still running.
+	// Neither runs while the agent is not connected: then in the store.
+	await agentLink?.provider.revoke(grantId);
+	await ucep?.provider.revoke(grantId);
+	if (!agentLink && !ucep) {
+		await collectionKeyValue(session.store.settings, 'ucep/grant/').delete(grantId);
+	}
+	app.ucep.grants = app.ucep.grants.filter((g) => g.grantId !== grantId);
+	if (peerId && peerId === app.agent.place?.peerId) {
+		await disconnectAgent();
+		app.agent.place = null;
+		await keepAgent();
+	}
+}
+
+/**
+ * Connect to the AI agent on this computer, which has said that it is ready:
+ * with the line it showed, or without one to the agent paired before. Nothing
+ * here goes to the internet (agent/link.js).
+ *
+ * @param {string} [text] the pasted line
+ * @returns {Promise<boolean>}
+ */
+export async function connectAgent(text) {
+	const current = session;
+	if (!current || app.agent.status !== 'off') return false;
+	app.agent.error = null;
+	const line = text === undefined ? null : parseAgentLine(text);
+	const place = text === undefined ? $state.snapshot(app.agent.place) : agentPlaceOf(line);
+	if (!place) {
+		app.agent.error = t('agent.problem.notALine');
+		return false;
+	}
+	app.agent.status = 'connecting';
+	const grantOf = () => app.ucep.grants.find((g) => g.consumerPeerId === place.peerId)?.grantId;
+	const before = grantOf();
+	try {
+		const { reachAgent } = await import('./agent/link.js');
+		const link = await reachAgent({
+			seed: current.ucepSeed,
+			place,
+			secret: line?.secret,
+			store: current.store,
+			settings: () => $state.snapshot(app.settings),
+			t,
+			onEnd: () => {
+				if (agentLink !== link) return;
+				agentLink = null;
+				app.agent.status = 'off';
+			}
+		});
+		// Locked while it was connecting.
+		if (session !== current) {
+			await link.stop();
+			return false;
+		}
+		agentLink = link;
+		await refreshGrants();
+		const grantId = grantOf();
+		// A pairing made earlier through a relay stays one the app goes online for.
+		if (grantId && grantId !== before) app.agent.grants.push(grantId);
+		app.agent.place = place;
+		await keepAgent();
+		app.agent.needsLine = false;
+		// Unless it went away in the meantime.
+		app.agent.status = agentLink === link ? 'connected' : 'off';
+		return true;
+	} catch (error) {
+		if (session !== current) return false;
+		const { kind = 'other', message } = /** @type {any} */ (error);
+		if (kind === 'other') console.warn('The agent was not connected:', message);
+		await disconnectAgent();
+		app.agent.needsLine ||= kind === 'stranger';
+		app.agent.error = t(`agent.problem.${kind}`);
+		return false;
+	}
+}
+
+/** Until the person connects again. */
+export async function disconnectAgent() {
+	const link = agentLink;
+	agentLink = null;
+	app.agent.status = 'off';
+	app.agent.error = null;
+	await link?.stop();
 }
 
 /**
@@ -834,8 +961,11 @@ export function unlockStoredPasskey(credentialId) {
 export async function lock() {
 	const closing = session;
 	const closingUcep = ucep;
+	const closingAgent = agentLink;
 	session = null;
 	ucep = null;
+	agentLink = null;
+	app.agent = { place: null, grants: [], status: 'off', needsLine: false, error: null };
 	app.ucep = {
 		status: 'off',
 		peerId: null,
@@ -861,6 +991,7 @@ export async function lock() {
 		globalThis.removeEventListener?.('online', closingUcep.places.retryNow);
 		closingUcep.places.stop();
 	}
+	await closingAgent?.stop().catch(() => {});
 	closingUcep?.contacts?.signer.clear();
 	await closingUcep?.contacts?.consumer.stop().catch(() => {});
 	await closingUcep?.provider.stop().catch(() => {});

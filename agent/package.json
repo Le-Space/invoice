@@ -20,7 +20,10 @@
 		"@libp2p/circuit-relay-v2": "4.2.19",
 		"@libp2p/crypto": "5.2.1",
 		"@libp2p/identify": "4.1.20",
+		"@libp2p/webrtc": "6.1.0",
 		"@libp2p/websockets": "10.1.17",
-		"libp2p": "3.5.4"
+		"@peculiar/x509": "2.2.0",
+		"libp2p": "3.5.4",
+		"reflect-metadata": "0.2.2"
 	}
 }

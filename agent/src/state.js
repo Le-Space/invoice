@@ -7,6 +7,7 @@
 //                  person ends the pairing in the app.
 //   provider.json  the paired app: its peer id and the addresses it was at
 //   grants.json    what the app granted (no secret in it)
+//   door.json      the port and the certificate it waits with on this computer
 //
 // No invoice, no customer and no invitation is ever written here.
 
@@ -73,6 +74,12 @@ export function openState(folder) {
 		/** @param {{ peerId: string, addrs: string[] }} provider */
 		setProvider: (provider) => write('provider.json', JSON.stringify(provider, null, '\t')),
 		forgetProvider: () => rm(file('provider.json'), { force: true }),
+		forgetGrants: () => rm(file('grants.json'), { force: true }),
+
+		/** @returns {Promise<import('./door.js').Door | null>} */
+		door: () => json('door.json'),
+		/** @param {import('./door.js').Door} door */
+		setDoor: (door) => write('door.json', JSON.stringify(door, null, '\t')),
 
 		/** The consumer's grants, as @le-space/ucep keeps them (store.js, KeyValue). */
 		grants: {

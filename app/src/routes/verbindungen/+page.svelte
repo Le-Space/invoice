@@ -4,12 +4,19 @@
 	// then the same six digits on both screens, and this human says yes.
 	import { renderSVG } from 'uqr';
 	import { list, t } from '#lib/i18n/index.js';
-	import { app, currentProvider, currentUcep, startUcep } from '#lib/session.svelte.js';
+	import {
+		app,
+		currentProvider,
+		currentUcep,
+		revokeGrant,
+		startUcep
+	} from '#lib/session.svelte.js';
 	import { invitationAddrs } from '#lib/ucep/net.js';
 	import { shortId } from '#lib/ucep/peers.js';
 	import NetworkPanel from '#lib/ucep/NetworkPanel.svelte';
 	import { SCOPE_TEXT } from '#lib/ucep/scopes.js';
 	import ContactsConnection from '#lib/contacts/ContactsConnection.svelte';
+	import AgentConnection from '#lib/agent/AgentConnection.svelte';
 
 	// Every scope is offered unless the human unticks it: Belege asks for all
 	// of them, and an invitation that lacks one it asks for is refused.
@@ -64,11 +71,6 @@
 	async function deny(id) {
 		await currentProvider()?.deny(id);
 		app.ucep.pending = app.ucep.pending.filter((p) => p.id !== id);
-	}
-
-	/** @param {string} grantId */
-	async function unpair(grantId) {
-		await currentProvider()?.revoke(grantId);
 	}
 
 	/** @param {string} text @param {string} what */
@@ -137,6 +139,8 @@
 	</div>
 
 	<ContactsConnection />
+
+	<AgentConnection />
 
 	<div class="{box} scroll-mt-4" id="einladung">
 		<h2 class={heading}>{t('ucep.pairing.invitationHeading')}</h2>
@@ -276,8 +280,7 @@
 						<button
 							type="button"
 							class={secondary}
-							disabled={app.ucep.status !== 'running'}
-							onclick={() => unpair(grant.grantId)}
+							onclick={() => revokeGrant(grant.grantId)}
 							data-testid="unpair">{t('ucep.pairing.unpair')}</button
 						>
 					</li>

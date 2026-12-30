@@ -79,6 +79,35 @@ export default {
 			paymentRecord: 'melden, was bezahlt ist'
 		}
 	},
+	/** Verbindungen → KI auf diesem Rechner (agent/). */
+	agent: {
+		heading: 'KI auf diesem Rechner',
+		intro:
+			'Eine KI, die auf diesem Rechner arbeitet – zum Beispiel Claude Code –, kann dir Rechnungsentwürfe vorschlagen. Die Verbindung bleibt auf diesem Rechner, ohne Relay und ohne Internet. Ausgestellt wird ein Entwurf nur, wenn du ihn hier ausstellst.',
+		howTo:
+			'Sag der KI, dass du eine Rechnung schreiben willst. Sobald sie bereit ist, meldet sie sich und zeigt dir eine Zeile. Füg die Zeile hier ein.',
+		again: 'Sobald die KI sagt, dass sie bereit ist, klick auf „Verbinden“.',
+		line: 'Zeile der KI',
+		connect: 'Verbinden',
+		connecting: 'Verbinde …',
+		otherLine: 'Neue Zeile einfügen',
+		disconnect: 'Trennen',
+		connectedHint:
+			'Die KI kann jetzt Entwürfe vorschlagen und nach deren Stand fragen. Du findest sie unter „Rechnungen“.',
+		status: {
+			off: 'Nicht verbunden',
+			connecting: 'Verbinde …',
+			connected: 'Verbunden'
+		},
+		problem: {
+			notALine: 'Das ist keine Zeile der KI. Eine beginnt mit „invoice-agent:“.',
+			away: 'Die KI ist nicht erreichbar. Frag sie, ob sie bereit ist, und versuch es dann noch einmal. Fragt der Browser, ob diese Seite auf Geräte im lokalen Netzwerk zugreifen darf, erlaube es: So kommt sie zur KI.',
+			line: 'Die KI nimmt diese Zeile nicht an. Jede Zeile gilt nur einmal – lass dir eine neue geben.',
+			stranger:
+				'Die KI kennt diese App nicht mehr. Lass dir von ihr eine Zeile geben und füg sie hier ein.',
+			other: 'Die Verbindung zur KI hat nicht geklappt. Versuch es noch einmal.'
+		}
+	},
 	ucep: {
 		manifest: {
 			name: 'Rechnungen',
@@ -130,6 +159,7 @@ export default {
 			privacy: {
 				heading: 'Datenschutz und Sicherheit',
 				points: [
+					'**KI auf diesem Rechner:** Die App ruft das Programm der KI direkt auf diesem Rechner auf (127.0.0.1), nur wenn du auf „Verbinden“ klickst, und ohne Aleph, Relay und Internet. Die KI bekommt keine Rechnungen zu lesen, nur den Stand der Entwürfe, die sie selbst vorgeschlagen hat. Was du ihr im Gespräch erzählst, sieht der Anbieter der KI.',
 					'**Auf diesem Gerät:** Rechnungen, Kunden, Eigenbelege und Kopplungen sind verschlüsselt gespeichert (AES-GCM), mit einem Schlüssel, der bei jedem Entsperren aus deinem Passkey abgeleitet und nie gespeichert wird. Ohne den Passkey kann sie niemand lesen – auch wir nicht.',
 					'**Wann die App ins Netz geht:** nur nach „Verbindung aufbauen“, und danach nur, solange eine App gekoppelt oder ein Adressbuch verbunden ist. Deine Rechnungen werden dabei nie übertragen; die Datenbanken bleiben auf diesem Gerät – außer du sicherst sie unter Einstellungen → Sicherung: Dann geht eine versiegelte Datei zu Aleph Cloud.',
 					'**Welches Relay:** Die App fragt Aleph (api.aleph.im, sonst api2 oder api3) nach den aktuellen Adressen der Le-Space-Relays und nimmt nur Einträge an, die eines der beiden Le-Space-Konten unterschrieben hat und für die das Relay selbst bürgt. Die gefundenen Einträge merkt sich dieser Browser einen Tag lang, für den Fall, dass Aleph beim nächsten Mal nicht antwortet. Aleph sieht dabei die IP-Adresse dieses Geräts.',
