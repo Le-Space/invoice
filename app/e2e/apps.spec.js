@@ -150,7 +150,7 @@ test('shows the apps that fit before anything is paired, and starts no network',
 	]);
 	const open = page.getByTestId('apps-open');
 	await expect(open).toHaveText('Kontakte öffnen');
-	await expect(open).toHaveAttribute('href', 'https://kontakt.le-space.de/');
+	await expect(open).toHaveAttribute('href', 'https://kontakte.le-space.de/');
 	await expect(open).toHaveAttribute('target', '_blank');
 	await expect(open).toHaveAttribute('rel', 'noopener noreferrer');
 	await expect(page.getByTestId('apps-disconnect')).toHaveCount(0);

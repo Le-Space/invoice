@@ -222,7 +222,7 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		await expect(page.getByTestId('contacts-offline')).toBeVisible();
 		await expect(page.getByTestId('contacts-open')).toHaveAttribute(
 			'href',
-			'https://kontakt.le-space.de/'
+			'https://kontakte.le-space.de/'
 		);
 		await page.getByTestId('customer-name').fill('Von Hand GmbH');
 
