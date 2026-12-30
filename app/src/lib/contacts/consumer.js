@@ -71,7 +71,8 @@ export { BOOK_SETTING, DEFAULT_CONTACTS_URL, GRANT_PREFIX } from './keys.js';
 /** Something the person can be told about the address book, in one word. */
 export class ContactsProblem extends Error {
 	/**
-	 * @param {'offline' | 'revoked' | 'locked' | 'rate-limited' | 'unknown-card' | 'not-contacts' | 'no-grant' | 'answer'
+	 * @param {'offline' | 'revoked' | 'locked' | 'rate-limited' | 'unknown-card' | 'not-contacts' | 'not-serving'
+	 *   | 'no-grant' | 'answer'
 	 *   | 'denied' | 'expired' | 'timeout' | 'did' | 'passkey' | 'template-pending' | 'template-unreachable'
 	 *   | 'template-declined' | 'template-invalid' | 'too-many-links' | 'card-invalid' | 'too-many-cards'
 	 *   | 'other'} kind
@@ -359,6 +360,16 @@ export async function pairBook({
 			grant = await consumer.pairInBand(input.peerId, EXTENSION_ID, { scopes, onCode, timeoutMs });
 		}
 	} catch (error) {
+		// The peer answered the dial, but nothing said that it serves `contacts`:
+		// it does not, or its identify message never arrived. That is not
+		// "nicht erreichbar", which sends the person looking for a closed tab.
+		// (In a call after pairing, problemOf keeps it as `offline`: the card
+		// waits and is sent again.)
+		if (/** @type {any} */ (error)?.code === 'UNKNOWN_EXTENSION') {
+			throw new ContactsProblem('not-serving', /** @type {any} */ (error).message, {
+				cause: error
+			});
+		}
 		throw problemOf(error);
 	}
 	/** @type {ContactsBook} */

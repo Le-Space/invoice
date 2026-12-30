@@ -311,6 +311,21 @@ describe('pairing', () => {
 		expect(kept[0].value.grantId).toBe(grant.grantId);
 	});
 
+	it('says that the address book was reached when it does not serve contacts, not that it is closed', async () => {
+		// what the library throws when the peer's identify names no `contacts`
+		// extension: it serves none, or its identify message never arrived
+		const reached = {
+			pairWithInvitation: async () => {
+				throw new UcepError('UNKNOWN_EXTENSION');
+			}
+		};
+		await expect(
+			pairBook({ consumer: reached, settings, text: await invitation(), onCode: () => {} })
+		).rejects.toMatchObject({ name: 'ContactsProblem', kind: 'not-serving' });
+		// a call after pairing keeps it as `offline`: the card waits and goes again
+		expect(problemOf(new UcepError('UNKNOWN_EXTENSION'))).toMatchObject({ kind: 'offline' });
+	});
+
 	it('refuses a link that is not an address book’s', () => {
 		expect(() =>
 			pairingInput(

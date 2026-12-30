@@ -284,7 +284,14 @@ export async function startUcep() {
 	} catch (error) {
 		console.error('UCEP did not start:', error);
 		app.ucep.status = 'failed';
-		app.ucep.error = error instanceof Error ? error.message : String(error);
+		// The one failure with words of its own: the start ran out of time
+		// (ucep/net.js). "Verbindungen" offers to try again.
+		app.ucep.error =
+			/** @type {any} */ (error)?.name === 'UcepStartTimeoutError'
+				? t('ucep.pairing.slow')
+				: error instanceof Error
+					? error.message
+					: String(error);
 	}
 }
 
