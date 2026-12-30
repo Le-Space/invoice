@@ -4,9 +4,14 @@
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
-import { AgentError, pair, withApp } from './app.js';
+import { AgentError, DEFAULT_LABEL } from './common.js';
+import { serveMcp } from './mcp.js';
 import { checkProposal } from './proposal.js';
 import { openState, stateFolder } from './state.js';
+
+// Loaded when a command goes to the app (common.js says why).
+/** @type {typeof import('./app.js').withApp} */
+const withApp = async (options, work) => (await import('./app.js')).withApp(options, work);
 
 export const USAGE = `invoice-agent – propose invoice drafts to the invoice app
 
@@ -15,6 +20,8 @@ export const USAGE = `invoice-agent – propose invoice drafts to the invoice ap
   invoice-agent draft [FILE]          send a proposal; it becomes a draft
   invoice-agent status DOCUMENT_ID    what became of a draft
   invoice-agent unpair                end the pairing
+  invoice-agent mcp [--label NAME]    serve an AI as an MCP server (stdio); it waits
+                                      for the app on this computer, without a relay
 
 FILE is JSON; without it, the proposal is read from stdin. The app must be open
 and unlocked, except for "check". The tool proposes: a person checks the draft
@@ -24,7 +31,7 @@ Exit codes: 0 done · 1 refused · 2 wrong usage · 3 app not reached, try again
 `;
 
 /** What UCEP's error codes mean here. @type {Record<string, string>} */
-const REASONS = {
+export const REASONS = {
 	PAIRING_REQUIRED: 'The app does not know this tool (any more). Pair again: invoice-agent pair',
 	GRANT_EXPIRED: 'The pairing has expired. Pair again: invoice-agent pair',
 	SCOPE_MISSING: 'The app did not grant this. Pair again and leave the right ticked.',
@@ -120,10 +127,11 @@ export async function run(
 				say('In the invoice app: "Verbindungen", make an invitation, copy it, paste it here:');
 				const { value: invitation = '' } = await terminal[Symbol.asyncIterator]().next();
 				terminal.close();
+				const { pair } = await import('./app.js');
 				const grant = await pair({
 					state,
 					invitation: String(invitation).trim(),
-					label: parsed.values.label?.trim() || 'KI-Agent',
+					label: parsed.values.label?.trim() || DEFAULT_LABEL,
 					onCode: (code) => say(`Type these six digits into the app: ${code}`)
 				});
 				say('Paired.');
@@ -158,6 +166,11 @@ export async function run(
 				await withApp({ state, env }, (app) => app.unpair());
 				await state.forgetProvider();
 				answer({ paired: false });
+				return 0;
+			}
+			case 'mcp': {
+				if (operand) return usage(`Too much: ${operand}`);
+				await serveMcp({ state, stdin, stdout, label: parsed.values.label?.trim() });
 				return 0;
 			}
 			default:

@@ -17,6 +17,8 @@ import {
 	createOfflineLibp2pConfig
 } from './network.js';
 import { ucepLibp2pConfig } from './ucep/net.js';
+import { agentLibp2pConfig } from './agent/link.js';
+import { agentAddrs } from '@le-space/invoice/agent-link';
 import nodeSource from './node.js?raw';
 
 describe('the node under OrbitDB', () => {
@@ -75,5 +77,36 @@ describe('the UCEP node, the one that goes through a relay', () => {
 			relays: ['/dns4/relay.example/tcp/443/tls/ws/p2p/12D3KooWExample']
 		});
 		expect(Object.keys(config.services ?? {}).sort()).toEqual(['identify', 'identifyPush']);
+	});
+});
+
+describe('the node that calls an AI agent on this computer', () => {
+	const place = {
+		port: 24817,
+		certhash: `uEi${'A'.repeat(44)}`,
+		peerId: `12D3KooW${'A'.repeat(44)}`
+	};
+	const { webrtc, websocket } = agentAddrs(place);
+
+	it('speaks identify and UCEP only, and listens nowhere', async () => {
+		const config = agentLibp2pConfig({ privateKey: await createEphemeralPeerKey(), place });
+		expect(Object.keys(config.services ?? {}).sort()).toEqual(['identify', 'identifyPush']);
+		expect(config.addresses?.listen).toEqual([]);
+		expect(config.connectionGater?.denyInboundConnection?.(/** @type {any} */ ({}))).toBe(true);
+	});
+
+	it('goes to that one agent and nowhere else', async () => {
+		const config = agentLibp2pConfig({ privateKey: await createEphemeralPeerKey(), place });
+		const denied = (/** @type {string} */ addr) =>
+			config.connectionGater?.denyDialMultiaddr?.(multiaddr(addr));
+		expect([denied(webrtc), denied(websocket)]).toEqual([false, false]);
+		for (const addr of [
+			'/dns4/relay.example/tcp/443/tls/ws',
+			websocket.replace('127.0.0.1', '192.168.0.7'),
+			websocket.replace('24817', '24818'),
+			websocket.split('/p2p/')[0]
+		]) {
+			expect(denied(addr)).toBe(true);
+		}
 	});
 });

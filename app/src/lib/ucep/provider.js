@@ -693,8 +693,9 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
  *   settings: () => any,
  *   t: (key: string) => string,
  *   now?: () => Date,
- *   confirmInvitations?: boolean
- * }} deps
+ *   confirmInvitations?: boolean,
+ *   invitations?: any
+ * }} deps `invitations`: where they are kept, when not with the grants
  */
 export function createInvoiceProvider({
 	libp2p,
@@ -702,7 +703,8 @@ export function createInvoiceProvider({
 	settings,
 	t,
 	now,
-	confirmInvitations = true
+	confirmInvitations = true,
+	invitations = collectionKeyValue(store.settings, 'ucep/invitation/')
 }) {
 	const grants = collectionKeyValue(store.settings, 'ucep/grant/');
 	return createProvider({
@@ -712,9 +714,6 @@ export function createInvoiceProvider({
 		confirmInvitations,
 		manifest: invoiceManifest(t),
 		commands: invoiceCommands({ store, settings, t, now, grants }),
-		store: {
-			grants,
-			invitations: collectionKeyValue(store.settings, 'ucep/invitation/')
-		}
+		store: { grants, invitations }
 	});
 }

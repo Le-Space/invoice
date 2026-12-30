@@ -1,4 +1,5 @@
-// The way to the invoice app: a libp2p node that listens nowhere, dials the
+// The way to the invoice app through a relay, for an app on another device (on
+// this computer: local.js): a libp2p node that listens nowhere, dials the
 // relay the app is on, and speaks UCEP to the app through it, encrypted end to
 // end. It runs for one command and stops. It carries no OrbitDB, no Bitswap
 // and no gossipsub: the books stay in the app, and only a proposal goes there.
@@ -17,6 +18,7 @@ import {
 	encodeProviderLink,
 	parseInvitation
 } from '@le-space/ucep';
+import { AgentError, NOT_REACHED } from './common.js';
 import { currentRelays } from './relays.js';
 
 export const EXTENSION = 'invoice';
@@ -30,6 +32,12 @@ export const SCOPES = Object.freeze(['invoice:draft:create', 'invoice:document:r
  */
 const IDENTIFY_MAX_MESSAGE_SIZE = 65_536;
 
+/** What the tool's node does beside UCEP, on either way to the app. */
+export const identifyServices = () => ({
+	identify: identify({ maxMessageSize: IDENTIFY_MAX_MESSAGE_SIZE }),
+	identifyPush: identifyPush({ maxMessageSize: IDENTIFY_MAX_MESSAGE_SIZE })
+});
+
 /**
  * How long one dial may take. libp2p gives an address six seconds, for the
  * relay, the way through it and the handshake with the app together. On a slow
@@ -37,18 +45,6 @@ const IDENTIFY_MAX_MESSAGE_SIZE = 65_536;
  * app that is there counts as closed. UCEP waits this long for a peer as well.
  */
 const DIAL_TIMEOUT_MS = TIMEOUTS.online;
-
-/** Something the person or the agent can act on; `exit` is the exit code. */
-export class AgentError extends Error {
-	constructor(/** @type {string} */ message, /** @type {number} */ exit = 1) {
-		super(message);
-		this.name = 'AgentError';
-		this.exit = exit;
-	}
-}
-
-/** The exit code for "not reached": the same command may work later. */
-export const NOT_REACHED = 3;
 
 const notReached = () =>
 	new AgentError(
@@ -64,7 +60,7 @@ const notReached = () =>
  * @param {Promise<T>} asked
  * @returns {Promise<T>}
  */
-const answered = (asked) =>
+export const answered = (asked) =>
 	asked.catch((error) => {
 		throw error instanceof UcepError ? error : notReached();
 	});
@@ -85,10 +81,7 @@ async function withConsumer({ state, label }, work) {
 		transports: [webSockets(), circuitRelayTransport()],
 		connectionEncrypters: [noise()],
 		streamMuxers: [yamux()],
-		services: {
-			identify: identify({ maxMessageSize: IDENTIFY_MAX_MESSAGE_SIZE }),
-			identifyPush: identifyPush({ maxMessageSize: IDENTIFY_MAX_MESSAGE_SIZE })
-		}
+		services: identifyServices()
 	});
 	const consumer = createConsumer({ libp2p, label, store: { grants: state.grants } });
 	try {

@@ -6,7 +6,7 @@ _Deutsch: [roadmap.de.md](roadmap.de.md)_
 
 - Pairing by QR code without any relay. The alpha module `@le-space/libp2p-webrtc-qr` exchanges WebRTC signaling as QR codes.
 - Sync between one's own devices.
-- The agent tool as an MCP server and a skill ([agent.md](agent.md)).
+- The agent tool as a package, so that nobody needs a clone of the repository ([agent.md](agent.md)).
 - Fetching a PDF by CID over Bitswap on a relayed connection.
 
 ## Planned

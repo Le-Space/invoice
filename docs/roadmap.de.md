@@ -6,7 +6,7 @@ _English: [roadmap.md](roadmap.md)_
 
 - Koppeln per QR-Code ganz ohne Relay. Das Alpha-Modul `@le-space/libp2p-webrtc-qr` tauscht die WebRTC-Signale als QR-Codes aus.
 - Abgleich zwischen den eigenen Geräten.
-- Das Agenten-Werkzeug als MCP-Server und als Skill ([agent.de.md](agent.de.md)).
+- Das Agenten-Werkzeug als Paket, damit niemand eine Kopie des Repositorys braucht ([agent.de.md](agent.de.md)).
 - Ein PDF per CID über Bitswap auf einer weitergeleiteten Verbindung holen.
 
 ## Geplant

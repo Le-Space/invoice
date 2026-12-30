@@ -36,7 +36,8 @@ the pattern, not the case.
 - OrbitDB and Helia run on the offline libp2p node (`app/src/lib/network.js`):
   no transport, no listen address, no discovery. Never give that node a
   transport, and never put OrbitDB, Bitswap or gossipsub on the UCEP node
-  (`app/src/lib/ucep/net.js`), the one node that goes through a relay.
+  (`app/src/lib/ucep/net.js`), the one node that goes through a relay, nor on
+  the one that calls an AI agent on this computer (`app/src/lib/agent/link.js`).
 - The entries are sealed with `data` encryption only; there is no `replication`
   layer yet. Until the app has one, and a proof that only the right devices or
   people replicate (as Belege's `sync/device-gate.js`), this separation is what
