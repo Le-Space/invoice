@@ -206,7 +206,12 @@ describe('the invoice actions', () => {
 		// The usual letter belongs to the other layout; this one starts with its lines.
 		expect(issued.template ?? '').not.toContain('Anschreiben');
 		// Another choice later changes nothing that is issued.
-		expect(documentModel(issued, documentLabels((key) => key)).layout).toBe(CLASSIC);
+		expect(
+			documentModel(
+				issued,
+				documentLabels((key) => key)
+			).layout
+		).toBe(CLASSIC);
 	});
 
 	it('show an example of the settings before they are kept, in either layout', () => {
