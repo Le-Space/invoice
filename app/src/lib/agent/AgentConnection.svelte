@@ -55,11 +55,8 @@
 
 	{#if connected}
 		<p class="text-xs text-faint">{t('agent.connectedHint')}</p>
-		<button
-			type="button"
-			class={secondary}
-			onclick={disconnectAgent}
-			data-testid="agent-disconnect">{t('agent.disconnect')}</button
+		<button type="button" class={secondary} onclick={disconnectAgent} data-testid="agent-disconnect"
+			>{t('agent.disconnect')}</button
 		>
 	{:else}
 		<form class="space-y-3" onsubmit={connect}>
@@ -74,16 +71,14 @@
 						spellcheck="false"
 						placeholder="invoice-agent:…"
 						bind:value={line}
-						data-testid="agent-line"
-					></textarea></label
+						data-testid="agent-line"></textarea></label
 				>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
 				<button
 					class={primary}
 					disabled={connecting || (needsLine && !line.trim())}
-					data-testid="agent-connect"
-					>{t(connecting ? 'agent.connecting' : 'agent.connect')}</button
+					data-testid="agent-connect">{t(connecting ? 'agent.connecting' : 'agent.connect')}</button
 				>
 				{#if !needsLine}
 					<button

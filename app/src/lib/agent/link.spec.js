@@ -8,8 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentPlaceOf, encodeAgentLine, parseAgentLine } from '@le-space/invoice/agent-link';
 import { example } from '../../../../agent/src/example.spec-helpers.js';
-import { lineIn, startMcp } from '../../../../agent/src/mcp.spec-helpers.js';
-import { openState } from '../../../../agent/src/state.js';
+import { lineIn, spawnMcp } from '../../../../agent/src/mcp.spec-helpers.js';
 import { memoryCollection } from '../store/memory-collection.spec-helpers.js';
 import { asksBeforeWebSocket, reachAgent } from './link.js';
 
@@ -17,14 +16,15 @@ const seed = new Uint8Array(32).fill(7);
 
 describe('an agent on this computer', () => {
 	/** @type {string} */ let folder;
-	/** @type {ReturnType<typeof startMcp>} */ let mcp;
+	/** @type {ReturnType<typeof spawnMcp>} */ let mcp;
 	/** @type {any} */ let link;
 	/** @type {string} the line it showed first */ let first;
 	const store = /** @type {any} */ ({
 		invoices: memoryCollection(),
 		settings: memoryCollection()
 	});
-	const start = () => startMcp({ state: openState(folder), label: 'Agent Spec', waitMs: 5000 });
+	// A program of its own, or its port stays taken on Linux (agent/src/mcp.spec.js).
+	const start = () => spawnMcp(folder, ['--label', 'Agent Spec']);
 
 	/**
 	 * @param {string} line

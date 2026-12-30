@@ -9,12 +9,12 @@ import { join } from 'node:path';
 import { parseAgentLine } from '@le-space/invoice/agent-link';
 import { doorOf, isFree } from './door.js';
 import { example } from './example.spec-helpers.js';
-import { lineIn, startMcp } from './mcp.spec-helpers.js';
+import { lineIn, spawnMcp, startMcp } from './mcp.spec-helpers.js';
 import { openState } from './state.js';
 
 describe('invoice-agent mcp', () => {
 	/** @type {string} */ let folder;
-	/** @type {ReturnType<typeof startMcp>[]} */ let started = [];
+	/** @type {{ stop: () => Promise<unknown> }[]} */ let started = [];
 	const start = (options = {}) => {
 		const mcp = startMcp({ state: openState(folder), waitMs: 300, ...options });
 		started.push(mcp);
@@ -85,11 +85,7 @@ describe('invoice-agent mcp', () => {
 			isError: false,
 			text: expect.stringContaining('Not connected')
 		});
-
-		await mcp.stop();
-		started = [];
-		expect(await isFree(door.port)).toBe(true);
-	});
+	}, 30_000);
 
 	it('is found in the same place the next time, and keeps its key to itself', async () => {
 		const first = await doorOf(openState(folder));
@@ -101,17 +97,26 @@ describe('invoice-agent mcp', () => {
 		expect(later.certificate.certhash).not.toBe(first.certificate.certhash);
 	});
 
+	// Sessions are programs of their own, and here they have to be: on Linux the
+	// UDP port stays taken until the program ends, however long ago the node was
+	// stopped. libdatachannel 0.24.6 takes its listener for stopped already
+	// (paullouisageneau/libdatachannel#1662 has the fix).
 	it('says so when another session waits already, and takes over once that one ended', async () => {
-		const first = start();
-		await first.tool('ready_for_invoice');
-		const second = start();
+		const first = spawnMcp(folder);
+		const second = spawnMcp(folder);
+		started.push(first, second);
+		expect((await first.tool('ready_for_invoice')).isError).toBe(false);
+		const { port } = await doorOf(openState(folder));
+		expect(await isFree(port)).toBe(false);
 		expect(await second.tool('ready_for_invoice')).toEqual({
 			isError: true,
 			text: expect.stringContaining('another session')
 		});
-		await first.stop();
+
+		expect(await first.stop()).toBe(0);
+		expect(await isFree(port)).toBe(true);
 		expect((await second.tool('ready_for_invoice')).isError).toBe(false);
-	});
+	}, 30_000);
 
 	it('names what is wrong with a proposal before it looks for the app', async () => {
 		const mcp = start();
