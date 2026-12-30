@@ -109,6 +109,8 @@ export default {
 				'Erst wenn du hier klickst, geht die App ins Netz; danach nur, solange eine App gekoppelt oder ein Adressbuch verbunden ist. Was dabei wer sieht, steht unten unter „Datenschutz und Sicherheit“.',
 			starting: 'Verbindung wird aufgebaut …',
 			failed: 'Die Verbindung konnte nicht aufgebaut werden:',
+			slow: 'Die Relays haben nicht rechtzeitig geantwortet.',
+			retry: 'Noch einmal versuchen',
 			invitationHeading: 'Einladung',
 			invitationHint:
 				'Zeig den QR-Code oder gib den Link weiter. Wer ihn nutzt, erscheint unten unter den Anfragen: Die andere App zeigt sechs Ziffern, du tippst sie hier ein und stimmst zu – erst dann ist sie gekoppelt, mit den Rechten, die du hier anbietest. Der Link gilt zehn Minuten und nur für eine Kopplung.',
@@ -342,6 +344,8 @@ export default {
 			'unknown-card': 'Diese Karte gibt es im Adressbuch nicht mehr. Such noch einmal.',
 			'not-contacts':
 				'Das ist kein Link eines Adressbuchs. Füg den Link ein, den das Adressbuch zum Verbinden zeigt.',
+			'not-serving':
+				'Das Adressbuch wurde erreicht, bietet der App aber gerade keine Kontakte an. Versuch es gleich noch einmal.',
 			'no-grant':
 				'Dafür hat das Adressbuch kein Recht erteilt. Verbinde es unter „Verbindungen“ neu.',
 			answer: 'Das Adressbuch hat etwas geantwortet, das die App nicht annimmt.',

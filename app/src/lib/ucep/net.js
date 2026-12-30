@@ -208,6 +208,51 @@ export function invitationAddrs(node, relays) {
 export const isLocal = (addr) => /\/(ip4\/127\.|ip6\/::1\/|dns4\/localhost\/)/.test(addr);
 
 /**
+ * How many reservations the relay transport makes at a time: as many as there
+ * are relays, so that none waits behind another.
+ *
+ * libp2p's default is one at a time, and @libp2p/circuit-relay-v2 (4.2.19)
+ * empties the queue each time a reservation is done on a node that looks for
+ * no further relays – ours. A second relay's reservation that waits in the
+ * queue at that moment is dropped and never settles: `listen` on that relay
+ * does not return, and the node never finishes starting ("Verbindung wird
+ * aufgebaut …" for ever, with two relays that answer at about the same time).
+ * A refresh waiting behind another one is lost the same way; the reservation
+ * then runs out at the relay while this node still names it.
+ *
+ * @param {readonly string[]} relays
+ * @returns {import('@libp2p/circuit-relay-v2').CircuitRelayTransportInit}
+ */
+export function relayTransportOptions(relays) {
+	return { reservationConcurrency: Math.max(relays.length, 1) };
+}
+
+/**
+ * How large an identify message this node reads. libp2p's default is 8 KiB,
+ * and a larger message is dropped whole: the peer is connected, yet nothing is
+ * known about what it serves, and since UCEP finds extensions through identify
+ * only, pairing ends in UNKNOWN_EXTENSION. An address book on two relays is
+ * above 8 KiB without doing anything unusual: each relay lends it a dozen
+ * addresses, each of them once more for WebRTC, and identify carries the list
+ * twice, plain and in the signed peer record – 48 addresses, about 10 KiB. A
+ * provider on one test relay stays far below, so no spec with one relay shows
+ * it.
+ */
+export const IDENTIFY_MAX_MESSAGE_SIZE = 65_536;
+
+/**
+ * identify, and identify-push: a consumer already connected learns at once
+ * that the extension is served (UCEP finds extensions through identify only).
+ * Both read what the other side sends with the same limit.
+ */
+export function identifyServices() {
+	return {
+		identify: identify({ maxMessageSize: IDENTIFY_MAX_MESSAGE_SIZE }),
+		identifyPush: identifyPush({ maxMessageSize: IDENTIFY_MAX_MESSAGE_SIZE })
+	};
+}
+
+/**
  * @param {{ privateKey: any, relays: string[] }} params
  * @returns {import('libp2p').Libp2pOptions<any>}
  */
@@ -219,7 +264,7 @@ export function ucepLibp2pConfig({ privateKey, relays }) {
 			// the relay helps to set up.
 			listen: [...relays.map((relay) => `${relay}/p2p-circuit`), '/webrtc']
 		},
-		transports: [webSockets(), webRTC(), circuitRelayTransport()],
+		transports: [webSockets(), webRTC(), circuitRelayTransport(relayTransportOptions(relays))],
 		// A relay that is down must not keep the node from starting on the others.
 		transportManager: { faultTolerance: FaultTolerance.NO_FATAL },
 		connectionEncrypters: [noise()],
@@ -235,20 +280,61 @@ export function ucepLibp2pConfig({ privateKey, relays }) {
 		// A browser does not dial private addresses by default; the specs'
 		// relay is on 127.0.0.1.
 		...(relays.some(isLocal) ? { connectionGater: { denyDialMultiaddr: () => false } } : {}),
-		// identify-push: a consumer already connected learns at once that the
-		// extension is served (UCEP finds extensions through identify only).
-		services: { identify: identify(), identifyPush: identifyPush() }
+		services: identifyServices()
 	};
+}
+
+/**
+ * How long the node may take to start. A relay that is down costs the few
+ * seconds libp2p waits for it, on all relays at once; far beyond that the
+ * start is stuck, and the person is told so and can try again.
+ */
+export const START_TIMEOUT_MS = 30_000;
+
+/** The node did not finish starting within the time it is given. */
+export class UcepStartTimeoutError extends Error {
+	constructor() {
+		super('The UCEP node did not start in time');
+		this.name = 'UcepStartTimeoutError';
+	}
 }
 
 /**
  * Start the node on the key derived from the passkey.
  *
- * @param {{ seed: Uint8Array, relays: string[] }} params from `relayAddrs`
+ * A start that never ends would leave the app at "Verbindung wird aufgebaut …"
+ * with nothing to do but reload, so it gets `timeoutMs`. libp2p cannot stop a
+ * node that is still starting; one that comes up after all is stopped then, so
+ * that it does not stay connected under this app's peer id.
+ *
+ * @param {{
+ *   seed: Uint8Array,
+ *   relays: string[],
+ *   timeoutMs?: number,
+ *   create?: (config: import('libp2p').Libp2pOptions<any>) => Promise<any>
+ * }} params `relays` from `relayAddrs`; `timeoutMs` and `create` for the specs
  */
-export async function startUcepNode({ seed, relays }) {
+export async function startUcepNode({
+	seed,
+	relays,
+	timeoutMs = START_TIMEOUT_MS,
+	create = createLibp2p
+}) {
 	const privateKey = await generateKeyPairFromSeed('Ed25519', seed);
-	return createLibp2p(ucepLibp2pConfig({ privateKey, relays }));
+	const starting = create(ucepLibp2pConfig({ privateKey, relays }));
+	/** @type {ReturnType<typeof setTimeout> | undefined} */
+	let timer;
+	const late = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new UcepStartTimeoutError()), timeoutMs);
+	});
+	try {
+		return await Promise.race([starting, late]);
+	} catch (error) {
+		starting.then((node) => node.stop()).catch(() => {});
+		throw error;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**

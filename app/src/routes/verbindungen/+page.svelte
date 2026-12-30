@@ -128,6 +128,9 @@
 			>
 		{:else if app.ucep.status === 'failed'}
 			<p class="text-sm text-danger" role="alert">{t('ucep.pairing.failed')} {app.ucep.error}</p>
+			<button type="button" class={primary} onclick={startUcep} data-testid="ucep-retry"
+				>{t('ucep.pairing.retry')}</button
+			>
 		{:else}
 			<p class="text-sm text-faint">{t('ucep.pairing.starting')}</p>
 		{/if}

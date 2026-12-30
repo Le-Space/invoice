@@ -8,6 +8,8 @@ Die App bietet die UCEP-Erweiterung `invoice` an ([Le-Space/ucep-spec](https://g
 
 Unter „Verbindungen → Diese App“, solange UCEP läuft: ob die App erreichbar ist, ihre Peer-ID (kurz; kopiert wird die ganze), jedes genutzte Relay und ob es eine Reservierung für die App hält (nur dann erreicht eine gekoppelte App sie über dieses Relay), nur verbunden ist oder gar nicht, und die Peers, mit denen sie gerade verbunden ist, jeweils wie: über ein Relay, direkt per WebRTC oder per WebSocket (die Relays). Eine gekoppelte App erscheint mit ihrem Namen, das Adressbuch als solches, ein Relay als „Relay“; jeder andere Peer nur mit seiner kurzen ID. Die Adresse eines anderen Peers erscheint nie, der Name eines Relays schon. Die Anzeige folgt jeder Verbindung, die auf- oder zugeht, und jeder Änderung der eigenen Adressen (`app/src/lib/ucep/peers.js`).
 
+Die App reserviert sich bei jedem gefundenen Relay einen Platz, bei allen gleichzeitig (`app/src/lib/ucep/net.js`). Ein Start, der scheitert oder nach 30 Sekunden nicht fertig ist, sagt das und bietet „Noch einmal versuchen“ an.
+
 ## Der App-Schalter in der Kopfzeile
 
 Neben dem Kennzeichen des Passkeys, auf jeder Seite, sobald die Bücher offen sind: mit welchen Apps diese verbunden ist. Gepunktet heißt möglich, eine gezogene Linie heißt verbunden.
