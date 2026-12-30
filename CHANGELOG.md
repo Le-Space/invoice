@@ -13,6 +13,7 @@ that section as its notes.
 - **One button adds a line, and the line says what its price was agreed in.** "Krypto-Position hinzufügen" is gone. Every line has a choice "Preis in": EUR, as before, or crypto (AKT, BTC, ETH, EURC, NYM, POL, SOL, USDC, or any other by its symbol). Only then does it ask for the amount, the rate and its day, and compute the price in euros; a sentence says that crypto the customer merely paid with belongs to "Bereits bezahlt". Going back to EUR brings back the price that was typed. Drafts and issued invoices with crypto lines stay as they are.
 - **"Bezahlt per" suggests EURC, USDC and SOL on Solana.** Any other way of paying can be typed, as before.
 - **A price computed from crypto no longer goes on as the same figure in another currency.** A draft with such a line that was changed from euros to dollars kept the figure – 0.77 € became 0.77 $, with a rate in euros below it – and could be issued. The line now has no price there, and the draft says why it cannot be issued; back in euros the price is computed again.
+- **A change made right after "Stornieren" is kept.** Until the books had the new draft, the page showed the invoice just cancelled in its place, and what was changed in it was gone when the draft came. On a slow computer that took long enough to happen. The page now waits for the draft.
 
 ## [0.8.1] – 2026-12-30
 

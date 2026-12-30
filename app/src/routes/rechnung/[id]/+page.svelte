@@ -584,7 +584,10 @@
 
 <a href={resolve('/')} class="text-sm text-link hover:underline">{t('invoice.app.editor.back')}</a>
 
-{#if !draft}
+<!-- The page stays when a Storno opens from the invoice it takes back. Until the
+     books have the new draft, the copy at hand is the old invoice's: showing it
+     would let somebody change what is thrown away a moment later. -->
+{#if !draft || draft.id !== stored?.id}
 	<p class="mt-4 text-sm text-faint">…</p>
 {:else if eigenbeleg}
 	<section class="mt-4 space-y-4" data-testid="eigenbeleg">
