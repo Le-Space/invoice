@@ -26,7 +26,7 @@ import { CURRENCY_NETWORKS, defaultNetwork, paysOn } from './networks.js';
 import { PAY_TO, cryptoShown, payToAddress } from './payment-code.js';
 import { wantsXRechnung, xrechnungProblems } from './xrechnung-rules.js';
 import { requiredNoteCode, taxModeProblems } from './tax-modes.js';
-import { LAYOUT, invoiceLanguage } from './presentation.js';
+import { LAYOUT, invoiceLanguage, layoutChoice } from './presentation.js';
 
 /**
  * Integer division rounding half away from zero, for rescaling a price.
@@ -201,6 +201,8 @@ export function emptyDraft({ taxMode = 'standard', currency = 'EUR', customer, i
 		issueDate: day,
 		/** §14 Abs. 4 Nr. 6 UStG: the invoice says when it was delivered, not only when it was written. */
 		deliveryDate: day,
+		/** The first day of a period of service, '' for a single day; `deliveryDate` is its last. */
+		deliveryFrom: '',
 		paymentTermsDays: 14,
 		/**
 		 * An invoice written after the money came in: the day it was received,
@@ -253,6 +255,11 @@ export function draftProblems(draft, { issuer } = {}) {
 	}
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(text(draft.deliveryDate))) {
 		problems.push({ code: 'invoice.problem.deliveryDate', field: 'deliveryDate' });
+	}
+	// A period of service ends on the delivery date and starts before it.
+	const from = text(draft.deliveryFrom);
+	if (from && (!isIsoDay(from) || from > text(draft.deliveryDate))) {
+		problems.push({ code: 'invoice.problem.deliveryFrom', field: 'deliveryFrom' });
 	}
 	// Already paid: a real day, not after the invoice is written (the invoice
 	// date is the day it is issued, never moved back to the payment), and how.
@@ -568,11 +575,11 @@ export function upgradeInvoice(invoice) {
  * and totals are frozen, and nothing about it is rewritten afterwards.
  *
  * @param {ReturnType<typeof emptyDraft>} draft
- * @param {{ number: string, issuer: Party, issuedBy: string, issuedAt?: string, template?: string }} act
+ * @param {{ number: string, issuer: Party, issuedBy: string, issuedAt?: string, template?: string, layout?: number }} act
  */
 export function issue(
 	draft,
-	{ number, issuer, issuedBy, issuedAt = new Date().toISOString(), template = '' }
+	{ number, issuer, issuedBy, issuedAt = new Date().toISOString(), template = '', layout = LAYOUT }
 ) {
 	draft = upgradeInvoice(draft);
 	const problems = draftProblems(draft, { issuer });
@@ -604,7 +611,7 @@ export function issue(
 		noteCode: requiredNoteCode(draft.taxMode),
 		// The language and the layout, frozen like the wording (`presentation.js`).
 		language: invoiceLanguage(draft),
-		layout: LAYOUT,
+		layout: layoutChoice(layout),
 		totals: {
 			net,
 			tax,
@@ -660,6 +667,7 @@ export function cancellationFor(issued, { issueDate = isoDay() } = {}) {
 		network: upgradeInvoice(issued).network,
 		eurRate: issued.eurRate ?? null,
 		deliveryDate: issued.deliveryDate,
+		deliveryFrom: issued.deliveryFrom ?? '',
 		paymentTermsDays: issued.paymentTermsDays,
 		cancels: issued.number,
 		// A Storno speaks the language of the invoice it takes back.

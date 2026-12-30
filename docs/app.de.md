@@ -5,7 +5,7 @@ _English: [app.md](app.md)_
 `app/` ist eine PWA (SvelteKit 3, Svelte 5) auf dem Kern ([core.de.md](core.de.md)). Sie hat drei Seiten:
 
 - **Rechnungen:**
-  - eine Liste und ein Entwurfseditor (Kunde, Daten, Steuerart, Währung und Netz, der Eurokurs für die Umsatzsteuer, Positionen);
+  - eine Liste und ein Entwurfseditor (Kunde, Daten, Tag oder Zeitraum der Leistung, Steuerart, Währung und Netz, der Eurokurs für die Umsatzsteuer, Positionen);
   - das Ausstellen mit der nächsten Nummer aus dem Kreis dieses Passkeys;
   - das PDF und eine Storno;
   - für einen Kunden, der eine bekommt, eine XRechnung neben dem PDF oder ein ZUGFeRD-PDF mit dem XML darin ([e-invoices.de.md](e-invoices.de.md));
@@ -18,7 +18,7 @@ _English: [app.md](app.md)_
 - **Einstellungen:** eine Seite in vier Kapiteln mit einem Sprungmenü – am breiten Bildschirm neben der Seite, mit jedem Kasten, am schmalen als Zeile der Kapitel, die oben stehen bleibt; markiert ist, was gerade oben auf dem Bildschirm steht. Die ersten drei Kapitel sind ein Formular: Eine Leiste am unteren Bildschirmrand sagt, ob etwas noch nicht gespeichert ist, und hat „Speichern“ und „Verwerfen“. Wer die Seite mit ungespeicherten Änderungen verlässt, wird gefragt. Schlüssel und Sicherung wirken sofort. Die Kästen, die nicht jeder braucht – Handelsregister, XRechnung, Krypto-Adressen, Zahlung in Bitcoin –, sind eine Zeile, solange nichts in ihnen steht; ein Klick, das Sprungmenü oder eine Adresse mit ihrem Anker klappt sie auf.
   - **Unternehmen:** Aussteller und Handelsregister; Ansprechpartner, PLZ, Ort und Land, die eine XRechnung oder ZUGFeRD braucht;
   - **Zahlung:** die Bank; die Krypto-Adressen, für ihr Netz geprüft; „Auch in Bitcoin zahlbar“ und die Adresse des Auszahlungsdienstes (unten);
-  - **Neue Rechnungen:** die übliche Steuerart und die Zahlungsbedingungen; die Einheiten für Positionen; das Anschreiben: eine Markdown-Vorlage mit Anschreiben und Schluss, in der Voransicht mit einer Beispielrechnung. Platzhalter, die niemand füllen kann, und unbekannte Überschriften werden genannt, ebenso Platzhalter, die in den Einstellungen leer sind. Sie lässt sich als Datei herunterladen und laden und auf einen Vorschlag zurücksetzen. Eine ausgestellte Rechnung behält den Text, mit dem sie herausging;
+  - **Neue Rechnungen:** die übliche Steuerart und die Zahlungsbedingungen; das Format, mit dem ein Entwurf beginnt (PDF, XRechnung oder ZUGFeRD); der Nummernkreis; die Einheiten für Positionen; die Gestaltung mit Logo und einer Beispielrechnung, die jeder Änderung folgt; der Text: eine Markdown-Vorlage mit Anschreiben, Zahlung und Schluss ([template.de.md](template.de.md)). Platzhalter, die niemand füllen kann, und unbekannte Überschriften werden genannt, ebenso Platzhalter, die in den Einstellungen leer sind. Sie lässt sich als Datei herunterladen und laden und auf einen Vorschlag zurücksetzen. Eine ausgestellte Rechnung behält den Text, mit dem sie herausging;
   - **Schlüssel & Sicherung** (unten).
 - **Verbindungen:** über UCEP gekoppelte Apps ([connections.de.md](connections.de.md)).
 

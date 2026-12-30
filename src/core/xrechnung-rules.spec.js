@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_ISSUER, fixtures } from '../../scripts/xrechnung-fixtures.js';
+import { facturxProfile } from './facturx.js';
 import { draftProblems, emptyDraft, emptyLine } from './records.js';
 import {
 	E_INVOICE_FORMATS,
 	addressAgrees,
+	eInvoiceRules,
 	isCountryCode,
 	isEmail,
 	postalFromAddress,
@@ -180,5 +182,46 @@ describe('what an XRechnung needs', () => {
 		]);
 		const asPdf = xrDraft({ customer: { buyerReference: '', eInvoice: 'pdf' } });
 		expect(draftProblems(asPdf, { issuer: FIXTURE_ISSUER })).toEqual([]);
+	});
+});
+
+describe('which rules an e-invoice is checked by', () => {
+	const zugferd = (/** @type {Record<string, any>} */ customer = {}) =>
+		xrDraft({ customer: { eInvoice: 'zugferd', ...customer } });
+
+	it('are EN 16931 for a ZUGFeRD, and those of the XRechnung with a Leitweg-ID', () => {
+		expect(eInvoiceRules(xrDraft())).toBe('xrechnung');
+		expect(eInvoiceRules(zugferd())).toBe('en16931');
+		expect(eInvoiceRules(zugferd({ buyerReference: '' }))).toBe('en16931');
+		expect(eInvoiceRules(zugferd({ buyerReference: ' 04011000-12345-67 ' }))).toBe('xrechnung');
+	});
+
+	it('agree with the profile the PDF declares', () => {
+		// The pattern of a Leitweg-ID is written in both places.
+		for (const buyerReference of [
+			'',
+			'Bestellung 4711',
+			'04011000-12345-67',
+			'99-67',
+			'04011000-12345',
+			'4011000-1234567890123456789012345678901-67',
+			'2026-006-01'
+		]) {
+			const draft = zugferd({ buyerReference });
+			expect(eInvoiceRules(draft), buyerReference).toBe(
+				facturxProfile(draft) === 'XRECHNUNG' ? 'xrechnung' : 'en16931'
+			);
+		}
+	});
+
+	it('ask a ZUGFeRD for no buyer reference, contact or e-mail address', () => {
+		const issuer = { ...FIXTURE_ISSUER, contact: '', phone: '', email: '' };
+		const customer = { buyerReference: '', email: '' };
+		expect(xrechnungProblems(zugferd(customer), { issuer })).toEqual([]);
+		expect(codes(xrechnungProblems(xrDraft({ customer }), { issuer })).length).toBeGreaterThan(3);
+		// The buyer's country is asked for (BR-11).
+		expect(codes(xrechnungProblems(zugferd({ ...customer, country: '' }), { issuer }))).toEqual([
+			'invoice.problem.xr.customerCountry'
+		]);
 	});
 });

@@ -118,6 +118,25 @@ describe('the layout of an invoice', () => {
 		}
 	});
 
+	it('an invoice issued in layout 2 draws the same bytes as before the classic layout', async () => {
+		// SHA-256 of the PDFs main drew before layout 3 for these fixtures.
+		const before = {
+			'01-standard-19': '4ccbe97eb5365e9b4df03492f78a76b28b8abdd3f9bc7ad59389fe974b0a6648',
+			'04-reverse-charge': '61918a5eee3f6a900c54cc26fe9510a1079e203743d5955f2abd10a005be178e',
+			'06-storno': 'f251547e8408f1e2f323ebc5526fa717c378f769d469243b9efc97d4ba3609a8',
+			'08-usd-vat-in-euro': 'f5a0c46da381a467557ad32704cd8d8fe722d4fb7696feeb68efd9daad327538',
+			'13-already-paid': 'e7ea14fa2c401d70f7b6311cd26da8f05df9e64195d832058116d4fbc6026c66'
+		};
+		const cases = fixtures().filter((f) => f.name in before);
+		expect(cases.length).toBe(Object.keys(before).length);
+		for (const { name, invoice } of cases) {
+			const bytes = await invoicePdfBytes(invoice, DE);
+			expect(createHash('sha256').update(bytes).digest('hex'), name).toBe(
+				before[/** @type {keyof typeof before} */ (name)]
+			);
+		}
+	});
+
 	it('layout 2: the dates and the contact beside the address, the delivery date among them', () => {
 		const model = documentModel(issued(), DE);
 		expect(model.layout).toBe(2);

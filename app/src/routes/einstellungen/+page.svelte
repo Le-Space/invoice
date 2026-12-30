@@ -7,7 +7,6 @@
 		normaliseUnits
 	} from '@le-space/invoice/settings';
 	import { payToAddress } from '@le-space/invoice/payment-code';
-	import { postalFromAddress } from '@le-space/invoice/xrechnung-rules';
 	import {
 		TEMPLATE_PLACEHOLDERS,
 		parseTemplate,
@@ -15,21 +14,27 @@
 	} from '@le-space/invoice/template';
 	import { documentModel } from '@le-space/invoice/document';
 	import { documentLabels } from '@le-space/invoice/labels';
-	import { emptyDraft, emptyLine } from '@le-space/invoice/records';
+	import { CLASSIC } from '@le-space/invoice/presentation';
 	import { TAX_MODES } from '@le-space/invoice/tax-modes';
+	import { E_INVOICE_FORMATS, postalFromAddress } from '@le-space/invoice/xrechnung-rules';
 	import { onMount, untrack } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
 	import { app, currentStore } from '#lib/session.svelte.js';
-	import { saveSettings } from '#lib/invoices.js';
+	import { sampleInvoice, saveSettings } from '#lib/invoices.js';
 	import { payoutOrigin } from '#lib/payout.js';
 	import KeysSection from '#lib/KeysSection.svelte';
 	import BackupSection from '#lib/BackupSection.svelte';
 	import PayoutRequest from '#lib/PayoutRequest.svelte';
 	import SettingsNav from '#lib/SettingsNav.svelte';
+	import NumberSeries from '#lib/NumberSeries.svelte';
+	import InvoiceDesign from '#lib/InvoiceDesign.svelte';
+	import TemplateText from '#lib/TemplateText.svelte';
 
 	/** A copy of the settings, written back on "Speichern". @type {any} */
 	let form = $state(null);
+	/** Counts how often the form was read anew: what was typed beside it goes then. */
+	let readings = $state(0);
 	let saved = $state(false);
 	let busy = $state(false);
 	/** The form as it was read or last written: what "Speichern" has nothing to add to. */
@@ -105,6 +110,7 @@
 		form = structuredClone(stored);
 		fillPostal();
 		kept = formText();
+		readings += 1;
 	}
 
 	// An address that names a folded box finds it open: on arriving, and when
@@ -185,7 +191,14 @@
 		return typed.bitcoin !== kept.bitcoin || typed.origin !== kept.origin;
 	});
 
-	let series = $derived(app.settings && app.did ? circleOf(app.settings, app.did)?.pattern : '');
+	/** This passkey's number circle, as the form has it. */
+	let circle = $derived(form && app.did ? circleOf(form, app.did) : null);
+	/** Every number given out in these books, by whichever passkey. */
+	let numbers = $derived(
+		app.invoices
+			.filter((invoice) => invoice.state === 'issued' && invoice.number)
+			.map((invoice) => String(invoice.number))
+	);
 
 	/** Filled in only for an invoice paid on a chain, so never "still empty" here. */
 	const CHAIN_ONLY = ['netzwerk', 'network', 'adresse', 'payTo'];
@@ -199,27 +212,26 @@
 	let letter = $derived.by(() => {
 		const template = form?.template ?? '';
 		const unknownNames = unknownPlaceholders(template);
+		const parsed = parseTemplate(template);
 		const view = {
 			intro: /** @type {any[]} */ ([]),
+			payment: /** @type {any[]} */ ([]),
 			closing: /** @type {any[]} */ ([]),
-			unknownHeadings: parseTemplate(template).unknown,
+			/** A block for the payment that only the classic design prints. */
+			paymentUnused: Boolean(parsed.blocks.payment) && form?.layout !== CLASSIC,
+			unknownHeadings: parsed.unknown,
 			unknownNames,
 			empty: /** @type {string[]} */ ([])
 		};
 		if (!form) return view;
 		try {
 			const model = documentModel(
-				{
-					...emptyDraft({ taxMode: form.taxMode }),
-					number: '2026-00000-001',
-					customer: { name: 'Beispielkunde GmbH', address: 'Beispielweg 2\n54321 Beispielstadt' },
-					lines: [emptyLine({ description: 'Beispielposition', unitPrice: '10000' })],
-					issuer: $state.snapshot(form.issuer),
-					template
-				},
+				// The words as they are typed, without the letter an empty box would get.
+				{ ...sampleInvoice($state.snapshot(form), '2026-001'), template },
 				labels
 			);
 			view.intro = model.intro;
+			view.payment = model.paymentBlock;
 			view.closing = model.closing;
 			view.empty = [...new Set(model.missingPlaceholders)].filter(
 				(name) => !unknownNames.includes(name) && !CHAIN_ONLY.includes(name)
@@ -265,7 +277,9 @@
 	}
 
 	function resetTemplate() {
-		form.template = t('invoice.template.default');
+		form.template = t(
+			form.layout === CLASSIC ? 'invoice.template.defaultClassic' : 'invoice.template.default'
+		);
 	}
 
 	async function save() {
@@ -319,7 +333,9 @@
 			label: t('invoice.app.settings.chapterInvoices'),
 			items: [
 				{ id: 'vorgaben', label: t('invoice.app.settings.defaults') },
+				{ id: 'nummernkreis', label: t('invoice.app.settings.numbers') },
 				{ id: 'einheiten', label: t('invoice.app.settings.units') },
+				{ id: 'gestaltung', label: t('invoice.app.settings.design') },
 				{ id: 'textvorlage', label: t('invoice.template.heading') }
 			]
 		},
@@ -649,11 +665,32 @@
 								bind:value={form.paymentTermsDays}
 							/></label
 						>
-						<p class="text-xs text-faint sm:col-span-2">
-							{t('invoice.app.settings.series')}:
-							<span class="font-mono text-text" data-testid="series">{series}</span>
-						</p>
+						<label class="text-sm"
+							><span class={label}>{t('invoice.app.settings.format')}</span>
+							<select class={input} bind:value={form.eInvoice} data-testid="default-format">
+								{#each E_INVOICE_FORMATS as format (format)}
+									<option value={format}>{t(`invoice.app.editor.eInvoiceFormats.${format}`)}</option
+									>
+								{/each}
+							</select></label
+						>
+						<p class="self-end text-xs text-faint">{t('invoice.app.settings.formatHint')}</p>
 					</fieldset>
+
+					{#if app.did && circle}
+						<fieldset id="nummernkreis" class={box} data-testid="number-series">
+							<legend class={legend}>{t('invoice.app.settings.numbers')}</legend>
+							{#key readings}
+								<NumberSeries
+									bind:circle={() => circle, (made) => (form.circles[String(app.did)] = made)}
+									did={app.did}
+									issued={numbers}
+									{input}
+									{label}
+								/>
+							{/key}
+						</fieldset>
+					{/if}
 
 					<fieldset id="einheiten" class={box}>
 						<legend class={legend}>{t('invoice.app.settings.units')}</legend>
@@ -712,6 +749,11 @@
 						>
 					</fieldset>
 
+					<fieldset id="gestaltung" class={box} data-testid="design">
+						<legend class={legend}>{t('invoice.app.settings.design')}</legend>
+						<InvoiceDesign bind:form {circle} issued={numbers} {label} />
+					</fieldset>
+
 					<fieldset id="textvorlage" class="{frame} lg:grid-cols-2" data-testid="template-section">
 						<legend class={legend}>{t('invoice.template.heading')}</legend>
 						<p class="text-xs text-faint lg:col-span-2">{t('invoice.template.hint')}</p>
@@ -731,36 +773,39 @@
 								class="min-h-64 space-y-3 rounded-md border border-border p-3"
 								data-testid="template-preview"
 							>
-								{#if letter.intro.length === 0 && letter.closing.length === 0}
+								{#if letter.intro.length + letter.payment.length + letter.closing.length === 0}
 									<p class="text-faint">{t('invoice.app.settings.templateNone')}</p>
 								{/if}
-								{#each [letter.intro, letter.closing] as part, p (p)}
-									{#if part.length > 0}
-										<div class="space-y-2">
-											{#each part as block, i (i)}
-												<p class={block.kind === 'bullet' ? 'pl-4 -indent-3' : ''}>
-													{block.kind === 'bullet'
-														? '• '
-														: ''}{#each block.runs as run, j (j)}{#if run.bold}<strong
-																>{run.text}</strong
-															>{:else}{run.text}{/if}{/each}
-												</p>
-											{/each}
-										</div>
-									{/if}
-									{#if p === 0 && letter.intro.length > 0 && letter.closing.length > 0}
-										<p class="text-center text-xs text-faint">
-											{t('invoice.app.settings.templateLines')}
-										</p>
-									{/if}
-								{/each}
+								{#if letter.intro.length > 0}
+									<div class="space-y-2"><TemplateText blocks={letter.intro} /></div>
+								{/if}
+								{#if letter.payment.length > 0 || (letter.intro.length > 0 && letter.closing.length > 0)}
+									<p class="text-center text-xs text-faint">
+										{t(
+											letter.payment.length > 0
+												? 'invoice.app.settings.templateFigures'
+												: 'invoice.app.settings.templateLines'
+										)}
+									</p>
+								{/if}
+								{#if letter.payment.length > 0}
+									<div class="space-y-2" data-testid="template-payment">
+										<TemplateText blocks={letter.payment} />
+									</div>
+								{/if}
+								{#if letter.closing.length > 0}
+									<div class="space-y-2"><TemplateText blocks={letter.closing} /></div>
+								{/if}
 							</div>
 						</div>
-						{#if letter.unknownHeadings.length > 0 || letter.unknownNames.length > 0 || letter.empty.length > 0}
+						{#if letter.paymentUnused || letter.unknownHeadings.length > 0 || letter.unknownNames.length > 0 || letter.empty.length > 0}
 							<ul
 								class="space-y-1 text-sm text-heading lg:col-span-2"
 								data-testid="template-warnings"
 							>
+								{#if letter.paymentUnused}
+									<li>{t('invoice.app.settings.templatePaymentUnused')}</li>
+								{/if}
 								{#if letter.unknownHeadings.length > 0}
 									<li>
 										{t('invoice.template.unknownHeading', {

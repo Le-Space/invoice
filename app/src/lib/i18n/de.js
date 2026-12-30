@@ -652,6 +652,10 @@ export default {
 				},
 				eInvoiceHint:
 					'Eine XRechnung – auch die in einem ZUGFeRD-PDF – braucht vom Kunden zusätzlich eine Käuferreferenz (bei einer Behörde die Leitweg-ID), eine E-Mail-Adresse für Rechnungen und PLZ, Ort und Land. Gedruckt wird weiter die Anschrift oben.',
+				zugferdHint:
+					'Ein ZUGFeRD-PDF braucht dazu nur das Land des Kunden. Käuferreferenz und E-Mail sind freiwillig. Trägst du als Käuferreferenz die Leitweg-ID einer Behörde ein, gelten die strengeren Regeln der XRechnung.',
+				lineTextHint:
+					'Die erste Zeile sagt, was du berechnest. Weitere Zeilen erklären es; beginnt eine mit „-“, wird sie ein Aufzählungspunkt.',
 				buyerReference: 'Käuferreferenz (bei Behörden: Leitweg-ID)',
 				customerEmail: 'E-Mail für Rechnungen',
 				postcode: 'PLZ',
@@ -749,10 +753,49 @@ export default {
 				cryptoUnit: 'Für Preise in Krypto',
 				taxMode: 'Besteuerung',
 				paymentTerms: 'Zahlungsziel (Tage)',
-				series: 'Nummernkreis dieses Passkeys',
+				format: 'Rechnungsformat',
+				formatHint:
+					'Womit ein neuer Entwurf beginnt; im Entwurf lässt es sich ändern. ZUGFeRD ist ein PDF wie immer, mit denselben Daten als XML darin, und gilt für Firmen in Deutschland als E-Rechnung.',
+				numbers: 'Rechnungsnummern',
+				numbersHint:
+					'Kommst du aus einem anderen Programm, trag hier die Nummer ein, die als Nächstes dran ist, zum Beispiel 2026-006. Das Muster liest die App daraus. Der Nummernkreis gilt für diesen Passkey.',
+				nextNumber: 'Nächste Rechnungsnummer',
+				numbersNext: 'Vergeben werden der Reihe nach {first}, {second}, {third}.',
+				numbersNextYear: 'Die erste Rechnung im Jahr {year} bekommt {number}.',
+				numberTaken: 'Diese Nummer ist schon vergeben. Als Nächstes kommt {next}.',
+				numberOther:
+					'Diese Nummer kann nicht die nächste sein: Vergeben würde {next}. Meist gibt es schon eine höhere, oder das Jahr ist nicht das laufende.',
+				numberUnreadable:
+					'Die Nummer muss auf einen Zähler ab 1 enden, zum Beispiel 2026-006. Bis dahin bleibt es bei {next}.',
+				notKept: 'So wird es nicht übernommen.',
+				seriesShared:
+					'Diese Nummern tragen nicht die Kennziffer dieses Passkeys. Das ist erlaubt. Stellst du auch mit einem anderen Passkey Rechnungen aus, gib ihm einen eigenen Nummernkreis: Zwei Geräte, die sich gerade nicht sehen, könnten sonst dieselbe Nummer vergeben. Die App meldet das dann, ändert aber nichts.',
+				seriesDefault: 'Zurück zum Nummernkreis dieses Passkeys',
+				design: 'Gestaltung',
+				designHint:
+					'So sieht eine neue Rechnung aus. Du kannst es jederzeit ändern; ausgestellte Rechnungen bleiben, wie sie sind. Die Texte änderst du darunter in der „Vorlage für die Texte“.',
+				layouts: {
+					classic: 'Klassisch',
+					classicHint:
+						'Logo und Firmenangaben oben, die Nummer groß neben der Anschrift, die Positionen zwischen Linien. Kein Anschreiben, außer du schreibst eins.',
+					letter: 'Brief',
+					letterHint:
+						'Mit Anschreiben und Schluss, die Angaben neben der Anschrift, das Konto beim Zahlungshinweis.'
+				},
+				logoHint:
+					'PNG, JPEG, WebP oder SVG. Die App verkleinert es auf 600 Pixel und legt es zu den Einstellungen; es steht dann oben links auf jeder neuen Rechnung.',
+				logoFailed:
+					'Dieses Bild ließ sich nicht verwenden. Bitte eine andere oder kleinere Datei wählen.',
+				sampleShow: 'Beispielrechnung zeigen',
+				sampleHide: 'Beispielrechnung ausblenden',
+				samplePdf: 'Beispiel als PDF',
+				sampleFailed: 'Das Beispiel ließ sich nicht zeichnen.',
 				templateNone:
 					'Noch kein Anschreiben: Die Rechnung beginnt gleich mit den Positionen. „Auf Standard zurücksetzen“ setzt einen Vorschlag ein.',
 				templateLines: '… Positionen, Summen, Zahlungshinweis …',
+				templateFigures: '… Positionen und Summen …',
+				templatePaymentUnused:
+					'Den Block „Zahlung“ druckt nur die Gestaltung „Klassisch“. Im „Brief“ steht dort der übliche Satz mit dem Konto darunter.',
 				templateEmpty:
 					'In den Einstellungen noch leer: {names}. Ohne Angabe bleibt der Platzhalter so auf der Rechnung stehen.',
 				save: 'Speichern',

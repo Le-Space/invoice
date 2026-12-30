@@ -11,7 +11,8 @@ This repository continues the invoice chapter `invoice01` of [Le-Space/simple-to
 
 - **Invoices in euros and in crypto** (BTC, ETH, USDC, POL, NYM, AKT):
   - a draft editor, with currency and network chosen in the draft;
-  - issuing with the next number of this passkey's circle;
+  - issuing with the next number of this passkey's circle, which can go on from another program's;
+  - two layouts, a logo and a text template, with an example invoice while they are changed ([docs/template.md](docs/template.md));
   - the PDF with a GiroCode or a payment code;
   - a Storno;
   - sharing an issued invoice's files through the device's share sheet, or, where a browser cannot share files, downloading them and opening a mail to the customer. Nothing leaves the device except through the app the user picks.
@@ -47,6 +48,7 @@ You need not believe us: every version has a fingerprint, the CID, computed from
 | Currencies, crypto invoices, payment codes        | [docs/currencies.md](docs/currencies.md)   | [docs/currencies.de.md](docs/currencies.de.md)   |
 | E-invoices: XRechnung and ZUGFeRD                 | [docs/e-invoices.md](docs/e-invoices.md)   | [docs/e-invoices.de.md](docs/e-invoices.de.md)   |
 | The app: pages, passkeys, the vault, a second key | [docs/app.md](docs/app.md)                 | [docs/app.de.md](docs/app.de.md)                 |
+| The look, the text template and the numbers       | [docs/template.md](docs/template.md)       | [docs/template.de.md](docs/template.de.md)       |
 | Backup and restore                                | [docs/backup.md](docs/backup.md)           | [docs/backup.de.md](docs/backup.de.md)           |
 | Connections: the UCEP invoice extension           | [docs/connections.md](docs/connections.md) | [docs/connections.de.md](docs/connections.de.md) |
 | An AI agent proposes invoices: the tool `agent/`  | [docs/agent.md](docs/agent.md)             | [docs/agent.de.md](docs/agent.de.md)             |
