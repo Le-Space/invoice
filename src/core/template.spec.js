@@ -17,10 +17,11 @@ import {
 describe('parseTemplate', () => {
 	it('splits a document into the blocks the invoice knows', () => {
 		const { blocks } = parseTemplate(
-			'## Anschreiben\nSehr geehrte Damen und Herren,\n\n## Schluss\nMit freundlichen Grüßen'
+			'## Anschreiben\nSehr geehrte Damen und Herren,\n\n## Zahlung\nBitte bis {{faellig}}.\n\n## Schluss\nMit freundlichen Grüßen'
 		);
 		expect(Object.keys(blocks).sort()).toEqual(TEMPLATE_BLOCKS.slice().sort());
 		expect(blocks.intro).toBe('Sehr geehrte Damen und Herren,');
+		expect(blocks.payment).toBe('Bitte bis {{faellig}}.');
 		expect(blocks.closing).toBe('Mit freundlichen Grüßen');
 	});
 

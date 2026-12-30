@@ -11,7 +11,7 @@ So wird geprüft:
 
 - in der CI geht jede erfundene Testrechnung durch den **KoSIT-Validator**;
 - jedes ZUGFeRD-PDF geht außerdem durch **veraPDF** (PDF/A-3B);
-- in der App werden die Pflichtangaben vor dem Ausstellen geprüft. Die Prüfung ist für beide Formate dieselbe.
+- in der App werden die Pflichtangaben vor dem Ausstellen geprüft. Eine ZUGFeRD-Rechnung an eine Firma wird nach den Regeln der EN 16931 geprüft, alles andere nach den strengeren der XRechnung.
 
 Was es noch nicht gibt: den Versand über Peppol oder an Behördenportale.
 
@@ -27,6 +27,9 @@ Was es noch nicht gibt: den Versand über Peppol oder an Behördenportale.
    - die Käuferreferenz des Kunden (BT-10). XRechnung verlangt sie auf jeder Rechnung; bei einer Behörde ist es die Leitweg-ID.
    - eine E-Mail-Adresse für Rechnungen (BT-49);
    - PLZ, Ort und Land.
+
+   ZUGFeRD für eine Firma braucht davon nur das Land (BT-55); der Rest ist freiwillig. Mit einer Leitweg-ID als Käuferreferenz braucht es alles.
+
 3. **Bis alles da ist**, nennt der Entwurf, was fehlt, und „Ausstellen“ bleibt aus.
 4. **Eine ausgestellte Rechnung:**
    - eine XRechnung bietet neben dem PDF „XRechnung herunterladen“ an;
@@ -37,7 +40,9 @@ Was es noch nicht gibt: den Versand über Peppol oder an Behördenportale.
 
 **Die Anschrift bleibt der Freitext, den das PDF druckt.** PLZ, Ort und Land stehen daneben, und die Prüfung lehnt eine PLZ oder einen Ort ab, die im Freitext nicht stehen. So können PDF und XML nicht zwei Orte nennen.
 
-Das Format gehört zum Kunden der Rechnung, und ein Storno behält es. Rechnungen, die vorher ausgestellt wurden, haben die neuen Felder nicht; sie haben keine XRechnung und bleiben gültige PDFs.
+**Ein Leistungszeitraum** („Leistung von“) geht als Satz im Freitext hinaus (BT-22), sein letzter Tag als Lieferdatum (BT-72): `@le-space/einvoice` schreibt den Abrechnungszeitraum (BG-14) noch nicht.
+
+Das Format gehört zum Kunden der Rechnung, ein neuer Entwurf beginnt mit dem aus den Einstellungen, und ein Storno behält es. Rechnungen, die vorher ausgestellt wurden, haben die neuen Felder nicht; sie haben keine XRechnung und bleiben gültige PDFs.
 
 ## Was die App prüft und was KoSIT prüft
 
@@ -77,7 +82,8 @@ pnpm xrechnung:validate
 - 19 %;
 - Reverse-Charge;
 - ein Storno;
-- eine Behörde mit Leitweg-ID, die das Profil XRECHNUNG macht.
+- eine Behörde mit Leitweg-ID, die das Profil XRECHNUNG macht;
+- die klassische Gestaltung mit Logo, Zeitraum und Bezahlseite in Bitcoin neben dem GiroCode, für einen Kunden ohne Käuferreferenz und E-Mail.
 
 Dann prüft es jede zweimal:
 

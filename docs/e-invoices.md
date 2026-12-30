@@ -11,7 +11,7 @@ How they are checked:
 
 - in CI, every made-up fixture goes through the **KoSIT validator**;
 - every ZUGFeRD PDF also goes through **veraPDF** (PDF/A-3B);
-- in the app, the mandatory fields are checked before the invoice is issued. The check is the same for both formats.
+- in the app, the mandatory fields are checked before the invoice is issued. A ZUGFeRD invoice to a business is checked by the rules of EN 16931, everything else by the stricter ones of the XRechnung.
 
 What is not here yet: sending by Peppol or to public portals.
 
@@ -27,6 +27,9 @@ What is not here yet: sending by Peppol or to public portals.
    - the customer's buyer reference (BT-10). XRechnung wants it on every invoice; for a public body it is the Leitweg-ID.
    - an e-mail address for invoices (BT-49);
    - post code, city and country.
+
+   ZUGFeRD for a business needs only the country (BT-55) of these; the rest is optional. With a Leitweg-ID as buyer reference it needs all of them.
+
 3. **Until it is all there**, the draft lists what is missing, and "Ausstellen" stays off.
 4. **An issued invoice:**
    - an XRechnung offers "XRechnung herunterladen" beside the PDF;
@@ -37,7 +40,9 @@ What is not here yet: sending by Peppol or to public portals.
 
 **The address stays the free text the PDF prints.** Post code, city and country are kept beside it, and the check refuses a post code or city that the free text does not name. So the PDF and the XML cannot name two places.
 
-The format is kept with the invoice's customer, and a Storno keeps it. Invoices issued before this lack the new fields, so they have no XRechnung; they stay valid PDFs.
+**A period of service** ("Leistung von") goes out as a sentence in the note (BT-22), with its last day as the delivery date (BT-72): `@le-space/einvoice` does not write the billing period (BG-14) yet.
+
+The format is kept with the invoice's customer, a new draft starts with the one of the settings, and a Storno keeps it. Invoices issued before this lack the new fields, so they have no XRechnung; they stay valid PDFs.
 
 ## What the app checks, and what KoSIT checks
 
@@ -77,7 +82,8 @@ pnpm xrechnung:validate
 - 19 %;
 - reverse charge;
 - a Storno;
-- a public body with its Leitweg-ID, which makes the profile XRECHNUNG.
+- a public body with its Leitweg-ID, which makes the profile XRECHNUNG;
+- the classic layout with a logo, a period and a payment page in Bitcoin beside the GiroCode, for a customer without buyer reference and e-mail address.
 
 Then it checks each one twice:
 

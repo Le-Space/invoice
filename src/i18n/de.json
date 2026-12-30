@@ -38,6 +38,7 @@
 			"taxExemption": "Steuerbefreit nach",
 			"issueDate": "Rechnungsdatum",
 			"deliveryDate": "Leistungsdatum",
+			"deliveryFrom": "Leistung von (bei einem Zeitraum)",
 			"taxMode": "Besteuerung",
 			"paymentTerms": "Zahlungsziel (Tage)",
 			"paid": "Bereits bezahlt",
@@ -101,6 +102,7 @@
 			"taxExemption": "Eine steuerfreie Rechnung nennt die Vorschrift, nach der sie steuerfrei ist, z. B. § 4 Nr. 21 UStG.",
 			"issueDate": "Das Rechnungsdatum fehlt.",
 			"deliveryDate": "Das Leistungsdatum fehlt — § 14 Abs. 4 Nr. 6 UStG verlangt es.",
+			"deliveryFrom": "Der erste Tag der Leistung liegt nach dem letzten.",
 			"noLines": "Eine Rechnung ohne Position geht nicht.",
 			"lineDescription": "Eine Position braucht eine Beschreibung.",
 			"lineQuantity": "Eine Position braucht eine Menge.",
@@ -124,25 +126,25 @@
 			"payAddress": "Für eine Rechnung in dieser Währung fehlt in den Einstellungen eine gültige Adresse, an die gezahlt wird.",
 			"network": "Diese Währung wird in diesem Netzwerk nicht gezahlt.",
 			"xr": {
-				"currency": "Eine XRechnung gibt es nur in einer Währung mit ISO-4217-Code (EUR, USD, CHF, GBP), nicht in Krypto.",
+				"currency": "Eine E-Rechnung gibt es nur in einer Währung mit ISO-4217-Code (EUR, USD, CHF, GBP), nicht in Krypto.",
 				"issuerContact": "Für die XRechnung fehlt in den Einstellungen ein Ansprechpartner (BR-DE-5).",
 				"issuerPhone": "Für die XRechnung fehlt in den Einstellungen eine Telefonnummer (BR-DE-6).",
 				"issuerEmail": "Für die XRechnung fehlt in den Einstellungen eine gültige E-Mail-Adresse (BR-DE-7).",
 				"issuerPostcode": "Für die XRechnung fehlt in den Einstellungen die PLZ des Ausstellers (BR-DE-4).",
 				"issuerCity": "Für die XRechnung fehlt in den Einstellungen der Ort des Ausstellers (BR-DE-3).",
-				"issuerCountry": "Für die XRechnung fehlt in den Einstellungen das Land als Ländercode, z. B. DE.",
-				"issuerAddressMismatch": "PLZ und Ort des Ausstellers stehen nicht in seiner Anschrift – die XRechnung und das PDF würden verschiedene Orte nennen.",
-				"issuerTaxId": "Für die XRechnung braucht der Aussteller eine USt-IdNr. oder eine Steuernummer (BR-DE-16).",
-				"issuerVatId": "Reverse-Charge, innergemeinschaftliche Lieferung und Ausfuhr als XRechnung brauchen die USt-IdNr. des Ausstellers; eine Steuernummer reicht nicht.",
-				"issuerRegister": "Eine nicht steuerbare Leistung als XRechnung nennt keine USt-IdNr.; der Aussteller braucht dann in den Einstellungen eine Registernummer (BR-O-02, BR-CO-26).",
+				"issuerCountry": "Für die E-Rechnung fehlt in den Einstellungen das Land als Ländercode, z. B. DE.",
+				"issuerAddressMismatch": "PLZ und Ort des Ausstellers stehen nicht in seiner Anschrift – die E-Rechnung und das PDF würden verschiedene Orte nennen.",
+				"issuerTaxId": "Für die E-Rechnung braucht der Aussteller eine USt-IdNr. oder eine Steuernummer (BR-DE-16).",
+				"issuerVatId": "Reverse-Charge, innergemeinschaftliche Lieferung und Ausfuhr als E-Rechnung brauchen die USt-IdNr. des Ausstellers; eine Steuernummer reicht nicht.",
+				"issuerRegister": "Eine nicht steuerbare Leistung als E-Rechnung nennt keine USt-IdNr.; der Aussteller braucht dann in den Einstellungen eine Registernummer (BR-O-02, BR-CO-26).",
 				"iban": "Für die XRechnung fehlt in den Einstellungen die IBAN (BR-DE-1).",
 				"buyerReference": "Für die XRechnung fehlt die Käuferreferenz – bei einer Behörde die Leitweg-ID (BR-DE-15).",
 				"customerEmail": "Für die XRechnung braucht der Kunde eine gültige E-Mail-Adresse.",
 				"customerPostcode": "Für die XRechnung fehlt die PLZ des Kunden (BR-DE-9).",
 				"customerCity": "Für die XRechnung fehlt der Ort des Kunden (BR-DE-8).",
-				"customerCountry": "Für die XRechnung fehlt das Land des Kunden als Ländercode, z. B. DE.",
-				"customerAddressMismatch": "PLZ und Ort des Kunden stehen nicht in seiner Anschrift – die XRechnung und das PDF würden verschiedene Orte nennen.",
-				"negativePrice": "In einer XRechnung ist kein Preis negativ: einen Nachlass als Position mit negativer Menge eintragen (BR-27)."
+				"customerCountry": "Für die E-Rechnung fehlt das Land des Kunden als Ländercode, z. B. DE.",
+				"customerAddressMismatch": "PLZ und Ort des Kunden stehen nicht in seiner Anschrift – die E-Rechnung und das PDF würden verschiedene Orte nennen.",
+				"negativePrice": "In einer E-Rechnung ist kein Preis negativ: einen Nachlass als Position mit negativer Menge eintragen (BR-27)."
 			}
 		},
 		"note": {
@@ -201,6 +203,8 @@
 			"titleCancellation": "Stornorechnung",
 			"invoiceDate": "Rechnungsdatum",
 			"deliveryDate": "Leistungsdatum",
+			"deliveryPeriod": "Leistungszeitraum",
+			"period": "{from} bis {to}",
 			"dueDate": "Fälligkeitsdatum",
 			"cancels": "Storniert Rechnung",
 			"position": "Pos.",
@@ -265,7 +269,7 @@
 		},
 		"template": {
 			"heading": "Vorlage für die Texte",
-			"hint": "Anschreiben und Schluss der Rechnung. Überschrift mit ## öffnet einen Block, eine Leerzeile trennt Absätze, - macht eine Aufzählung, **fett** ist fett. Platzhalter in doppelten geschweiften Klammern werden beim Ausstellen eingesetzt.",
+			"hint": "Anschreiben, Zahlungshinweis und Schluss der Rechnung: ## Anschreiben, ## Zahlung und ## Schluss öffnen den Block, eine Leerzeile trennt Absätze, - macht eine Aufzählung, **fett** ist fett. Platzhalter in doppelten geschweiften Klammern werden beim Ausstellen eingesetzt.",
 			"editorLabel": "Markdown",
 			"preview": "Voransicht",
 			"download": "Herunterladen",
@@ -275,7 +279,8 @@
 			"unknownHeading": "Unbekannte Überschrift: {names}. Dieser Abschnitt erscheint nicht auf der Rechnung.",
 			"unknownPlaceholder": "Unbekannter Platzhalter: {names}. Er bleibt so stehen, wie er dasteht.",
 			"frozen": "Eine ausgestellte Rechnung behält den Text, mit dem sie herausging. Änderungen hier gelten für die nächste.",
-			"default": "## Anschreiben\n\nSehr geehrte Damen und Herren,\n\nvielen Dank für Ihren Auftrag. Wir berechnen Ihnen die unten aufgeführten Leistungen.\n\n## Schluss\n\nMit freundlichen Grüßen\n{{aussteller.geschaeftsfuehrer}}"
+			"default": "## Anschreiben\n\nSehr geehrte Damen und Herren,\n\nvielen Dank für Ihren Auftrag. Wir berechnen Ihnen die unten aufgeführten Leistungen.\n\n## Schluss\n\nMit freundlichen Grüßen\n{{aussteller.geschaeftsfuehrer}}",
+			"defaultClassic": "## Zahlung\n\nBitte überweisen Sie **{{betrag}}** bis zum **{{faellig}}** auf das unten genannte Konto und geben Sie die Rechnungsnummer **{{nummer}}** als Verwendungszweck an.\n"
 		},
 		"customers": {
 			"heading": "Kunden",

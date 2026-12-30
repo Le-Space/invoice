@@ -17,7 +17,7 @@ import { cryptoPaymentCode, cryptoShown } from './payment-code.js';
 import { fillPlaceholders, parseTemplate, renderBlock, templateContext } from './template.js';
 import { VAT_CURRENCY, currencyOf } from './currency.js';
 import { formatAmount, formatMoney } from './money.js';
-import { invoiceLanguage, layoutOf, localeOf } from './presentation.js';
+import { CLASSIC, invoiceLanguage, layoutOf, localeOf } from './presentation.js';
 import {
 	invoiceTotals,
 	moneyUnit,
@@ -55,6 +55,21 @@ export function formatDay(isoDay, locale = 'de-DE') {
 	return locale.startsWith('de')
 		? `${day}.${month}.${year}`
 		: `${day} ${EN_MONTHS[Number(month) - 1]} ${year}`;
+}
+
+/**
+ * A period of service, the year once where both days share it: "28.12. bis
+ * 30.12.2026", "28 Dec to 30 Dec 2026", "28.12.2026 bis 03.01.2027".
+ *
+ * @param {string} from YYYY-MM-DD
+ * @param {string} to YYYY-MM-DD
+ * @param {string} pattern the words between them, `{from}` and `{to}`
+ * @param {string} [locale]
+ */
+export function formatPeriod(from, to, pattern, locale = 'de-DE') {
+	const first = formatDay(from, locale);
+	const shown = from.slice(0, 4) === to.slice(0, 4) ? first.replace(/ ?\d{4}$/, '') : first;
+	return pattern.replace('{from}', shown).replace('{to}', formatDay(to, locale));
 }
 
 /**
@@ -173,10 +188,32 @@ export function documentModel(
 	// Frozen with the invoice (`presentation.js`): an invoice issued in layout 1
 	// says what it said, where it said it.
 	const layout = layoutOf(invoice);
-	const v2 = layout >= 2;
+	const v2 = layout === 2;
+	const classic = layout === CLASSIC;
 	const title = invoice.cancels ? labels.titleCancellation : labels.title;
 	const number = String(invoice.number ?? '');
 	const contact = String(issuer.contactName ?? '').trim();
+	/**
+	 * When the service was rendered (§14 Abs. 4 Nr. 6 UStG): the day, or the
+	 * period it ended.
+	 *
+	 * @type {[string, string][]}
+	 */
+	const delivery = !invoice.deliveryDate
+		? []
+		: invoice.deliveryFrom && invoice.deliveryFrom !== invoice.deliveryDate
+			? [
+					[
+						labels.deliveryPeriod,
+						formatPeriod(invoice.deliveryFrom, invoice.deliveryDate, labels.period ?? '', locale)
+					]
+				]
+			: [[labels.deliveryDate, formatDay(invoice.deliveryDate, locale)]];
+	// The classic layout names the currency once, with the total, and writes
+	// every figure plain; the others put the sign behind each.
+	const figure = (/** @type {string} */ amount) =>
+		classic ? formatAmount(amount, unit) : money(amount);
+	const inCurrency = (/** @type {string} */ label) => (classic ? `${label} ${currency}` : label);
 	/**
 	 * The account to transfer to, in the payment block where the sentence
 	 * asks for the transfer (layout 2): a euro invoice with something to pay.
@@ -197,6 +234,41 @@ export function documentModel(
 					].filter(Boolean)
 				)
 			: [];
+
+	/** That it is paid, how, and by which payment, for an invoice paid before it was written. */
+	const paidText = paid
+		? [
+				(labels.paidTerms ?? '')
+					.replace('{amount}', money(totals.gross))
+					.replace('{date}', formatDay(paid.on, locale))
+					.replace('{via}', paid.via),
+				paid.reference ? (labels.paidReference ?? '').replace('{reference}', paid.reference) : ''
+			]
+				.filter(Boolean)
+				.join(' ')
+		: '';
+
+	/**
+	 * How to pay, in the classic layout: the usual sentence, with what somebody
+	 * types into a transfer in bold. `own` says that the template's words
+	 * (`## Zahlung`) may stand in for it: they speak of a transfer, so not on an
+	 * invoice paid on a chain, nor on one already paid. A Storno asks for nothing.
+	 *
+	 * @returns {{ own: boolean, standard: string }}
+	 */
+	const classicPayment = () => {
+		if (paid) return { own: false, standard: paidText };
+		if (BigInt(totals.due) <= 0n) return { own: false, standard: '' };
+		if (!due) return { own: false, standard: labels.paymentOnReceipt };
+		const crypto = currencyOf(currency)?.kind === 'crypto';
+		return {
+			own: !crypto,
+			standard: (crypto ? labels.paymentTermsCrypto : labels.paymentTerms)
+				.replace('{amount}', `**${money(totals.due)}**`)
+				.replace('{date}', `**${formatDay(due, locale)}**`)
+				.replace('{number}', number ? `**${number}**` : '')
+		};
+	};
 
 	/**
 	 * The code a wallet scans, for an invoice in a crypto currency: the
@@ -231,6 +303,28 @@ export function documentModel(
 		};
 	})();
 
+	/**
+	 * The block top right in the classic layout, two details on a line where
+	 * they belong together.
+	 *
+	 * @type {{ label: string, value: string, strong?: boolean }[][]}
+	 */
+	const classicHeader = /** @type {any[][]} */ ([
+		[{ label: '', value: String(issuer.name ?? ''), strong: true }],
+		[pair('', address.join(' · '))],
+		[pair(labels.register, registerEntry)],
+		[pair(labels.vatId, issuer.vatId) ?? pair(labels.taxNumber, issuer.taxNumber)],
+		[pair(labels.email, issuer.email), pair(labels.phone, issuer.phone)],
+		[pair(labels.web, issuer.web)]
+	])
+		.map((line) => line.filter(Boolean))
+		.filter((line) => line.length > 0);
+
+	/** @type {{ label: string, value: string, strong?: boolean }[]} */
+	const company = /** @type {any[]} */ ([pair('', issuer.name)].filter(Boolean)).map((cell) =>
+		classic ? { ...cell, strong: true } : cell
+	);
+
 	return {
 		/** A PNG data URL, drawn top left, or '' when nobody uploaded one. */
 		logo: String(issuer.logo ?? ''),
@@ -240,28 +334,32 @@ export function documentModel(
 		 * @type {{ label: string, value: string, strong?: boolean }[]}
 		 */
 		header: /** @type {{ label: string, value: string, strong?: boolean }[]} */ (
-			(v2
-				? // Who is charging and how to reach them; the register and the
-					// tax numbers are in the foot, once.
-					[
-						{ label: '', value: String(issuer.name ?? ''), strong: true },
-						...address.map((line) => ({ label: '', value: line })),
-						pair('', issuer.phone),
-						pair('', issuer.email),
-						pair('', issuer.web)
-					]
-				: [
-						{ label: '', value: String(issuer.name ?? ''), strong: true },
-						...address.map((line) => ({ label: '', value: line })),
-						pair(labels.register, registerEntry),
-						pair(labels.vatId, issuer.vatId),
-						pair(labels.taxNumber, issuer.taxNumber),
-						pair(labels.email, issuer.email),
-						pair(labels.phone, issuer.phone),
-						pair(labels.web, issuer.web)
-					]
+			(classic
+				? classicHeader.flat()
+				: v2
+					? // Who is charging and how to reach them; the register and the
+						// tax numbers are in the foot, once.
+						[
+							{ label: '', value: String(issuer.name ?? ''), strong: true },
+							...address.map((line) => ({ label: '', value: line })),
+							pair('', issuer.phone),
+							pair('', issuer.email),
+							pair('', issuer.web)
+						]
+					: [
+							{ label: '', value: String(issuer.name ?? ''), strong: true },
+							...address.map((line) => ({ label: '', value: line })),
+							pair(labels.register, registerEntry),
+							pair(labels.vatId, issuer.vatId),
+							pair(labels.taxNumber, issuer.taxNumber),
+							pair(labels.email, issuer.email),
+							pair(labels.phone, issuer.phone),
+							pair(labels.web, issuer.web)
+						]
 			).filter(Boolean)
 		),
+		/** The same block line by line, in the classic layout; [] otherwise. */
+		headerLines: classic ? classicHeader : [],
 		/** The line above the address field, as the post expects it. */
 		sender: [issuer.name, ...address].filter(Boolean).join(' · '),
 		/** Kept for the sender line and for anything that wants the raw block. */
@@ -272,7 +370,7 @@ export function documentModel(
 			customer.address,
 			customer.vatId && `${labels.vatId} ${customer.vatId}`
 		]),
-		/** 1 or 2, as `presentation.js` says; the PDF draws by it. */
+		/** 1, 2 or 3, as `presentation.js` says; the PDF draws by it. */
 		layout,
 		title,
 		number,
@@ -285,25 +383,32 @@ export function documentModel(
 		draft: invoice.state === 'issued' ? '' : String(labels.draftMark ?? ''),
 		/** Label/value pairs beside the title. */
 		meta: /** @type {[string, string][]} */ (
-			v2
+			classic
 				? [
 						[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
-						// §14 Abs. 4 Nr. 6 UStG: when the service was rendered, where
-						// the reader looks for the dates.
-						...(invoice.deliveryDate
-							? [[labels.deliveryDate, formatDay(invoice.deliveryDate, locale)]]
-							: []),
+						// A Storno asks for nothing, so nothing falls due.
+						...(due && BigInt(totals.due) > 0n ? [[labels.dueDate, formatDay(due, locale)]] : []),
+						...delivery,
 						...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
-						...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
-						...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : []),
-						...(contact ? [[labels.contact, contact]] : [])
-					]
-				: [
-						[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
-						...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
-						...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
 						...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : [])
 					]
+				: v2
+					? [
+							[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
+							// §14 Abs. 4 Nr. 6 UStG: when the service was rendered, where
+							// the reader looks for the dates.
+							...delivery,
+							...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
+							...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
+							...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : []),
+							...(contact ? [[labels.contact, contact]] : [])
+						]
+					: [
+							[labels.invoiceDate, formatDay(invoice.issueDate, locale)],
+							...(customer.number ? [[labels.customerNumber, String(customer.number)]] : []),
+							...(due ? [[labels.dueDate, formatDay(due, locale)]] : []),
+							...(invoice.cancels ? [[labels.cancels, invoice.cancels]] : [])
+						]
 		),
 		columns: [
 			labels.position,
@@ -343,32 +448,37 @@ export function documentModel(
 				label: (labels.cryptoSubtotal ?? '')
 					.replace('{quantity}', sum.quantity)
 					.replaceAll('{asset}', sum.asset),
-				value: money(sum.net)
+				value: figure(sum.net)
 			})),
-			{ label: labels.subtotal, value: money(totals.net) },
+			{ label: labels.subtotal, value: figure(totals.net) },
 			...(invoice.taxMode === 'standard'
 				? totals.vatBreakdown.map((group) => ({
 						label: labels.vatOf
 							.replace('{rate}', String(group.rate))
-							.replace('{base}', money(group.taxable)),
-						value: money(group.tax)
+							.replace('{base}', figure(group.taxable)),
+						value: figure(group.tax)
 					}))
 				: []),
-			{ label: labels.totalCurrency, value: money(totals.gross), strong: true },
+			{ label: inCurrency(labels.totalCurrency), value: figure(totals.gross), strong: true },
 			...(paid
 				? [
 						{
 							label: (labels.prepaid ?? '').replace('{date}', formatDay(paid.on, locale)),
-							value: money(`-${totals.prepaid}`)
+							value: figure(`-${totals.prepaid}`)
 						}
 					]
 				: []),
-			{ label: labels.amountDue, value: money(totals.due), due: true },
+			{ label: inCurrency(labels.amountDue), value: figure(totals.due), due: true },
 			// Art. 230 MwStSystRL, §16 Abs. 6 UStG: an invoice in another
 			// currency states its VAT in euros too; the rate is in `rateNote`.
 			...(taxInEuroCents === null
 				? []
-				: [{ label: labels.vatInEuro, value: formatMoney(taxInEuroCents, VAT_CURRENCY) }])
+				: [
+						{
+							label: labels.vatInEuro,
+							value: (classic ? formatAmount : formatMoney)(taxInEuroCents, VAT_CURRENCY)
+						}
+					])
 		]),
 		/** The rate the VAT in euros was taken at, by whose account and on which day. */
 		rateNote:
@@ -394,19 +504,11 @@ export function documentModel(
 		 * input-tax deduction is the thing at risk.
 		 */
 		deliveryNote:
-			invoice.deliveryDate && !v2
+			invoice.deliveryDate && layout === 1
 				? `${labels.deliveryDate} ${formatDay(invoice.deliveryDate, locale)}`
 				: '',
 		payment: paid
-			? [
-					(labels.paidTerms ?? '')
-						.replace('{amount}', money(totals.gross))
-						.replace('{date}', formatDay(paid.on, locale))
-						.replace('{via}', paid.via),
-					paid.reference ? (labels.paidReference ?? '').replace('{reference}', paid.reference) : ''
-				]
-					.filter(Boolean)
-					.join(' ')
+			? paidText
 			: due
 				? // A crypto payment goes to an address, not to the account in the footer.
 					(currencyOf(currency)?.kind === 'crypto'
@@ -469,7 +571,7 @@ export function documentModel(
 					]
 				: [
 						[
-							pair('', issuer.name),
+							...company,
 							pair('', address.join(' · ')),
 							pair(labels.email, issuer.email),
 							pair(labels.phone, issuer.phone)
@@ -530,7 +632,8 @@ export function documentModel(
 				...(due ? [[labels.dueDate, formatDay(due, locale)]] : [])
 			]),
 			totals: [{ label: labels.amountDue, value: money(totals.due), due: true }],
-			payCode
+			payCode,
+			paymentText: classic ? classicPayment() : null
 		})
 	};
 }
@@ -578,5 +681,17 @@ function renderTemplate(invoice, model) {
 		return renderBlock(filled.text);
 	};
 
-	return { intro: block('intro'), closing: block('closing'), missingPlaceholders: missing };
+	/** The payment block of the classic layout, [] in the others. */
+	const payment = () => {
+		if (!model.paymentText) return [];
+		const own = model.paymentText.own ? block('payment') : [];
+		return own.length > 0 ? own : renderBlock(model.paymentText.standard);
+	};
+
+	return {
+		intro: block('intro'),
+		paymentBlock: payment(),
+		closing: block('closing'),
+		missingPlaceholders: missing
+	};
 }

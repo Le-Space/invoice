@@ -37,8 +37,12 @@ describe('a ZUGFeRD / Factur-X PDF', () => {
 			const xml = await readFacturXml(await invoicePdfBytes(invoice, labels));
 			expect(xml, name).toBe(facturxXml(invoice));
 			const model = documentModel(invoice, labels);
-			const printed = (/** @type {string} */ label) =>
-				printedCents(model.totals.find((row) => row.label === label)?.value ?? '');
+			// The classic layout names the currency with the total: "Gesamt EUR".
+			const printed = (/** @type {string} */ label) => {
+				const row = model.totals.find((r) => r.label === label || r.label === `${label} EUR`);
+				if (!row) throw new Error(`${name}: no "${label}" among the totals`);
+				return printedCents(row.value);
+			};
 			expect(
 				{
 					net: xmlCents(texts(xml ?? '', 'ram:TaxBasisTotalAmount')[0]),

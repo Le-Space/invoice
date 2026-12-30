@@ -22,7 +22,7 @@
 import { ciiXml, unitCode, XRECHNUNG_GUIDELINE } from '@le-space/einvoice/cii';
 import { toEInvoice } from './einvoice.js';
 import { upgradeInvoice } from './records.js';
-import { xrechnungProblems } from './xrechnung-rules.js';
+import { eInvoiceRules, xrechnungProblems } from './xrechnung-rules.js';
 
 export { unitCode, XRECHNUNG_GUIDELINE };
 /** BT-23: the business process, which PEPPOL-EN16931-R001 requires. */
@@ -76,7 +76,5 @@ export function xrechnungXml(record, { guideline = XRECHNUNG_GUIDELINE } = {}) {
 	if (problems.length > 0) {
 		throw new Error(`This invoice cannot be an XRechnung: ${problems[0].code}`);
 	}
-	// The app checks a draft against XRechnung's rules whatever the guideline,
-	// so a ZUGFeRD in the EN 16931 profile is held to them too.
-	return ciiXml(toEInvoice(invoice), { guideline, profile: 'xrechnung' });
+	return ciiXml(toEInvoice(invoice), { guideline, profile: eInvoiceRules(invoice) });
 }

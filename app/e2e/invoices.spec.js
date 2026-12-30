@@ -42,7 +42,7 @@ test('a USDC invoice from a template, issued, printed and sealed', async ({ page
 	// Only Bitcoin and Ethereum addresses are published.
 	await expect(page.getByTestId('crypto-nym')).toHaveCount(0);
 	await expect(page.getByTestId('crypto-akt')).toHaveCount(0);
-	await expect(page.getByTestId('series')).toContainText('{YYYY}');
+	await expect(page.getByTestId('series')).toHaveValue(/\{YYYY\}/);
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status')).toContainText('Gespeichert');
 

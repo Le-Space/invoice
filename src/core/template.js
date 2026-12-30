@@ -13,7 +13,7 @@
  */
 
 /** The blocks the invoice knows where to put. */
-export const TEMPLATE_BLOCKS = ['intro', 'closing'];
+export const TEMPLATE_BLOCKS = ['intro', 'payment', 'closing'];
 
 /**
  * What a heading may be called. The keys are what the document uses; the names
@@ -22,6 +22,9 @@ export const TEMPLATE_BLOCKS = ['intro', 'closing'];
 /** @type {Record<string, string[]>} */
 const HEADINGS = {
 	intro: ['intro', 'anschreiben', 'einleitung', 'letter', 'opening'],
+	// How to pay, in the classic layout (`presentation.js`); the letter layout
+	// has a sentence of its own there, because its account follows it.
+	payment: ['payment', 'zahlung', 'zahlungshinweis', 'zahlungsbedingungen', 'payment terms'],
 	closing: ['closing', 'schluss', 'schlusstext', 'gruss', 'grussformel', 'sign-off']
 };
 
@@ -139,8 +142,8 @@ export function defaultTemplate(language, invoice) {
 
 /** The headings a template is written back with. */
 const BLOCK_HEADINGS = {
-	de: { intro: 'Anschreiben', closing: 'Schluss' },
-	en: { intro: 'Letter', closing: 'Closing' }
+	de: { intro: 'Anschreiben', payment: 'Zahlung', closing: 'Schluss' },
+	en: { intro: 'Letter', payment: 'Payment', closing: 'Closing' }
 };
 
 /**
@@ -172,6 +175,7 @@ export function withNetworkNotice(markdown, invoice, { language = 'de' } = {}) {
 		'',
 		blocks.intro ? `${blocks.intro}\n\n${notice}` : notice
 	];
+	if (blocks.payment) lines.push('', `## ${headings.payment}`, '', blocks.payment);
 	if (blocks.closing) lines.push('', `## ${headings.closing}`, '', blocks.closing);
 	return `${lines.join('\n')}\n`;
 }

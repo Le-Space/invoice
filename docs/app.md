@@ -5,7 +5,7 @@ _Deutsch: [app.de.md](app.de.md)_
 `app/` is a PWA (SvelteKit 3, Svelte 5) on the core ([core.md](core.md)). It has three pages:
 
 - **Rechnungen:**
-  - a list and a draft editor (customer, dates, tax mode, currency and network, the euro rate for the VAT, lines);
+  - a list and a draft editor (customer, dates, the day or the period of the service, tax mode, currency and network, the euro rate for the VAT, lines);
   - issuing with the next number of this passkey's circle;
   - the PDF and a Storno;
   - for a customer who gets one, an XRechnung beside the PDF, or a ZUGFeRD PDF with the XML inside ([e-invoices.md](e-invoices.md));
@@ -18,7 +18,7 @@ _Deutsch: [app.de.md](app.de.md)_
 - **Einstellungen:** one page in four chapters with a jump menu: beside the page on a wide screen, with every box; on a narrow one a row of the chapters that stays at the top. What is at the top of the screen is marked. The first three chapters are one form: a bar at the bottom of the screen says whether something is not saved yet, and has "Speichern" and "Verwerfen". Leaving the page with changes nobody saved asks first. The keys and the backup act at once. The boxes not everybody needs (commercial register, XRechnung, crypto addresses, payment in Bitcoin) are one line while nothing is in them; a click, the jump menu or an address with their anchor opens them.
   - **Unternehmen:** the issuer and the commercial register; the contact person, post code, city and country an XRechnung or ZUGFeRD needs;
   - **Zahlung:** the bank; the crypto addresses, checked for their network; "Auch in Bitcoin zahlbar" and the payout service's address (below);
-  - **Neue Rechnungen:** the default tax mode and payment terms; the units offered for lines; the letter: a Markdown template with an opening and a closing, previewed with an example invoice. Placeholders nobody can fill and headings nobody knows are named; so are placeholders the settings leave empty. It downloads and loads as a file, and resets to a suggestion. An issued invoice keeps the text it went out with;
+  - **Neue Rechnungen:** the default tax mode and payment terms; the format a draft starts in (PDF, XRechnung or ZUGFeRD); the number range; the units offered for lines; the look, with a logo and an example invoice that follows every change; the words: a Markdown template with an opening, a payment block and a closing ([template.md](template.md)). Placeholders nobody can fill and headings nobody knows are named; so are placeholders the settings leave empty. It downloads and loads as a file, and resets to a suggestion. An issued invoice keeps the text it went out with;
   - **Schlüssel & Sicherung** (below).
 - **Verbindungen:** apps paired over UCEP ([connections.md](connections.md)).
 

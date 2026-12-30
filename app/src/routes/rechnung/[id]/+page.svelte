@@ -27,6 +27,7 @@
 	import { isEigenbeleg } from '@le-space/invoice/eigenbeleg';
 	import {
 		E_INVOICE_FORMATS,
+		eInvoiceRules,
 		postalFromAddress,
 		wantsXRechnung
 	} from '@le-space/invoice/xrechnung-rules';
@@ -58,6 +59,7 @@
 		today
 	} from '#lib/invoices.js';
 	import InvoicePreview from '#lib/InvoicePreview.svelte';
+	import LineText from '#lib/LineText.svelte';
 	import { PayoutError } from '#lib/payout.js';
 	import { dueOn } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
@@ -584,7 +586,10 @@
 
 <a href={resolve('/')} class="text-sm text-link hover:underline">{t('invoice.app.editor.back')}</a>
 
-{#if !draft}
+<!-- The page stays when a Storno opens from the invoice it takes back. Until the
+     books have the new draft, the copy at hand is the old invoice's: showing it
+     would let somebody change what is thrown away a moment later. -->
+{#if !draft || draft.id !== stored?.id}
 	<p class="mt-4 text-sm text-faint">…</p>
 {:else if eigenbeleg}
 	<section class="mt-4 space-y-4" data-testid="eigenbeleg">
@@ -851,7 +856,13 @@
 				</select></label
 			>
 			{#if wantsXRechnung(draft)}
-				<p class="text-xs text-faint sm:col-span-2">{t('invoice.app.editor.eInvoiceHint')}</p>
+				<p class="text-xs text-faint sm:col-span-2" data-testid="e-invoice-hint">
+					{t(
+						eInvoiceRules(draft) === 'en16931'
+							? 'invoice.app.editor.zugferdHint'
+							: 'invoice.app.editor.eInvoiceHint'
+					)}
+				</p>
 				<label class="text-sm sm:col-span-2"
 					><span class={label}>{t('invoice.app.editor.buyerReference')}</span>
 					<input
@@ -910,6 +921,16 @@
 					class={input}
 					bind:value={draft.deliveryDate}
 					data-testid="delivery-date"
+				/></label
+			>
+			<label class="text-sm"
+				><span class={label}>{t('invoice.form.deliveryFrom')}</span>
+				<input
+					type="date"
+					class={input}
+					max={draft.deliveryDate}
+					bind:value={draft.deliveryFrom}
+					data-testid="delivery-from"
 				/></label
 			>
 			<label class="text-sm"
@@ -1076,6 +1097,7 @@
 
 		<fieldset class="space-y-3 rounded-lg border border-border bg-surface p-4">
 			<legend class="px-1 text-sm font-medium text-heading">{t('invoice.form.lines')}</legend>
+			<p class="text-xs text-faint">{t('invoice.app.editor.lineTextHint')}</p>
 			<datalist id="units">
 				{#each units as name (name)}<option value={name}></option>{/each}
 			</datalist>
@@ -1088,11 +1110,7 @@
 				>
 					<label class="text-sm"
 						><span class={label}>{t('invoice.form.lineDescription')}</span>
-						<input
-							class={input}
-							bind:value={line.description}
-							data-testid="line-description"
-						/></label
+						<LineText class={input} bind:line={draft.lines[index]} /></label
 					>
 					<label class="text-sm"
 						><span class={label}>{t('invoice.form.lineQuantity')}</span>

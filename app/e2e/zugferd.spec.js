@@ -1,5 +1,5 @@
-// An invoice that goes out as ZUGFeRD / Factur-X: the same fields as an
-// XRechnung, and one PDF to download with the XML inside it. veraPDF and KoSIT
+// An invoice that goes out as ZUGFeRD / Factur-X: checked by EN 16931, by the
+// rules of the XRechnung for a public body, and one PDF to download with the XML inside it. veraPDF and KoSIT
 // check the file itself in CI (scripts/zugferd.sh); this checks the way to it.
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -31,7 +31,7 @@ test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the f
 	await page.getByTestId('save-settings').click();
 	await expect(page.getByRole('status')).toContainText('Gespeichert');
 
-	// A draft for a customer who gets ZUGFeRD: the same check as an XRechnung.
+	// A draft for a customer who gets ZUGFeRD: a company needs no buyer reference.
 	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
 	await page.getByTestId('new-invoice').click();
 	await expect(page.getByTestId('draft-editor')).toBeVisible();
@@ -42,7 +42,11 @@ test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the f
 	await page.getByTestId('e-invoice').selectOption('zugferd');
 	await expect(page.getByTestId('customer-postcode')).toHaveValue('54321');
 	const problems = page.getByTestId('problems');
-	await expect(problems.locator('[data-code="invoice.problem.xr.buyerReference"]')).toBeVisible();
+	await expect(problems).toHaveCount(0);
+	await expect(page.getByTestId('e-invoice-hint')).toContainText('freiwillig');
+	// A public body's Leitweg-ID brings the rules of the XRechnung.
+	await page.getByTestId('customer-buyer-reference').fill('04011000-12345-67');
+	await expect(problems.locator('[data-code="invoice.problem.xr.customerEmail"]')).toBeVisible();
 	await expect(page.getByTestId('issue')).toBeDisabled();
 	await page.getByTestId('customer-buyer-reference').fill('Bestellung 4711');
 	await page.getByTestId('customer-email').fill('buchhaltung@example.org');
