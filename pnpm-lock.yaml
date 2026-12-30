@@ -37,6 +37,39 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4))
 
+  agent:
+    dependencies:
+      '@chainsafe/libp2p-noise':
+        specifier: 17.0.0
+        version: 17.0.0
+      '@chainsafe/libp2p-yamux':
+        specifier: 8.0.1
+        version: 8.0.1
+      '@le-space/aleph-bootstrap':
+        specifier: 0.13.4
+        version: 0.13.4(typescript@6.0.3)
+      '@le-space/invoice':
+        specifier: workspace:*
+        version: link:..
+      '@le-space/ucep':
+        specifier: 0.2.0-draft.9
+        version: 0.2.0-draft.9
+      '@libp2p/circuit-relay-v2':
+        specifier: 4.2.19
+        version: 4.2.19
+      '@libp2p/crypto':
+        specifier: 5.2.1
+        version: 5.2.1
+      '@libp2p/identify':
+        specifier: 4.1.20
+        version: 4.1.20
+      '@libp2p/websockets':
+        specifier: 10.1.17
+        version: 10.1.17
+      libp2p:
+        specifier: 3.5.4
+        version: 3.5.4
+
   app:
     dependencies:
       '@chainsafe/libp2p-noise':

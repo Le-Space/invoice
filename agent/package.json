@@ -1,0 +1,26 @@
+{
+	"name": "@le-space/invoice-agent",
+	"private": true,
+	"version": "0.1.0",
+	"description": "A command-line tool with which an AI agent on your own computer proposes invoice drafts to the invoice app.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"bin": {
+		"invoice-agent": "./bin/invoice-agent.js"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"dependencies": {
+		"@chainsafe/libp2p-noise": "17.0.0",
+		"@chainsafe/libp2p-yamux": "8.0.1",
+		"@le-space/aleph-bootstrap": "0.13.4",
+		"@le-space/invoice": "workspace:*",
+		"@le-space/ucep": "0.2.0-draft.9",
+		"@libp2p/circuit-relay-v2": "4.2.19",
+		"@libp2p/crypto": "5.2.1",
+		"@libp2p/identify": "4.1.20",
+		"@libp2p/websockets": "10.1.17",
+		"libp2p": "3.5.4"
+	}
+}

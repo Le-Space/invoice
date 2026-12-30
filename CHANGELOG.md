@@ -6,6 +6,7 @@ that section as its notes.
 
 ## [Unreleased]
 
+- **An AI agent on your own computer can propose an invoice.** `agent/` has a command-line tool, `invoice-agent`: paired once with six digits, it sends a proposal through the relay, end-to-end encrypted, and the app keeps it as a draft marked with who proposed it. You check and issue it as always. The tool holds no copy of the books, and asks for two rights only: to propose drafts, and to see what became of them. The app itself did not change for it ([docs/agent.md](docs/agent.md)).
 - **"Open address book" opens the address book.** An address book that names no address of its own was opened at `kontakt.le-space.de`, which does not answer; it is at `kontakte.le-space.de`.
 
 ## [0.8.1] – 2026-12-30

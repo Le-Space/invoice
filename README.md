@@ -22,7 +22,8 @@ This repository continues the invoice chapter `invoice01` of [Le-Space/simple-to
 - **Connections:** the UCEP `invoice` extension for paired apps:
   - Eigenbelege;
   - the issued invoices, with their net, VAT breakdown and the customer's VAT ID, and their PDFs (ZUGFeRD ones with the XML inside) and XRechnungen;
-  - payments reported back.
+  - payments reported back;
+  - invoice drafts proposed by another app, or by an AI agent on your own computer with the command-line tool in `agent/`. A person checks and issues them.
   - the other way round, a customer from a paired address book (the `contacts` extension, e.g. deContact): searched in the draft, the card picked fills the customer. A new customer gets a one-time link to a form for their billing address, made from this app's template; the address book keeps what they enter, and the search finds it. A new customer typed in the draft goes to the address book as a card too, unless the person unticks "Auch in Kontakte speichern"; while the address book is closed, the card waits, sealed, and goes on the next contact.
 
 Not yet: offers, sync between one's own devices, sending by Peppol. See [docs/roadmap.md](docs/roadmap.md).
@@ -48,6 +49,7 @@ You need not believe us: every version has a fingerprint, the CID, computed from
 | The app: pages, passkeys, the vault, a second key | [docs/app.md](docs/app.md)                 | [docs/app.de.md](docs/app.de.md)                 |
 | Backup and restore                                | [docs/backup.md](docs/backup.md)           | [docs/backup.de.md](docs/backup.de.md)           |
 | Connections: the UCEP invoice extension           | [docs/connections.md](docs/connections.md) | [docs/connections.de.md](docs/connections.de.md) |
+| An AI agent proposes invoices: the tool `agent/`  | [docs/agent.md](docs/agent.md)             | [docs/agent.de.md](docs/agent.de.md)             |
 | What comes next                                   | [docs/roadmap.md](docs/roadmap.md)         | [docs/roadmap.de.md](docs/roadmap.de.md)         |
 | Deploy: rechnung.le-space.de on Aleph             | [docs/deploy.md](docs/deploy.md)           | [docs/deploy.de.md](docs/deploy.de.md)           |
 | Is this the published app? How anybody checks it  | [docs/verify.md](docs/verify.md)           | [docs/verify.de.md](docs/verify.de.md)           |
