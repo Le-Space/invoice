@@ -181,7 +181,8 @@ export const app = $state({
 
 /**
  * @typedef {{ consumer: any, grants: any, signer: ReturnType<typeof import('./contacts/did-proof.js').passkeyDidSigner>, did: string }} ContactsConsumer
- * @type {{ node: any, provider: any, relays: string[], contacts: ContactsConsumer | null } | null}
+ * @type {{ node: any, provider: any, relays: string[], contacts: ContactsConsumer | null,
+ *   places: ReturnType<typeof import('./ucep/relay-places.js').keepRelayPlaces> } | null}
  */
 let ucep = null;
 
@@ -232,6 +233,7 @@ export async function startUcep() {
 	try {
 		const { startUcepNode, relayAddrs, reachable } = await import('./ucep/net.js');
 		const { networkOf } = await import('./ucep/peers.js');
+		const { keepRelayPlaces } = await import('./ucep/relay-places.js');
 		const { createInvoiceProvider } = await import('./ucep/provider.js');
 		// The trusted Le-Space relays as Aleph knows them now (ucep/net.js).
 		const relays = await relayAddrs();
@@ -246,7 +248,11 @@ export async function startUcep() {
 		});
 		await provider.start();
 		const contacts = await startContactsConsumer(node, session);
-		ucep = { node, provider, relays, contacts };
+		// A place lost with the relay's connection is asked for again
+		// (ucep/relay-places.js); at once when the browser says the network is back.
+		const places = keepRelayPlaces(node, relays);
+		globalThis.addEventListener?.('online', places.retryNow);
+		ucep = { node, provider, relays, contacts, places };
 		// cards typed in while the address book could not be reached go now, if it answers
 		if (contacts && app.contacts.outbox.length) {
 			import('./contacts/book.svelte.js').then((book) => book.sendIfWaiting());
@@ -851,6 +857,10 @@ export async function lock() {
 		sending: false,
 		sent: {}
 	};
+	if (closingUcep) {
+		globalThis.removeEventListener?.('online', closingUcep.places.retryNow);
+		closingUcep.places.stop();
+	}
 	closingUcep?.contacts?.signer.clear();
 	await closingUcep?.contacts?.consumer.stop().catch(() => {});
 	await closingUcep?.provider.stop().catch(() => {});
@@ -893,6 +903,11 @@ function installE2EHooks() {
 		peerId: () => session?.peerId,
 		ucepPeerId: () => app.ucep.peerId,
 		ucepOnline: () => app.ucep.online,
+		// what a changed network does to the UCEP node: every connection closes
+		ucepLoseConnections: async () => {
+			const connections = ucep?.node.getConnections() ?? [];
+			await Promise.all(connections.map((/** @type {any} */ c) => c.close().catch(() => {})));
+		},
 		secrets: () => {
 			const s = session?.secretsForE2E;
 			return s

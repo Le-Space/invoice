@@ -8,7 +8,7 @@ The app serves the UCEP `invoice` extension ([Le-Space/ucep-spec](https://github
 
 Under "Verbindungen → Diese App", while UCEP runs: whether the app is reachable, its peer id (short, the whole one is copied), each relay in use with whether it holds a reservation for the app (only then can a paired app reach it through that relay), merely connected, or not connected, and the peers connected now, each with how: through a relay, WebRTC directly, or a WebSocket (the relays). A paired app shows by its name, the address book as such, a relay as "Relay"; any other peer by its short id only. Another peer's address never shows; a relay's name may. It updates on every connection that opens or closes and every change of the app's own addresses (`app/src/lib/ucep/peers.js`).
 
-The app takes a reservation on every relay it found, all at once (`app/src/lib/ucep/net.js`). A start that fails, or does not end within 30 seconds, says so and offers "Noch einmal versuchen".
+The app takes a reservation on every relay it found, all at once (`app/src/lib/ucep/net.js`). A start that fails, or does not end within 30 seconds, says so and offers "Noch einmal versuchen". A reservation that is lost later – the network changed, the laptop slept, the relay was restarted – is asked for again without a reload: after two seconds, then after longer and longer waits, five minutes at most, and at once when the browser reports the network back (`app/src/lib/ucep/relay-places.js`). The same holds for a relay that did not answer at the start.
 
 ## The app switch in the header
 

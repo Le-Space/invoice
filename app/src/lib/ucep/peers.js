@@ -153,6 +153,22 @@ export function relayOf(addr) {
 const rank = (kind) => KINDS.indexOf(kind);
 
 /**
+ * Whether the node has an address of its own through this relay
+ * (`<relay>/p2p-circuit/p2p/<self>`): the relay holds a place for it, and
+ * other apps reach it there.
+ *
+ * @param {string} relay the relay's address, ending in `/p2p/<relay>`
+ * @param {readonly string[]} own the node's own addresses, as text
+ */
+export function holdsPlace(relay, own) {
+	const { id } = relayOf(relay);
+	return own.some(
+		(a) =>
+			a.startsWith(`${relay}/p2p-circuit`) || Boolean(id && a.includes(`/p2p/${id}/p2p-circuit`))
+	);
+}
+
+/**
  * The relays in use and the peers connected now.
  *
  * A relay holds a reservation when the node has an address of its own through
@@ -181,9 +197,7 @@ export function networkOf({ relays, connections, addrs }) {
 
 	const relayStates = [...new Set(relays.map(String))].map((addr) => {
 		const { id, host } = relayOf(addr);
-		const reserved = own.some(
-			(a) => a.startsWith(`${addr}/p2p-circuit`) || (id && a.includes(`/p2p/${id}/p2p-circuit`))
-		);
+		const reserved = holdsPlace(addr, own);
 		/** @type {RelayState['state']} */
 		const state = reserved ? 'reserved' : id && byPeer.has(id) ? 'connected' : 'away';
 		return { addr, id, short: shortId(id), host, state };
