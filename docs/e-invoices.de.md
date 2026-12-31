@@ -38,7 +38,7 @@ Was es noch nicht gibt: den Versand über Peppol oder an Behördenportale.
    - eine XRechnung mit `get-xml`;
    - eine ZUGFeRD-Rechnung mit `get-pdf`, als hybrides PDF.
 
-**Die Anschrift bleibt der Freitext, den das PDF druckt.** PLZ, Ort und Land stehen daneben, und die Prüfung lehnt eine PLZ oder einen Ort ab, die im Freitext nicht stehen. So können PDF und XML nicht zwei Orte nennen.
+**Die Anschrift bleibt der Freitext, den das PDF druckt.** PLZ, Ort und Land stehen daneben, und die Prüfung lehnt eine PLZ oder einen Ort ab, die im Freitext nicht stehen. So können PDF und XML nicht zwei Orte nennen. Die Straße wird beim Ausstellen aus dem Freitext gelesen, auch aus einer Anschrift in einer Zeile (`Musterstraße 1, 12345 Musterstadt`), und bei der Rechnung behalten (`streetLines`). So ist ihr XML bei jedem Herunterladen dasselbe.
 
 **Ein Leistungszeitraum** („Leistung von“) geht als Satz im Freitext hinaus (BT-22), sein letzter Tag als Lieferdatum (BT-72): `@le-space/einvoice` schreibt den Abrechnungszeitraum (BG-14) noch nicht.
 

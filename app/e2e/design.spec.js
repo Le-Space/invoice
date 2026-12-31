@@ -61,6 +61,7 @@ test('the classic layout with a logo, a number range that goes on, and ZUGFeRD',
 	await expect(sample.getByTestId('invoice-preview')).not.toHaveAttribute('data-layout', 'classic');
 	await page.getByTestId('layout-classic').check();
 	await expect(sample.getByTestId('invoice-preview')).toHaveAttribute('data-layout', 'classic');
+	await expect(sample.getByTestId('preview-header')).toContainText('USt.-IdNr.: DE123456789');
 	await expect(sample.getByTestId('preview-number')).toHaveText(`${YEAR}-006`);
 	await expect(sample.getByTestId('preview-logo')).toHaveCount(0);
 	await page.getByTestId('logo-choose').setInputFiles({

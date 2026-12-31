@@ -78,7 +78,7 @@ test('a USDC invoice from a template, issued, printed and sealed', async ({ page
 	page.once('dialog', (dialog) => dialog.accept());
 	await page.getByTestId('issue').click();
 	await expect(page.getByTestId('issued-invoice')).toBeVisible();
-	await expect(page.getByRole('heading')).toContainText(/Rechnung \d{4}-\d{5}-001/);
+	await expect(page.getByRole('heading', { level: 1 })).toContainText(/Rechnung \d{4}-\d{5}-001/);
 	await expect(page.getByTestId('issued-due')).toContainText('14,875 USDC');
 
 	const [download] = await Promise.all([

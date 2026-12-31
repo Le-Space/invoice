@@ -870,6 +870,13 @@
 			</p>
 		{/if}
 		{#if shareError}<p class="text-sm text-danger" role="alert">{shareError}</p>{/if}
+		{#if !eigenbeleg}
+			<!-- What its PDF shows, to read without a download. -->
+			<div class="space-y-2" data-testid="issued-view">
+				<h2 class="text-sm font-medium text-heading">{t('invoice.app.editor.issuedView')}</h2>
+				<InvoicePreview invoice={upgradeInvoice(stored)} labels={invoiceLabels(stored)} />
+			</div>
+		{/if}
 	</section>
 {:else}
 	<section class="mt-4 space-y-5" data-testid="draft-editor">

@@ -39,6 +39,22 @@ function noteOf(invoice) {
 }
 
 /**
+ * A party with its address as `@le-space/einvoice` reads one: the street lines
+ * found at issue, each on its own, over post code and city. Without them the
+ * address goes as it was typed: in a draft, and in an invoice issued before
+ * they were kept, whose XML must stay what the customer has.
+ *
+ * @param {any} party
+ */
+function withStreet(party) {
+	if (!Array.isArray(party?.streetLines)) return party;
+	return {
+		...party,
+		address: [...party.streetLines, `${party.postcode} ${party.city}`].join('\n')
+	};
+}
+
+/**
  * @param {any} record a draft or an issued invoice
  * @param {{ issuer?: any }} [context] the issuer of a draft (the settings'); an
  *   issued invoice carries its own
@@ -63,6 +79,7 @@ export function toEInvoice(record, { issuer } = {}) {
 	}
 	const paid = credit ? null : paidAtIssue(invoice);
 	const paidOn = String(invoice.paidOn ?? '').trim();
+	const party = invoice.state === 'issued' ? withStreet : (/** @type {any} */ typed) => typed;
 	return {
 		number: String(invoice.number ?? ''),
 		issueDate: invoice.issueDate,
@@ -79,8 +96,8 @@ export function toEInvoice(record, { issuer } = {}) {
 		dueDate: dueDay(invoice.issueDate, invoice.paymentTermsDays ?? 0),
 		paymentTermsDays: invoice.paymentTermsDays ?? 0,
 		vatInEuroCents: vatInEuro,
-		seller: issuer ?? invoice.issuer ?? {},
-		buyer: invoice.customer ?? null,
+		seller: issuer ?? party(invoice.issuer) ?? {},
+		buyer: party(invoice.customer) ?? null,
 		lines
 	};
 }

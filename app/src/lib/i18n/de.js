@@ -633,6 +633,7 @@ export default {
 				previewHint:
 					'So sähe die Rechnung aus, wenn du sie jetzt ausstellst. Die Nummer vergibt erst das Ausstellen; bis dahin steht dort, dass es ein Entwurf ist.',
 				previewQr: 'Den QR-Code zum Bezahlen enthält das PDF.',
+				issuedView: 'So steht sie im PDF',
 				previewUnavailable:
 					'Die Voransicht erscheint, sobald jede Position einen lesbaren Preis hat.',
 				xml: 'XRechnung herunterladen',

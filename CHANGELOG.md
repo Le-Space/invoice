@@ -10,6 +10,8 @@ that section as its notes.
 - **The same payment is not counted twice.** When the payout service and Belege both tell of a payment, the larger counts, and the invoice says that there are two reports.
 - **A cancelled invoice whose payment page was paid no longer offers to close it.** It says that the refund goes out in euros.
 - **"Bezahlt am" is the day the money was enough**, not the day of the last payment reported.
+- **An issued invoice can be read in the app.** Its page shows the whole invoice as its PDF has it, as the preview of a draft does, with its number and the link to pay in Bitcoin. No download needed.
+- **An address typed in one line keeps its street in the e-invoice.** "Musterstraße 1, 12345 Musterstadt" was complete in the PDF, but the XML of an XRechnung or ZUGFeRD named only the post code, the city and the country, and nothing said so. The street is now read from it when the invoice is issued. Invoices issued before stay as they went out.
 
 ## [0.9.0] – 2026-12-30
 
