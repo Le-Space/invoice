@@ -9,6 +9,8 @@
 // still works; a label it does not know counts as `other`, and a country that
 // is no ISO 3166-1 alpha-2 code counts as absent.
 
+import { customerNumber } from '@le-space/invoice/customer-numbers';
+
 export const EXTENSION_ID = 'contacts';
 /** The version of the extension this consumer is written after. */
 export const EXTENSION_VERSION = '0.2.0';
@@ -74,6 +76,9 @@ export const EXTRA_KEYS = Object.freeze({
 	vatId: 'vat-id',
 	buyerReference: 'buyer-reference'
 });
+
+/** The extra field an address book may keep the customer's number in. */
+export const CUSTOMER_NUMBER_KEY = 'customer-number';
 
 /** The spec's pause before a search, after the last key. */
 export const SEARCH_PAUSE_MS = 250;
@@ -362,8 +367,18 @@ export function customerFromCard(card, { book, homeCountry = 'DE', locale = 'de'
 }
 
 /**
+ * The customer number a card carries, or ''. It is a suggestion for a customer
+ * the books have no number for (`numberForCustomer`, customer-numbers.js).
+ *
+ * @param {{ extras: Extra[] }} card
+ */
+export const customerNumberOf = (card) =>
+	customerNumber(card.extras.find((extra) => extra.key === CUSTOMER_NUMBER_KEY)?.value);
+
+/**
  * The draft's customer with a card filled in. What is the invoice app's own –
- * the customer number in the books and the format the customer gets – stays.
+ * the customer number in the books and the format the customer gets – stays;
+ * whether the number is this customer's too is for `numberForCustomer` to say.
  * The card of the customer before goes: its `contact`, and the card that was
  * waiting for the address book (`contactPending`, outbox.js).
  *

@@ -8,6 +8,7 @@ import {
 	cardOf,
 	countryName,
 	customerFromCard,
+	customerNumberOf,
 	fillCustomer,
 	matchLine,
 	searchAnswerOf,
@@ -291,6 +292,18 @@ describe('fillCustomer', () => {
 			buyerReference: '',
 			contact: { book: BOOK, ref: 'f3j6w1z8b0' }
 		});
+	});
+});
+
+describe('customerNumberOf', () => {
+	/** @param {string} value @param {string} [key] */
+	const card = (value, key = 'customer-number') => ({ extras: [{ key, value }] });
+
+	it('reads the number a card carries, and none that is no number', () => {
+		expect(customerNumberOf(card('10042'))).toBe('10042');
+		expect(customerNumberOf(card('10042', 'vat-id'))).toBe('');
+		expect(customerNumberOf(card('x'.repeat(200)))).toBe('');
+		expect(customerNumberOf({ extras: [] })).toBe('');
 	});
 });
 

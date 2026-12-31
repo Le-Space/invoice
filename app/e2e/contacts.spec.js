@@ -18,7 +18,7 @@ import { generateKeyPair } from '@libp2p/crypto/keys';
 import { addVirtualAuthenticator, recordCeremonies, takeCeremonies } from './webauthn.js';
 import { relayAddr } from './relay.js';
 import { everythingStoredAsText } from './storage-scan.js';
-import { fakeAddressBook } from '../src/lib/contacts/fake-address-book.spec-helpers.js';
+import { CARDS, fakeAddressBook } from '../src/lib/contacts/fake-address-book.spec-helpers.js';
 import { BILLING_TEMPLATE_CID } from '../src/lib/contacts/form-link.js';
 
 /**
@@ -103,7 +103,13 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		await expect(page.getByTestId('ucep-online')).toHaveAttribute('data-online', 'true');
 
 		bookNode = await startAddressBookNode(relay);
-		const book = fakeAddressBook({ libp2p: bookNode });
+		// One card carries a customer number, as an extra field.
+		const cards = CARDS.map((card) =>
+			card.organization === 'Muster & Co. KG'
+				? { ...card, extras: [...card.extras, { key: 'customer-number', value: '20017' }] }
+				: card
+		);
+		const book = fakeAddressBook({ libp2p: bookNode, cards });
 		await book.provider.start();
 		const request = await pairWith(page, book, bookNode);
 		await expect(page.getByTestId('contacts-scopes')).toHaveText(
@@ -153,11 +159,16 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		// One search once typing paused, one read for the card picked.
 		expect(book.calls).toEqual({ search: 1, get: 1, formLink: [], add: [] });
 
+		// A number typed for this customer stays theirs: the next card brings its own.
+		await expect(page.getByTestId('customer-number')).toHaveValue('');
+		await page.getByTestId('customer-number').fill('10001');
+
 		// A card without a country: the person is asked for it.
 		await search.fill('beispielhausen');
 		await expect(matches).toHaveCount(1);
 		await matches.first().click();
 		await expect(page.getByTestId('customer-name')).toHaveValue('Muster & Co. KG');
+		await expect(page.getByTestId('customer-number')).toHaveValue('20017');
 		await expect(page.getByTestId('customer-vat-id')).toHaveValue('');
 		await expect(page.getByTestId('customer-country')).toHaveValue('');
 		await expect(page.getByTestId('customer-from-contacts')).toContainText('nennt kein Land');
@@ -211,6 +222,7 @@ test('pairs with an address book, finds the customer in the draft, takes the car
 		await expect(matches).toHaveCount(1);
 		await matches.first().click();
 		await expect(page.getByTestId('customer-name')).toHaveValue('Wolkenfabrik Hosting GmbH');
+		await expect(page.getByTestId('customer-number')).toHaveValue('');
 		await expect(page.getByTestId('customer-vat-id')).toHaveValue('DE000000000');
 		await expect(page.getByTestId('customer-email')).toHaveValue('rechnung@wolkenfabrik.example');
 

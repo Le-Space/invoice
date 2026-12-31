@@ -8,6 +8,8 @@ that section as its notes.
 
 - **An issued invoice can be read in the app.** Its page shows the whole invoice as its PDF has it, as the preview of a draft does, with its number and the link to pay in Bitcoin. No download needed.
 - **An address typed in one line keeps its street in the e-invoice.** "Musterstraße 1, 12345 Musterstadt" was complete in the PDF, but the XML of an XRechnung or ZUGFeRD named only the post code, the city and the country, and nothing said so. The street is now read from it when the invoice is issued. Invoices issued before stay as they went out.
+- **A customer keeps their number.** The draft has a field "Kundennummer", which can stay empty. Type the first one, for example 10001: from then on the app gives a customer their number again, and offers a new one the next that is free. It knows a customer by the card in the address book, the VAT ID, or name and address, and reads the numbers from the invoices, so the backup has them too. When another customer has the number already, the draft says who. A customer number on a card of the address book is taken for a customer who has none yet ([docs/app.md](docs/app.md)).
+- **A customer picked from the address book no longer gets the number of the customer before.** When another card was picked in the same draft, the first customer's number stayed.
 
 ## [0.9.0] – 2026-12-30
 
