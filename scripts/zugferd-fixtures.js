@@ -32,7 +32,8 @@ const ZUGFERD_CASES = [
 	'07-public-body-leitweg-id',
 	'09-not-taxable',
 	'10-intra-eu-supply',
-	'13-already-paid'
+	'13-already-paid',
+	'14-address-in-one-line'
 ];
 
 /** A logo as the settings keep it: a PNG without transparency, 2 × 1 pixels. */

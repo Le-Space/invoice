@@ -6,9 +6,10 @@
  * reverse charge to another EU country, a small business under § 19 UStG, a
  * Storno, a public body with its Leitweg-ID, an invoice in US dollars that
  * states its VAT in euros, a service not taxable in Germany (O), an
- * intra-Community supply (K), an export (G), an exemption under §4 (E)
- * and an invoice written after it was paid. Every name, address, number and account is
- * invented; the IBAN is KoSIT's own test dummy.
+ * intra-Community supply (K), an export (G), an exemption under §4 (E),
+ * an invoice written after it was paid and one whose addresses are typed in one
+ * line. Every name, address, number and account is invented; the IBAN is
+ * KoSIT's own test dummy.
  *
  *   node scripts/xrechnung-fixtures.js <directory>
  */
@@ -291,6 +292,18 @@ export function fixtures() {
 					})
 				]
 			})
+		},
+		{
+			// Both addresses typed in one line: the XML still names the streets.
+			name: '14-address-in-one-line',
+			invoice: issued(
+				'2026-00000-014',
+				{
+					customer: customer({ address: 'Kundenweg 7, 54321 Beispielstadt' }),
+					lines: [emptyLine({ description: 'Beratung', quantity: 1, unitPrice: '10000' })]
+				},
+				{ ...FIXTURE_ISSUER, address: 'Musterstraße 1, 12345 Musterstadt, Deutschland' }
+			)
 		}
 	];
 }

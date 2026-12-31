@@ -12,8 +12,9 @@
 </script>
 
 {#snippet detail(/** @type {{ label?: string, value: string, strong?: boolean }} */ cell)}
-	{#if cell.label}<strong>{cell.label}</strong>
-	{/if}{#if cell.strong}<strong>{cell.value}</strong>{:else}{cell.value}{/if}
+	{#if cell.label}<strong>{`${cell.label} `}</strong>{/if}{#if cell.strong}<strong
+			>{cell.value}</strong
+		>{:else}{cell.value}{/if}
 {/snippet}
 
 <div class="flex flex-wrap items-start justify-between gap-6">

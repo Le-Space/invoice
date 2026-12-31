@@ -26,6 +26,7 @@ import { CURRENCY_NETWORKS, defaultNetwork, paysOn } from './networks.js';
 import { PAY_TO, cryptoShown, payToAddress } from './payment-code.js';
 import { wantsXRechnung, xrechnungProblems } from './xrechnung-rules.js';
 import { requiredNoteCode, taxModeProblems } from './tax-modes.js';
+import { streetLines } from './postal.js';
 import { LAYOUT, invoiceLanguage, layoutChoice } from './presentation.js';
 
 /**
@@ -62,7 +63,7 @@ export function moneyUnit(invoice) {
 export const INVOICE_PREFIX = 'invoice/';
 
 /** @typedef {import('./tax-modes.js').TaxMode} TaxMode */
-/** @typedef {{ name: string, address: string, vatId?: string, email?: string, iban?: string }} Party */
+/** @typedef {{ name: string, address: string, vatId?: string, email?: string, iban?: string, streetLines?: string[] }} Party */
 /**
  * Who the invoice is for. The customer number is theirs to keep or not: a
  * business migrating from another program brings one, a one-off customer has
@@ -592,6 +593,11 @@ export function issue(
 
 	const { net, tax, gross, vatBreakdown } = invoiceTotals(draft);
 	const taxInEuroCents = vatInEuroCents(draft, { tax });
+	// The street an e-invoice's XML states, read once and frozen: the XML is
+	// written anew at every download, and an invoice issued before this was
+	// read keeps the one it went out with (`einvoice.js`).
+	const street = (/** @type {any} */ party) =>
+		wantsXRechnung(draft) ? { streetLines: streetLines(party) } : {};
 	return {
 		...draft,
 		state: /** @type {'issued'} */ ('issued'),
@@ -601,9 +607,10 @@ export function issue(
 		// Frozen with only the address this invoice is paid to (none in euros).
 		issuer: {
 			...issuer,
-			crypto: cryptoShown(draft.currency, /** @type {any} */ (issuer)?.crypto)
+			crypto: cryptoShown(draft.currency, /** @type {any} */ (issuer)?.crypto),
+			...street(issuer)
 		},
-		customer: { ...draft.customer },
+		customer: { ...draft.customer, ...street(draft.customer) },
 		// The wording is frozen with everything else: a template edited next
 		// year must not change what last year's invoice said.
 		template,
