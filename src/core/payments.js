@@ -8,8 +8,9 @@
  * the reporting app's own reference (`system` + `id`), so reporting the same
  * payment again replaces it and a payment the app unlinked goes away.
  *
- * One reporter is no app: the payout service, which the app asks whether an
- * invoice's payment page was paid (`PAYOUT_SERVICE`).
+ * Two sources are no app: the payout service, which the app asks whether an
+ * invoice's payment page was paid (`PAYOUT_SERVICE`), and the person, who
+ * marks an invoice as paid by hand (`BY_HAND`).
  *
  * Amounts are integers of the invoice's smallest unit in strings, as on the
  * invoice (`money.js`); only what goes over the wire is a decimal string.
@@ -38,6 +39,12 @@ import { invoiceTotals, paidAtIssue } from './records.js';
  * payment page was paid. No paired app may report under this name.
  */
 export const PAYOUT_SERVICE = 'payout-service';
+
+/**
+ * How the one entry a person makes by hand is named: the invoice is paid, all
+ * of it. No paired app may report under this system either.
+ */
+export const BY_HAND = Object.freeze({ system: 'by-hand', id: 'paid' });
 
 const DECIMAL = /^\d+(\.\d+)?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -95,7 +102,7 @@ function sameReference(a, b) {
  * paid, so the list reads the same however it came about.
  *
  * @param {Payment[] | undefined} payments
- * @param {{ reference: PaymentReference, paidOn: string | null } & Partial<Payment>} report
+ * @param {{ reference: PaymentReference, paidOn: string | null } & Partial<Omit<Payment, 'paidOn'>>} report
  * @returns {Payment[]}
  */
 export function applyPayment(payments, report) {
@@ -118,34 +125,51 @@ export function applyPayment(payments, report) {
 /** @param {Payment} payment */
 export const fromPayoutService = (payment) => payment.reference?.system === PAYOUT_SERVICE;
 
+/** @param {Payment} payment */
+export const fromHand = (payment) => payment.reference?.system === BY_HAND.system;
+
+/**
+ * What each source told, in the smallest unit: the payout service, the person,
+ * and the other apps together. A source that told nothing is not in the list.
+ *
+ * @param {Payment[] | undefined} payments
+ * @returns {bigint[]}
+ */
+function sumsBySource(payments) {
+	const all = payments ?? [];
+	return [
+		all.filter(fromPayoutService),
+		all.filter(fromHand),
+		all.filter((p) => !fromPayoutService(p) && !fromHand(p))
+	]
+		.filter((some) => some.length > 0)
+		.map((some) => some.reduce((s, p) => s + BigInt(p.units), 0n));
+}
+
 /**
  * What the payments come to, in the smallest unit.
  *
- * The same money can be told twice: the payout service says the payment page
- * was paid, and the bookkeeping app reports the same payment from the wallet,
- * or the euros it became from the bank statement. Neither names the other, so
- * the two are not added up: the larger counts.
+ * The same money can be told more than once: the payout service says the
+ * payment page was paid, a person marks the invoice as paid, and the
+ * bookkeeping app reports the same payment from the wallet or the bank
+ * statement. None names the other, so they are not added up: the largest
+ * counts.
  *
  * @param {Payment[] | undefined} payments
  */
 export function paidUnits(payments) {
-	const sum = (/** @type {Payment[]} */ some) => some.reduce((s, p) => s + BigInt(p.units), 0n);
-	const all = payments ?? [];
-	const service = sum(all.filter(fromPayoutService));
-	const reported = sum(all.filter((p) => !fromPayoutService(p)));
-	return service > reported ? service : reported;
+	return sumsBySource(payments).reduce((most, sum) => (sum > most ? sum : most), 0n);
 }
 
 /**
- * Whether the payout service and another app both told of a payment, so that
- * `paidUnits` left one of them out. Most often it is the same payment; it can
- * also be a customer who paid twice.
+ * Whether more than one source told of a payment, so that `paidUnits` left
+ * something out. Most often it is the same payment; it can also be a customer
+ * who paid twice.
  *
  * @param {Payment[] | undefined} payments
  */
 export function toldTwice(payments) {
-	const all = payments ?? [];
-	return all.some(fromPayoutService) && !all.every(fromPayoutService);
+	return sumsBySource(payments).length > 1;
 }
 
 /**

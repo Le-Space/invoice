@@ -943,7 +943,7 @@ function scheduleRefresh() {
 	if (pending) return;
 	pending = setTimeout(() => {
 		pending = null;
-		// A payment another app reported may be what changed. Not awaited by
+		// A payment reported or entered by hand may be what changed. Not awaited by
 		// anybody: recording it is done, whatever the payout service does.
 		refresh().then(settlePaymentPages);
 	}, 50);

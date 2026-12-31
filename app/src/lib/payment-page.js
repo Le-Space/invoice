@@ -131,7 +131,7 @@ async function keepAnswer(store, invoice, answer, { now = () => new Date() } = {
 
 /**
  * What the service has to be told about an invoice's page, after what other
- * apps reported: nothing (null), that the invoice was paid another way
+ * apps reported or a person entered: nothing (null), that the invoice was paid another way
  * (`paidElsewhere`), or that this no longer holds (`reopen`). Only the whole
  * amount closes a page, and only a page these books had closed is opened
  * again: books restored from an older backup may not know the payment yet.

@@ -7,7 +7,7 @@ import { emptyDraft, emptyLine, issue } from '@le-space/invoice/records';
 
 import { startFakePayout } from '../../e2e/fake-payout.js';
 import { alephAddressOf } from './aleph-signer.js';
-import { paymentOf, today, updatePayments } from './invoices.js';
+import { markPaid, paymentOf, takeBackMark, today, updatePayments } from './invoices.js';
 import {
 	askPaymentPage,
 	closedPages,
@@ -227,6 +227,31 @@ describe('an invoice paid another way', () => {
 		await takePaymentPageStep(store, paid, client, 'paidElsewhere');
 		expect(await closedPages(store.settings)).toEqual({ [invoice.id]: true });
 		expect(await store.settings.list()).toHaveLength(1);
+	});
+
+	it('marked as paid by hand: closed, and open again when the mark is taken back', async () => {
+		const { client, invoice } = await registered('2026-00002-012');
+		const store = storeWith(invoice);
+		const marked = await markPaid(store, invoice, '2026-12-05', {
+			now: new Date('2026-12-06T12:00:00Z')
+		});
+		expect(paymentPageStep(marked, false, day)).toBe('paidElsewhere');
+		await takePaymentPageStep(store, marked, client, 'paidElsewhere');
+		expect(atService(invoice)).toMatchObject({ state: 'cancelled', verdict: 'paid-elsewhere' });
+
+		// Belege reports the transfer too: with the mark gone, it still is paid.
+		await updatePayments(store, invoice.id, (payments) =>
+			applyPayment(payments, {
+				paidOn: '2026-12-05',
+				units: '11900',
+				reference: { system: 'belege', id: 'A' }
+			})
+		);
+		expect(paymentPageStep(await takeBackMark(store, invoice.id), true, day)).toBeNull();
+		await updatePayments(store, invoice.id, () => []);
+		expect(paymentPageStep(store.current(), true, day)).toBe('reopen');
+		await takePaymentPageStep(store, store.current(), client, 'reopen');
+		expect(atService(invoice)).toMatchObject({ state: 'open', verdict: null });
 	});
 
 	it('bitcoin that are there stay in view: the page counts as not closed, and is asked again', async () => {

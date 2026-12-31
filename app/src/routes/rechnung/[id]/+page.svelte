@@ -69,18 +69,21 @@
 		transactionUrl
 	} from '#lib/payment-page.js';
 	import {
+		canMarkPaid,
 		closeCancelledPaymentPage,
 		draftCancellation,
 		draftPreview,
 		issueDraft,
+		markPaid,
 		paymentOf,
 		saveDraft,
+		takeBackMark,
 		today
 	} from '#lib/invoices.js';
 	import InvoicePreview from '#lib/InvoicePreview.svelte';
 	import LineText from '#lib/LineText.svelte';
 	import { PayoutError } from '#lib/payout.js';
-	import { dueOn, fromPayoutService, toldTwice } from '@le-space/invoice/payments';
+	import { dueOn, fromHand, fromPayoutService, toldTwice } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
 	import ContactSearch from '#lib/contacts/ContactSearch.svelte';
@@ -187,14 +190,14 @@
 	let xml = $derived(issued && !eigenbeleg && hasXRechnung(stored));
 	/** An issued invoice whose PDF is a ZUGFeRD / Factur-X, with the XML inside. */
 	let zugferd = $derived(issued && !eigenbeleg && hasZugferd(stored));
-	/** The payments another app reported, as stored (they change while the invoice does not). */
+	/** The payments told of so far, as stored (they change while the invoice does not). */
 	let payments = $derived(/** @type {any[]} */ (stored?.payments ?? []));
 	/** The payment page: what the payout service confirmed, and what it said this session. */
 	let pagePaid = $derived(servicePaymentOf(stored));
 	let pageAsked = $derived(stored ? (app.paymentPages[stored.id] ?? null) : null);
 	/** What the service still has to be told: paid another way, or not after all. */
 	let pageStep = $derived(stored ? pageStepOf(stored) : null);
-	/** Another app reported the invoice paid, and these books had its page closed. */
+	/** The invoice was paid another way, and these books had its page closed. */
 	let pageClosedHere = $derived(
 		Boolean(stored && app.closedPages[stored.id] && !stored.cancelledBy) && pageStep === null
 	);
@@ -493,8 +496,43 @@
 			warnedFor = id ?? '';
 			payoutWarnings = [];
 			pageClosing = false;
+			marking = false;
+			markError = null;
 		}
 	});
+
+	/** "Als bezahlt markieren": the form with the day the money came. */
+	let marking = $state(false);
+	let paidDay = $state('');
+	/** @type {string | null} */
+	let markError = $state(null);
+
+	function toggleMarking() {
+		marking = !marking;
+		markError = null;
+		paidDay = today();
+	}
+
+	/**
+	 * Write the entry made by hand, or take it back. The payment page follows by
+	 * itself once the books have it (`settlePaymentPages`).
+	 *
+	 * @param {(store: NonNullable<ReturnType<typeof currentStore>>) => Promise<unknown>} write
+	 */
+	async function changeMark(write) {
+		const store = currentStore();
+		if (!store) return;
+		busy = true;
+		markError = null;
+		try {
+			await write(store);
+			marking = false;
+		} catch (e) {
+			markError = e instanceof Error ? e.message : String(e);
+		} finally {
+			busy = false;
+		}
+	}
 
 	/** @param {import('#lib/invoices.js').PayoutWarning} warning */
 	function payoutWarningText(warning) {
@@ -915,6 +953,21 @@
 										{@render transactionLink(transaction.id)}
 									{/each}
 								</span>
+							{:else if fromHand(p)}
+								<span class="flex flex-wrap items-baseline gap-2 text-xs text-faint">
+									{t('invoice.app.editor.enteredByHand', {
+										date: new Date(p.recordedAt).toLocaleDateString('de-DE')
+									})}
+									{#if !stored.cancelledBy}
+										<button
+											type="button"
+											class="underline hover:text-heading disabled:opacity-50"
+											disabled={busy}
+											onclick={() => changeMark((store) => takeBackMark(store, stored.id))}
+											data-testid="mark-paid-undo">{t('invoice.app.editor.markPaidUndo')}</button
+										>
+									{/if}
+								</span>
 							{:else if p.recordedAt}
 								<span class="text-xs text-faint"
 									>{t('invoice.app.editor.reportedBy', {
@@ -959,6 +1012,16 @@
 				data-testid="share-invoice"
 				>{canShare ? t('invoice.app.editor.share') : t('invoice.app.editor.shareByMail')}</button
 			>
+			{#if canMarkPaid(stored)}
+				<button
+					type="button"
+					class={secondary}
+					disabled={busy}
+					aria-expanded={marking}
+					onclick={toggleMarking}
+					data-testid="mark-paid">{t('invoice.app.editor.markPaid')}</button
+				>
+			{/if}
 			{#if !stored.cancelledBy && !stored.cancels}
 				<button
 					type="button"
@@ -969,6 +1032,41 @@
 				>
 			{/if}
 		</div>
+		{#if marking && canMarkPaid(stored)}
+			<form
+				class="space-y-3 rounded-lg border border-border bg-surface p-4 text-sm"
+				data-testid="mark-paid-form"
+				onsubmit={(event) => {
+					event.preventDefault();
+					changeMark((store) => markPaid(store, $state.snapshot(stored), paidDay));
+				}}
+			>
+				<label class="block sm:w-48"
+					><span class={label}>{t('invoice.app.editor.markPaidOn')}</span>
+					<input
+						type="date"
+						class={input}
+						bind:value={paidDay}
+						max={today()}
+						required
+						data-testid="mark-paid-on"
+					/></label
+				>
+				<p class="text-xs text-faint">
+					{t('invoice.app.editor.markPaidHint')}
+					{#if stored.paymentPage}{t('invoice.app.editor.markPaidPage')}{/if}
+				</p>
+				<div class="flex flex-wrap gap-2">
+					<button type="submit" class={primary} disabled={busy} data-testid="mark-paid-save"
+						>{t('invoice.app.editor.markPaidSave')}</button
+					>
+					<button type="button" class={secondary} disabled={busy} onclick={toggleMarking}
+						>{t('invoice.app.editor.markPaidCancel')}</button
+					>
+				</div>
+			</form>
+		{/if}
+		{#if markError}<p class="text-sm text-danger" role="alert">{markError}</p>{/if}
 		{#if mailed}
 			<p class="text-sm text-faint" role="status" data-testid="share-mailed">
 				{t('invoice.app.editor.shareMailed')}

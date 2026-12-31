@@ -49,18 +49,27 @@ The service tells nobody that a page was paid, so the app asks (`GET /v1/payout/
 
 - **A payment on its way** shows on the invoice with its transaction. Only a page the service calls paid is.
 - **A paid page** is kept beside the invoice like a payment another app reported: the amount, the day, and the transactions (`app/src/lib/payment-page.js`). The list says "bezahlt am … in Bitcoin", the invoice links each transaction to a public block explorer, `mempool.space`. The app itself never asks the explorer.
-- **The same money is counted once.** Belege may report the payment too, from the wallet or from the euros that arrive later, with `record-payment`. Neither report names the other, so the app does not add them up: the larger counts, and the invoice says that two were told (`paidUnits` in `src/core/payments.js`).
+- **The same money is counted once.** Belege may report the payment too, from the wallet or from the euros that arrive later, with `record-payment`, and it can be entered by hand. None of these names the other, so the app does not add them up: the largest counts, and the invoice says that there is more than one source (`paidUnits` in `src/core/payments.js`).
 - **A cancelled invoice** is asked about only when it is opened. If its page was paid, there is nothing left to close, and it says that the refund goes out in euros.
 
-A bank transfer is told by Belege alone: once the booking is linked to the invoice there, it reports it with `record-payment`.
+A bank transfer is told by Belege: once the booking is linked to the invoice there, it reports it with `record-payment`. Without Belege, or before it knows, it is entered by hand.
+
+### Marking an invoice as paid by hand
+
+An issued invoice that is not paid has a button **"Als bezahlt markieren"**. It asks for the day the money came, today at the latest, and enters the whole amount: for a part of it there is Belege. A cancelled invoice, a Storno and an invoice that was paid when it was issued have no such button.
+
+- **The entry lies beside the invoice**, like a payment another app reported (`BY_HAND` in `src/core/payments.js`). The invoice and its PDF stay as they were issued.
+- **"Zurücknehmen"** beside the entry removes it. What Belege or the payout service told of stays.
+- **When Belege reports the same transfer later**, it counts once. No paired app can report under the name of the entry made by hand, so none can change or remove it.
+- **`list-issued` tells paired apps of it** as a payment with the reference system `by-hand`. Belege links the booking all the same.
 
 ### When it was paid another way
 
-An invoice paid by bank transfer must not be paid once more in Bitcoin. When the payments other apps reported come to the whole amount, the app has the page closed (`POST /v1/payout/invoices/<token>/paid-elsewhere`); the page then says that the invoice is settled and that nothing should be sent to the address any more. A part of the amount closes nothing.
+An invoice paid by bank transfer must not be paid once more in Bitcoin. When the payments other apps reported come to the whole amount, or the invoice is marked as paid by hand, the app has the page closed (`POST /v1/payout/invoices/<token>/paid-elsewhere`); the page then says that the invoice is settled and that nothing should be sent to the address any more. A part of the amount closes nothing.
 
 - **Recording the payment never waits for it.** When the service cannot be reached, the list says "Bezahlseite noch offen", the invoice says why and has a button, and the app tries again: every five minutes while it is open, and after the next unlocking.
-- **Bitcoin that are there already stay in view.** The service looks at the address first. With a payment on its way it leaves the page as it is, because Belege may have reported that very payment; with too little, its operator looks at it. The invoice shows the transactions either way. Bitcoin that come after the page was closed are told to the service's operator, as after a Storno.
-- **When Belege takes the payment back** (`paidOn: null`), the page opens again (`…/reopen`), unless Bitcoin have arrived meanwhile: then the operator decides. The app does this by itself only for a page these books had closed. Books restored from an older backup may not know the payment yet; there the invoice has a button.
+- **Bitcoin that are there already stay in view.** The service looks at the address first. With a payment on its way it leaves the page as it is, because that very payment may be the one reported or entered; with too little, its operator looks at it. The invoice shows the transactions either way. Bitcoin that come after the page was closed are told to the service's operator, as after a Storno.
+- **When the payment is taken back**, by Belege (`paidOn: null`) or by hand, the page opens again (`…/reopen`), unless Bitcoin have arrived meanwhile: then the operator decides. The app does this by itself only for a page these books had closed. Books restored from an older backup may not know the payment yet; there the invoice has a button.
 - **A service from before this** does not know the request. The page stays open, and the invoice says so. The app does not cancel instead: the page would call the invoice cancelled.
 - Which pages were closed is kept in the sealed settings (`payout/closed-page/<id>`). The invoice and its PDF stay as they were issued.
 

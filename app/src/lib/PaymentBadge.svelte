@@ -1,7 +1,7 @@
 <script>
 	// How an issued invoice stands: bezahlt (with the day), teilweise bezahlt,
-	// offen or überfällig — from the payments a paired app reported and the one
-	// the payout service confirmed.
+	// offen or überfällig — from the payments a paired app reported, the one the
+	// payout service confirmed and the one entered by hand.
 	import { formatDay } from '@le-space/invoice/document';
 	import { t } from '#lib/i18n/index.js';
 	import { paymentOf, today } from '#lib/invoices.js';

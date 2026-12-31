@@ -1,7 +1,10 @@
 // An invoice with a payment page (Le-Space/invoice#88) that was paid by bank
-// transfer: Belege reports the payment through the relay, and the app has the
-// page closed, so that nobody pays a second time. Against the fake payout
+// transfer: Belege reports the payment through the relay, or a person marks the
+// invoice as paid, and the app has the page closed, so that nobody pays a second
+// time. Against the fake payout
 // service (fake-payout.js). Every name, address, number and amount is made up.
+import { readFile } from 'node:fs/promises';
+
 import { test, expect } from '@playwright/test';
 import { createConsumer } from '@le-space/ucep';
 
@@ -13,13 +16,13 @@ import { relayAddr, startConsumerNode } from './relay.js';
 const APP = `http://localhost:${Number(process.env.E2E_PORT || 4491)}`;
 
 /** @type {Awaited<ReturnType<typeof startFakePayout>>} */ let payout;
-/** @type {any} */ let node;
+/** @type {any[]} */ const nodes = [];
 
 test.beforeAll(async () => {
 	payout = await startFakePayout({ corsOrigins: [APP] });
 });
 test.afterAll(async () => {
-	await node?.stop();
+	await Promise.all(nodes.map((node) => node.stop()));
 	await payout?.close();
 });
 
@@ -58,7 +61,8 @@ async function pairBelege(page) {
 	);
 	await page.getByTestId('create-invitation').click();
 	const uri = await page.getByTestId('invitation-uri').inputValue();
-	node = await startConsumerNode(relay);
+	const node = await startConsumerNode(relay);
+	nodes.push(node);
 	const belege = createConsumer({ libp2p: node, label: 'Belege E2E' });
 	await belege.start();
 	let code = '';
@@ -184,7 +188,7 @@ test('bitcoin on their way when the bank transfer is reported: they stay in view
 	await report(number, 'C', '119.00');
 	await expect(page.getByTestId('payment-status')).toHaveAttribute('data-status', 'paid');
 	await expect(state).toContainText('noch nicht bestätigt');
-	await expect(state).toContainText('schon als bezahlt gemeldet');
+	await expect(state).toContainText('gilt schon als bezahlt');
 	await expect(state.getByTestId('payment-transaction')).toHaveAttribute(
 		'href',
 		`https://mempool.space/tx/${txid}`
@@ -213,4 +217,85 @@ test('bitcoin on their way when the bank transfer is reported: they stay in view
 	await expect(row.getByTestId('payment-status')).toHaveAttribute('data-status', 'paid');
 	await expect(row.getByTestId('payment-page-still-open')).toHaveCount(0);
 	expect(third.told()).toEqual(['paid-elsewhere']);
+});
+
+/** The invoice's PDF, as the button downloads it. @param {import('@playwright/test').Page} page */
+async function pdfOf(page) {
+	const download = page.waitForEvent('download');
+	await page.getByTestId('download-pdf').click();
+	return readFile(await (await download).path());
+}
+
+test('marked as paid by hand: the page closes, Belege adds nothing to it, and taking it back opens the page', async ({
+	page
+}) => {
+	test.setTimeout(240_000);
+	await payableInBitcoin(page);
+	const report = await pairBelege(page);
+	const { number, atService, told } = await issueInvoice(page, 'Vierter Kunde AG');
+	const badge = page.getByTestId('payment-status');
+	const state = page.getByTestId('payment-page-state');
+	const mark = page.getByTestId('mark-paid');
+	const day = page.getByTestId('mark-paid-on');
+	const entry = page.getByTestId('payment').filter({ hasText: 'von Hand eingetragen' });
+	const before = await pdfOf(page);
+
+	// The day is today until another one is chosen, and none that is still to come.
+	await mark.click();
+	const today = await day.inputValue();
+	expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	await expect(day).toHaveAttribute('max', today);
+	await day.fill('2999-01-01');
+	await page.getByTestId('mark-paid-save').click();
+	await expect(page.getByTestId('mark-paid-form')).toBeVisible();
+	await expect(badge).toHaveAttribute('data-status', 'open');
+
+	await day.fill('2026-01-15');
+	await page.getByTestId('mark-paid-save').click();
+	await expect(badge).toHaveText('bezahlt am 15.01.2026');
+	await expect(page.getByTestId('mark-paid-form')).toHaveCount(0);
+	await expect(mark).toHaveCount(0);
+	await expect(entry).toContainText('119,00');
+	await expect(state).toContainText('darum ist ihre Bezahlseite geschlossen');
+	expect(atService()).toMatchObject({ state: 'cancelled', verdict: 'paid-elsewhere' });
+	expect((await pdfOf(page)).equals(before)).toBe(true);
+
+	// Belege links the same transfer: counted once. Without the entry made by
+	// hand the invoice is still paid, and its page stays closed.
+	expect(await report(number, 'E', '119.00')).toMatchObject({
+		state: 'paid',
+		paid: { value: '119.00' }
+	});
+	await expect(page.getByTestId('payment')).toHaveCount(2);
+	await expect(page.getByTestId('payments-told-twice')).toBeVisible();
+	await expect(page.getByTestId('paid-sum')).toContainText('119,00');
+	await page.getByTestId('mark-paid-undo').click();
+	await expect(page.getByTestId('payment')).toHaveCount(1);
+	await expect(entry).toHaveCount(0);
+	await expect(badge).toHaveAttribute('data-status', 'paid');
+	await expect(state).toContainText('darum ist ihre Bezahlseite geschlossen');
+	expect(told()).toEqual(['paid-elsewhere']);
+
+	// Belege takes it back too: open, and to be marked again.
+	await report(number, 'E', null);
+	await expect.poll(() => atService().state).toBe('open');
+	await mark.click();
+	await page.getByTestId('mark-paid-save').click();
+	await expect(state).toContainText('darum ist ihre Bezahlseite geschlossen');
+	await page.getByTestId('mark-paid-undo').click();
+	await expect(badge).toHaveAttribute('data-status', 'open');
+	await expect(state).toHaveText('Hier ist noch nichts eingegangen.');
+	expect(told()).toEqual(['paid-elsewhere', 'reopen', 'paid-elsewhere', 'reopen']);
+
+	// Cancelled: neither the invoice nor its Storno has the button.
+	await page.getByTestId('cancel-invoice').click();
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.getByTestId('issue').click();
+	await expect(page.getByTestId('issued-invoice')).toBeVisible();
+	await expect(page.getByTestId('download-pdf')).toBeVisible();
+	await expect(mark).toHaveCount(0);
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	await page.getByRole('link', { name: number, exact: true }).click();
+	await expect(page.getByTestId('issued-invoice')).toContainText('Storniert durch');
+	await expect(mark).toHaveCount(0);
 });
