@@ -40,6 +40,7 @@ import {
 	decimalToUnits,
 	dueOn,
 	isDay,
+	PAYOUT_SERVICE,
 	paidUnits,
 	paymentState,
 	settledPayments,
@@ -647,6 +648,8 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 					if (!system || !refId || system.length > 64 || refId.length > 128) {
 						throw invalid('reference');
 					}
+					// What the payout service confirmed is the app's own to write.
+					if (system === PAYOUT_SERVICE) throw invalid('reference.system', 'reserved');
 					if (paidOn !== null && !isDay(paidOn)) throw invalid('paidOn');
 
 					/** @type {string | null} */

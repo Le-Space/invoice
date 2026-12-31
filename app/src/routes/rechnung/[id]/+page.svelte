@@ -48,7 +48,19 @@
 		agreeInCrypto,
 		agreeInCurrency
 	} from '#lib/agreed-price.js';
-	import { app, closePaymentPage, currentStore, issuingPayout } from '#lib/session.svelte.js';
+	import {
+		app,
+		checkPaymentPage,
+		closePaymentPage,
+		currentStore,
+		issuingPayout
+	} from '#lib/session.svelte.js';
+	import {
+		isAwaitingPaymentPage,
+		servicePaymentOf,
+		shortTransaction,
+		transactionUrl
+	} from '#lib/payment-page.js';
 	import {
 		closeCancelledPaymentPage,
 		draftCancellation,
@@ -61,7 +73,7 @@
 	import InvoicePreview from '#lib/InvoicePreview.svelte';
 	import LineText from '#lib/LineText.svelte';
 	import { PayoutError } from '#lib/payout.js';
-	import { dueOn } from '@le-space/invoice/payments';
+	import { dueOn, fromPayoutService, toldTwice } from '@le-space/invoice/payments';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 	import { buildFiles, canShareAnyFile, mailtoUrl, sharedParts, shareFiles } from '#lib/share.js';
 	import ContactSearch from '#lib/contacts/ContactSearch.svelte';
@@ -160,6 +172,35 @@
 	let zugferd = $derived(issued && !eigenbeleg && hasZugferd(stored));
 	/** The payments another app reported, as stored (they change while the invoice does not). */
 	let payments = $derived(/** @type {any[]} */ (stored?.payments ?? []));
+	/** The payment page: what the payout service confirmed, and what it said this session. */
+	let pagePaid = $derived(servicePaymentOf(stored));
+	let pageAsked = $derived(stored ? (app.paymentPages[stored.id] ?? null) : null);
+	/** The page can still take a payment, as far as anybody told. */
+	let pageOpen = $derived(
+		!pagePaid && !['paid', 'cancelled'].includes(pageAsked?.page?.state ?? '')
+	);
+
+	// Opened: ask the service once whether the page was paid. The button asks again.
+	let askedId = '';
+	$effect(() => {
+		if (!stored || stored.id === askedId) return;
+		if (!isAwaitingPaymentPage(stored, { cancelled: true })) return;
+		askedId = stored.id;
+		checkPaymentPage(stored.id);
+	});
+
+	/** @param {import('#lib/payment-page.js').PaymentPageState} said */
+	function pageStateText(said) {
+		// Until the books have the payment, a moment later (`pagePaid`).
+		if (said.state === 'paid') {
+			return t('invoice.app.editor.paymentPageStates.paid', {
+				date: formatDay(today(said.settledAt ? new Date(said.settledAt) : new Date()))
+			});
+		}
+		if (said.state === 'review') return t('invoice.app.editor.paymentPageStates.review');
+		if (said.state === 'cancelled') return t('invoice.app.editor.paymentPageClosed');
+		return t(`invoice.app.editor.paymentPageStates.${said.transactions.length ? 'seen' : 'open'}`);
+	}
 
 	/** An invoice not in euros asks for the rate its VAT is converted at. */
 	function ensureRate() {
@@ -382,15 +423,14 @@
 	 * @type {import('#lib/invoices.js').PayoutWarning[]}
 	 */
 	let payoutWarnings = $state([]);
-	/** @type {'' | 'closing' | 'closed'} */
-	let pageClosing = $state('');
+	let pageClosing = $state(false);
 	// Another invoice opened: what was said about the last one goes.
 	let warnedFor = '';
 	$effect(() => {
 		if ((id ?? '') !== warnedFor) {
 			warnedFor = id ?? '';
 			payoutWarnings = [];
-			pageClosing = '';
+			pageClosing = false;
 		}
 	});
 
@@ -399,14 +439,16 @@
 		if (warning.step === 'cancel' && warning.code === 'PAID') {
 			return t('invoice.app.editor.paymentPagePaid', { number: warning.number });
 		}
-		const known = ['UNREACHABLE', 'NOT_ISSUER', 'TAKEN'];
-		const reason = t(
-			`invoice.app.editor.payoutReasons.${known.includes(warning.code) ? warning.code : 'other'}`,
-			{ code: warning.code }
-		);
+		const reason = payoutReason(warning.code);
 		return warning.step === 'register'
 			? t('invoice.app.editor.paymentPageNone', { reason })
 			: t('invoice.app.editor.paymentPageOpen', { number: warning.number, reason });
+	}
+
+	/** @param {string} code what the payout service refused with */
+	function payoutReason(code) {
+		const known = ['UNREACHABLE', 'NOT_ISSUER', 'TAKEN'];
+		return t(`invoice.app.editor.payoutReasons.${known.includes(code) ? code : 'other'}`, { code });
 	}
 
 	async function issueNow() {
@@ -551,13 +593,11 @@
 
 	/** Close the payment page a Storno could not close when it was issued. */
 	async function closePageAgain() {
-		pageClosing = 'closing';
+		pageClosing = true;
 		payoutWarnings = [];
 		try {
 			await closeCancelledPaymentPage($state.snapshot(stored), closePaymentPage);
-			pageClosing = 'closed';
 		} catch (e) {
-			pageClosing = '';
 			payoutWarnings = [
 				{
 					step: 'cancel',
@@ -566,6 +606,8 @@
 					number: stored.number
 				}
 			];
+		} finally {
+			pageClosing = false;
 		}
 	}
 
@@ -585,6 +627,21 @@
 </script>
 
 <a href={resolve('/')} class="text-sm text-link hover:underline">{t('invoice.app.editor.back')}</a>
+
+{#snippet transactionLink(/** @type {string} */ id)}
+	<!-- A public block explorer, asked only when somebody follows the link. -->
+	<!-- eslint-disable svelte/no-navigation-without-resolve -->
+	<a
+		class="font-mono text-xs text-link hover:underline"
+		href={transactionUrl(id)}
+		title={id}
+		target="_blank"
+		rel="noopener noreferrer"
+		data-testid="payment-transaction"
+		>{t('invoice.app.editor.transaction', { id: shortTransaction(id) })}</a
+	>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
 
 <!-- The page stays when a Storno opens from the invoice it takes back. Until the
      books have the new draft, the copy at hand is the old invoice's: showing it
@@ -648,18 +705,43 @@
 					data-testid="payment-page">{stored.paymentPage.url}</a
 				>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{#if stored.cancelledBy}
+				<div class="mt-2 space-y-1" role="status" data-testid="payment-page-state">
+					{#if pagePaid}
+						<p class="text-success">
+							{t('invoice.app.editor.paymentPageStates.paid', { date: formatDay(pagePaid.paidOn) })}
+						</p>
+						{#if stored.cancelledBy}
+							<p>{t('invoice.app.editor.paymentPageStates.refund')}</p>
+						{/if}
+					{:else if pageAsked?.asking && !pageAsked.page}
+						<p class="text-faint">{t('invoice.app.editor.paymentPageAsking')}</p>
+					{:else if pageAsked?.error}
+						<p>{payoutReason(pageAsked.error)}</p>
+					{:else if pageAsked?.page}
+						<p>{pageStateText(pageAsked.page)}</p>
+						{#each pageAsked.page.transactions as transaction, i (i)}
+							<p>{@render transactionLink(transaction.id)}</p>
+						{/each}
+					{/if}
+				</div>
+				{#if pageOpen}
 					<div class="mt-2 flex flex-wrap items-center gap-2">
-						<button
-							type="button"
-							class={secondary}
-							disabled={pageClosing === 'closing'}
-							onclick={closePageAgain}
-							data-testid="payment-page-close">{t('invoice.app.editor.paymentPageClose')}</button
-						>
-						{#if pageClosing === 'closed'}
-							<span class="text-sm text-success" role="status" data-testid="payment-page-closed"
-								>{t('invoice.app.editor.paymentPageClosed')}</span
+						{#if pageAsked}
+							<button
+								type="button"
+								class={secondary}
+								disabled={pageAsked.asking}
+								onclick={() => checkPaymentPage(stored.id)}
+								data-testid="payment-page-ask">{t('invoice.app.editor.paymentPageAsk')}</button
+							>
+						{/if}
+						{#if stored.cancelledBy}
+							<button
+								type="button"
+								class={secondary}
+								disabled={pageClosing}
+								onclick={closePageAgain}
+								data-testid="payment-page-close">{t('invoice.app.editor.paymentPageClose')}</button
 							>
 						{/if}
 					</div>
@@ -721,7 +803,14 @@
 									date: formatDay(p.paidOn)
 								})}</span
 							>
-							{#if p.recordedAt}
+							{#if fromPayoutService(p)}
+								<span class="flex flex-wrap items-baseline gap-2 text-xs text-faint">
+									{t('invoice.app.editor.reportedByPayout')}
+									{#each p.transactions ?? [] as transaction, i (i)}
+										{@render transactionLink(transaction.id)}
+									{/each}
+								</span>
+							{:else if p.recordedAt}
 								<span class="text-xs text-faint"
 									>{t('invoice.app.editor.reportedBy', {
 										app: p.recordedBy?.label || t('ucep.pairing.unnamed'),
@@ -732,6 +821,11 @@
 						</li>
 					{/each}
 				</ul>
+				{#if toldTwice(payments)}
+					<p class="mt-2 text-xs text-faint" data-testid="payments-told-twice">
+						{t('invoice.app.editor.toldTwice')}
+					</p>
+				{/if}
 			</div>
 		{/if}
 		<div class="flex flex-wrap gap-2">

@@ -39,7 +39,18 @@ With **"Auch in Bitcoin zahlbar"** on (Einstellungen → Zahlung in Bitcoin), a 
 - **If the service cannot be reached or refuses**, the invoice is issued without the link and the page says why. The bank transfer always works.
 - **A Storno** of an invoice with a link closes its payment page, at the service the invoice was registered with. If the page was paid already, the page says that the refund goes out in euros; if the service was away, the cancelled invoice has a button to close it later.
 
-Every request is signed like the apps' requests to credits: EIP-191 `personal_sign` over `ls-credits/v1`, method, path, product `payout`, address and time in seconds, by the books' secp256k1 key from the vault (the key a backup is signed with). The settings show that key's address: the service's operator allows it. The signature does not cover the body, and the service takes one signature per address and second, so the app never sends two requests in the same second (`app/src/lib/payout.js`). Payments are reported as before: Belege sees the Bitcoin payment and reports it with `record-payment`.
+Every request is signed like the apps' requests to credits: EIP-191 `personal_sign` over `ls-credits/v1`, method, path, product `payout`, address and time in seconds, by the books' secp256k1 key from the vault (the key a backup is signed with). The settings show that key's address: the service's operator allows it. The signature does not cover the body, and the service takes one signature per address and second, so the app never sends two requests in the same second (`app/src/lib/payout.js`).
+
+### Whether it was paid
+
+The service tells nobody that a page was paid, so the app asks (`GET /v1/payout/invoices/<token>`, signed like the others): after unlocking, one invoice after the other, about every issued invoice with a link that is not paid; and when such an invoice is opened, or **"Stand abrufen"** is pressed. The request names the token and nothing else.
+
+- **A payment on its way** shows on the invoice with its transaction. Only a page the service calls paid is.
+- **A paid page** is kept beside the invoice like a payment another app reported: the amount, the day, and the transactions (`app/src/lib/payment-page.js`). The list says "bezahlt am … in Bitcoin", the invoice links each transaction to a public block explorer, `mempool.space`. The app itself never asks the explorer.
+- **The same money is counted once.** Belege may report the payment too, from the wallet or from the euros that arrive later, with `record-payment`. Neither report names the other, so the app does not add them up: the larger counts, and the invoice says that two were told (`paidUnits` in `src/core/payments.js`).
+- **A cancelled invoice** is asked about only when it is opened. If its page was paid, there is nothing left to close, and it says that the refund goes out in euros.
+
+A bank transfer is told by Belege alone: once the booking is linked to the invoice there, it reports it with `record-payment`.
 
 ### Paying out on request
 
