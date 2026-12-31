@@ -51,7 +51,8 @@ import {
 	saveBackupOwner
 } from './backup.js';
 import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
-import { payoutClient } from './payout.js';
+import { PayoutError, payoutClient } from './payout.js';
+import { askPaymentPage, isAwaitingPaymentPage } from './payment-page.js';
 import { foldCancellations, upgradeInvoice } from '@le-space/invoice/records';
 import { t } from './i18n/index.js';
 import { agentPlaceOf, parseAgentLine } from '@le-space/invoice/agent-link';
@@ -75,6 +76,14 @@ export const app = $state({
 	did: null,
 	/** @type {any[]} every invoice, upgraded, with `cancelledBy` folded in; newest first */
 	invoices: [],
+	/**
+	 * What the payout service said this session about an invoice's payment page,
+	 * by the invoice's id; `page` stays while it is asked again.
+	 * @type {Record<string, {
+	 *   asking: boolean, error: string | null, page: import('./payment-page.js').PaymentPageState | null
+	 * }>}
+	 */
+	paymentPages: {},
 	/**
 	 * The passkeys that open these books: one per slot in the vault, labelled
 	 * from what this browser keeps. `current` unlocked this session; `kid` is
@@ -502,7 +511,59 @@ export function issuingPayout() {
 export async function closePaymentPage(page) {
 	const client = payoutClientFor(page.service);
 	if (!client) throw new Error(t('payout.locked'));
-	return client.cancel(page.token);
+	const closed = await client.cancel(page.token);
+	const invoice = app.invoices.find((i) => i.paymentPage?.token === page.token);
+	if (invoice && closed.state === 'cancelled') {
+		app.paymentPages[invoice.id] = {
+			asking: false,
+			error: null,
+			page: { state: 'cancelled', settledAt: null, transactions: [] }
+		};
+	}
+	return closed;
+}
+
+/**
+ * Ask the payout service whether this invoice's payment page was paid; a
+ * payment it confirms is kept beside the invoice. Never throws: what went
+ * wrong is in `app.paymentPages`, and the invoice stays as it was.
+ *
+ * @param {string} id
+ */
+export async function checkPaymentPage(id) {
+	const asked = session;
+	const invoice = app.invoices.find((i) => i.id === id);
+	if (!asked || !invoice?.paymentPage || app.paymentPages[id]?.asking) return;
+	const client = payoutClientFor(invoice.paymentPage.service);
+	if (!client) return;
+	const page = app.paymentPages[id]?.page ?? null;
+	app.paymentPages[id] = { asking: true, error: null, page };
+	try {
+		const answer = await askPaymentPage(asked.store, $state.snapshot(invoice), client);
+		if (session === asked) app.paymentPages[id] = { asking: false, error: null, page: answer };
+	} catch (error) {
+		const code = error instanceof PayoutError ? error.code : 'UNREACHABLE';
+		if (session === asked) app.paymentPages[id] = { asking: false, error: code, page };
+	}
+}
+
+/**
+ * Ask about every invoice with a payment page nobody has paid yet, one after
+ * the other: the service takes one request a second from a key, and an invoice
+ * issued meanwhile must not wait behind all of them. A service that cannot be
+ * reached is not asked about the rest.
+ */
+async function checkPaymentPages() {
+	const asked = session;
+	const waiting = app.invoices.filter((invoice) => isAwaitingPaymentPage(invoice));
+	/** @type {string[]} services that did not answer */
+	const away = [];
+	for (const { id, paymentPage } of waiting) {
+		if (session !== asked) return;
+		if (away.includes(paymentPage.service)) continue;
+		await checkPaymentPage(id);
+		if (app.paymentPages[id]?.error === 'UNREACHABLE') away.push(paymentPage.service);
+	}
 }
 
 /**
@@ -774,6 +835,7 @@ async function unlockWith(credential) {
 	const { startSession } = await import('./node.js');
 	session = await startSession(credential);
 	app.did = session.did;
+	app.paymentPages = {};
 	// The passkey that unlocked is the one the button uses next time.
 	makeDefaultPasskey(session.credentialId);
 	await refreshKeys();
@@ -782,6 +844,7 @@ async function unlockWith(credential) {
 	installE2EHooks();
 	// Not awaited: the books are open, whatever the relay does.
 	startUcepIfPaired();
+	checkPaymentPages();
 }
 
 /** Refresh the pages when the books change — again after a restore reopened the store. */

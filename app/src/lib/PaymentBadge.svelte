@@ -1,9 +1,11 @@
 <script>
 	// How an issued invoice stands: bezahlt (with the day), teilweise bezahlt,
-	// offen or überfällig — from the payments a paired app reported.
+	// offen or überfällig — from the payments a paired app reported and the one
+	// the payout service confirmed.
 	import { formatDay } from '@le-space/invoice/document';
 	import { t } from '#lib/i18n/index.js';
 	import { paymentOf, today } from '#lib/invoices.js';
+	import { servicePaymentOf } from '#lib/payment-page.js';
 
 	/** @type {{ invoice: any }} */
 	let { invoice } = $props();
@@ -32,7 +34,12 @@
 		data-testid="payment-status"
 		data-status={payment.status}
 		>{payment.status === 'paid' && payment.paidOn
-			? t('invoice.app.list.paidOn', { date: formatDay(payment.paidOn) })
+			? t(
+					servicePaymentOf(invoice)
+						? 'invoice.app.list.paidInBitcoinOn'
+						: 'invoice.app.list.paidOn',
+					{ date: formatDay(payment.paidOn) }
+				)
 			: t(words[payment.status])}</span
 	>
 {/if}

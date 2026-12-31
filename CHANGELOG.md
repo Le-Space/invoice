@@ -6,6 +6,11 @@ that section as its notes.
 
 ## [Unreleased]
 
+- **An invoice paid in Bitcoin says so.** The payout service told nobody that a payment page was paid; the invoice stayed "offen" until Belege reported the money. The app now asks the service itself, after unlocking and when the invoice is opened: the list says "bezahlt am … in Bitcoin", and the invoice shows the transaction with a link to a block explorer. A payment that is on its way shows too, but is not called paid ([docs/app.md](docs/app.md)).
+- **The same payment is not counted twice.** When the payout service and Belege both tell of a payment, the larger counts, and the invoice says that there are two reports.
+- **A cancelled invoice whose payment page was paid no longer offers to close it.** It says that the refund goes out in euros.
+- **"Bezahlt am" is the day the money was enough**, not the day of the last payment reported.
+
 ## [0.9.0] – 2026-12-30
 
 - **An AI agent on your own computer can propose an invoice.** `agent/` has a command-line tool, `invoice-agent`: paired once with six digits, it sends a proposal through the relay, end-to-end encrypted, and the app keeps it as a draft marked with who proposed it. You check and issue it as always. The tool holds no copy of the books, and asks for two rights only: to propose drafts, and to see what became of them. That way needs nothing new in the app ([docs/agent.md](docs/agent.md)).

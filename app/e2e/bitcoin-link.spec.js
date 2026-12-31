@@ -71,6 +71,32 @@ async function downloadPdf(page) {
 	return download.path();
 }
 
+/**
+ * New books whose invoices are payable in Bitcoin, at the fake service.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function payableInBitcoin(page) {
+	await addVirtualAuthenticator(page);
+	await page.goto('/');
+	await page.getByTestId('passkey-label').fill('E2E');
+	await page.getByRole('button', { name: 'Passkey anlegen' }).click();
+	await expect(page.getByTestId('own-did')).toBeVisible();
+
+	await page.getByRole('link', { name: 'Einstellungen' }).click();
+	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
+	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
+	await page.getByLabel('IBAN').fill('DE89370400440532013000');
+	await unfold(page, 'bitcoin-zahlung');
+	const section = page.getByTestId('payout-settings');
+	await section.getByTestId('payout-bitcoin').check();
+	await section.getByTestId('payout-origin').fill(payout.url);
+	await expect(section.getByTestId('payout-address')).toHaveText(/^0x[0-9a-fA-F]{40}$/);
+	payout.allow(/** @type {string} */ (await section.getByTestId('payout-address').textContent()));
+	await page.getByTestId('save-settings').click();
+	await expect(page.getByRole('status').first()).toContainText('Gespeichert');
+}
+
 test('a euro invoice payable in Bitcoin: registered, linked, printed, and closed by its Storno', async ({
 	page
 }) => {
@@ -159,24 +185,7 @@ test('a payout service that cannot be reached: issued without the link, with a w
 	page
 }) => {
 	test.setTimeout(180_000);
-	await addVirtualAuthenticator(page);
-	await page.goto('/');
-	await page.getByTestId('passkey-label').fill('E2E');
-	await page.getByRole('button', { name: 'Passkey anlegen' }).click();
-	await expect(page.getByTestId('own-did')).toBeVisible();
-
-	await page.getByRole('link', { name: 'Einstellungen' }).click();
-	await page.getByTestId('issuer-name').fill('Wolkenfabrik Hosting UG');
-	await page.getByTestId('issuer-address').fill('Musterstraße 1\n12345 Musterstadt');
-	await page.getByLabel('IBAN').fill('DE89370400440532013000');
-	await unfold(page, 'bitcoin-zahlung');
-	const section = page.getByTestId('payout-settings');
-	await section.getByTestId('payout-bitcoin').check();
-	await section.getByTestId('payout-origin').fill(payout.url);
-	await expect(section.getByTestId('payout-address')).toHaveText(/^0x[0-9a-fA-F]{40}$/);
-	payout.allow(/** @type {string} */ (await section.getByTestId('payout-address').textContent()));
-	await page.getByTestId('save-settings').click();
-	await expect(page.getByRole('status').first()).toContainText('Gespeichert');
+	await payableInBitcoin(page);
 
 	const before = payout.invoices().length;
 	payout.down();
@@ -193,4 +202,54 @@ test('a payout service that cannot be reached: issued without the link, with a w
 		payout.up();
 	}
 	expect(payout.invoices()).toHaveLength(before);
+});
+
+test('a paid payment page: the invoice says so, with its transaction, also after a Storno', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	await payableInBitcoin(page);
+	await euroDraft(page, 'Zweiter Kunde AG');
+	const number = await issue(page);
+	const { token } = /** @type {any} */ (payout.invoices().find((i) => i.number === number));
+	const state = page.getByTestId('payment-page-state');
+	await expect(state).toHaveText('Hier ist noch nichts eingegangen.');
+
+	// On its way: shown when asked, and not called paid.
+	const txid = 'cd'.repeat(32);
+	const explorer = `https://mempool.space/tx/${txid}`;
+	payout.see(token, { txid, sats: 150_000 });
+	await page.getByTestId('payment-page-ask').click();
+	await expect(state).toContainText('noch nicht bestätigt');
+	await expect(state.getByTestId('payment-transaction')).toHaveAttribute('href', explorer);
+	await expect(page.getByTestId('payment-status')).toHaveAttribute('data-status', 'open');
+
+	// Paid while the app is closed: the list says so once the books are open.
+	payout.pay(token);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Mit gespeichertem Passkey entsperren' }).click();
+	const row = page.getByTestId('invoice-row').filter({ hasText: number });
+	await expect(row.getByTestId('payment-status')).toHaveText(/^bezahlt am \S+ in Bitcoin$/);
+
+	await row.getByRole('link', { name: number }).click();
+	await expect(state).toContainText(/Bezahlt am \d\d\.\d\d\.\d{4}\./);
+	await expect(page.getByTestId('payment')).toHaveCount(1);
+	await expect(page.getByTestId('payment')).toContainText('119,00');
+	await expect(page.getByTestId('payments').getByTestId('payment-transaction')).toHaveAttribute(
+		'href',
+		explorer
+	);
+	await expect(page.getByTestId('open-sum')).toContainText('0,00');
+	await expect(page.getByTestId('payment-page-ask')).toHaveCount(0);
+
+	// Cancelled after it was paid: nothing left to close, and what comes next.
+	await page.getByTestId('cancel-invoice').click();
+	await expect(page.getByTestId('draft-editor')).toBeVisible();
+	await issue(page);
+	await expect(page.getByTestId('payout-warning')).toHaveAttribute('data-code', 'PAID');
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	await row.first().getByRole('link', { name: number }).click();
+	await expect(page.getByTestId('cancelled-by')).toBeVisible();
+	await expect(state).toContainText('Erstattung geht in Euro');
+	await expect(page.getByTestId('payment-page-close')).toHaveCount(0);
 });

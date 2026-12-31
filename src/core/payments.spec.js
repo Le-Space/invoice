@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	PAYOUT_SERVICE,
 	applyPayment,
 	decimalToUnits,
 	dueOn,
@@ -7,6 +8,7 @@ import {
 	paidUnits,
 	paymentState,
 	paymentStatus,
+	toldTwice,
 	unitsToDecimal
 } from './payments.js';
 
@@ -91,5 +93,46 @@ describe('payments on an issued invoice', () => {
 			status: 'paid',
 			paidOn: '2026-09-20'
 		});
+		// Paid on the day the money was enough, whatever came after it.
+		const over = {
+			...invoice,
+			payments: [...paid.payments, { paidOn: '2026-09-25', units: '100', reference: ref('C') }]
+		};
+		expect(paymentStatus(over, '11900', '2026-10-01').paidOn).toBe('2026-09-20');
+	});
+
+	it('count money the payout service and another app both told of only once', () => {
+		const transactions = [
+			{ network: /** @type {const} */ ('bitcoin'), id: 'ab'.repeat(32), units: '150000' }
+		];
+		const service = applyPayment([], {
+			paidOn: '2026-09-05',
+			units: '11900',
+			reference: { system: PAYOUT_SERVICE, id: 'ab'.repeat(32) },
+			transactions
+		});
+		expect(service[0].transactions).toEqual(transactions);
+		expect(paidUnits(service)).toBe(11900n);
+		expect(toldTwice(service)).toBe(false);
+
+		// The euros arrive days later, less the costs, and Belege links them.
+		const both = applyPayment(service, {
+			paidOn: '2026-09-09',
+			units: '11850',
+			reference: ref('A')
+		});
+		expect(paidUnits(both)).toBe(11900n);
+		expect(toldTwice(both)).toBe(true);
+		const invoice = { issueDate: '2026-09-01', paymentTermsDays: 14, payments: both };
+		expect(paymentStatus(invoice, '11900', '2026-10-01')).toEqual({
+			status: 'paid',
+			paidOn: '2026-09-05'
+		});
+
+		// Several payments of one app still add up, and the larger side counts.
+		const more = applyPayment(both, { paidOn: '2026-09-10', units: '100', reference: ref('B') });
+		expect(paidUnits(more)).toBe(11950n);
+		expect(toldTwice([])).toBe(false);
+		expect(toldTwice([{ paidOn: '2026-09-09', units: '1', reference: ref('A') }])).toBe(false);
 	});
 });
