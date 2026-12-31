@@ -58,7 +58,9 @@
 		checkPaymentPage,
 		closePaymentPage,
 		currentStore,
-		issuingPayout
+		issuingPayout,
+		pageStepOf,
+		settlePaymentPage
 	} from '#lib/session.svelte.js';
 	import {
 		isAwaitingPaymentPage,
@@ -190,9 +192,30 @@
 	/** The payment page: what the payout service confirmed, and what it said this session. */
 	let pagePaid = $derived(servicePaymentOf(stored));
 	let pageAsked = $derived(stored ? (app.paymentPages[stored.id] ?? null) : null);
+	/** What the service still has to be told: paid another way, or not after all. */
+	let pageStep = $derived(stored ? pageStepOf(stored) : null);
+	/** Another app reported the invoice paid, and these books had its page closed. */
+	let pageClosedHere = $derived(
+		Boolean(stored && app.closedPages[stored.id] && !stored.cancelledBy) && pageStep === null
+	);
+	/** The page is closed as paid another way, and the invoice is open in these books. */
+	let pageShut = $derived(
+		pageStep === 'reopen' ||
+			Boolean(
+				!stored?.cancelledBy &&
+				pageStep === null &&
+				!pageClosedHere &&
+				pageAsked?.page?.state === 'cancelled' &&
+				pageAsked.page.elsewhere
+			)
+	);
 	/** The page can still take a payment, as far as anybody told. */
 	let pageOpen = $derived(
-		!pagePaid && !['paid', 'cancelled'].includes(pageAsked?.page?.state ?? '')
+		!pagePaid &&
+			!pageClosedHere &&
+			!pageShut &&
+			pageStep === null &&
+			!['paid', 'cancelled'].includes(pageAsked?.page?.state ?? '')
 	);
 
 	// Opened: ask the service once whether the page was paid. The button asks again.
@@ -486,7 +509,7 @@
 
 	/** @param {string} code what the payout service refused with */
 	function payoutReason(code) {
-		const known = ['UNREACHABLE', 'NOT_ISSUER', 'TAKEN'];
+		const known = ['UNREACHABLE', 'NOT_ISSUER', 'TAKEN', 'NOT_FOUND'];
 		return t(`invoice.app.editor.payoutReasons.${known.includes(code) ? code : 'other'}`, { code });
 	}
 
@@ -752,6 +775,32 @@
 						{#if stored.cancelledBy}
 							<p>{t('invoice.app.editor.paymentPageStates.refund')}</p>
 						{/if}
+					{:else if pageStep === 'paidElsewhere'}
+						{#if pageAsked?.asking}
+							<p class="text-faint">{t('invoice.app.editor.paymentPageElsewhere.closing')}</p>
+						{:else if pageAsked?.page?.transactions.length}
+							<!-- Bitcoin are there: the service closes no page over them. -->
+							<p>{pageStateText(pageAsked.page)}</p>
+							{#each pageAsked.page.transactions as transaction, i (i)}
+								<p>{@render transactionLink(transaction.id)}</p>
+							{/each}
+							<p>{t('invoice.app.editor.paymentPageElsewhere.bitcoinToo')}</p>
+						{:else}
+							<p class="text-danger">{t('invoice.app.editor.paymentPageElsewhere.open')}</p>
+							{#if pageAsked?.error}
+								<p>
+									{payoutReason(pageAsked.error)}
+									{t('invoice.app.editor.paymentPageElsewhere.again')}
+								</p>
+							{/if}
+						{/if}
+					{:else if pageClosedHere}
+						<p>{t('invoice.app.editor.paymentPageElsewhere.closed')}</p>
+					{:else if pageShut}
+						<p>{t('invoice.app.editor.paymentPageElsewhere.shut')}</p>
+						{#if pageAsked?.error}
+							<p>{payoutReason(pageAsked.error)}</p>
+						{/if}
 					{:else if pageAsked?.asking && !pageAsked.page}
 						<p class="text-faint">{t('invoice.app.editor.paymentPageAsking')}</p>
 					{:else if pageAsked?.error}
@@ -763,7 +812,24 @@
 						{/each}
 					{/if}
 				</div>
-				{#if pageOpen}
+				{#if pageStep === 'paidElsewhere' || pageShut}
+					<div class="mt-2">
+						<button
+							type="button"
+							class={secondary}
+							disabled={pageAsked?.asking}
+							onclick={() => settlePaymentPage(stored.id, pageShut ? 'reopen' : 'paidElsewhere')}
+							data-testid="payment-page-settle"
+							>{t(
+								pageShut
+									? 'invoice.app.editor.paymentPageElsewhere.reopen'
+									: pageAsked?.page?.transactions.length
+										? 'invoice.app.editor.paymentPageAsk'
+										: 'invoice.app.editor.paymentPageClose'
+							)}</button
+						>
+					</div>
+				{:else if pageOpen}
 					<div class="mt-2 flex flex-wrap items-center gap-2">
 						{#if pageAsked}
 							<button

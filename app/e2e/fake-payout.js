@@ -12,6 +12,9 @@
 //   GET  /v1/payout/invoices/<token>        its state, and the payments seen
 //       → 200 { …, settledAt, verdict, quote, payments: [{ txid, vout, sats, confirmations }] }
 //   POST /v1/payout/invoices/<token>/cancel → 200 (`cancelled`), 409 PAID once paid
+//   POST /v1/payout/invoices/<token>/paid-elsewhere → 200 with the state as GET
+//       gives it: `cancelled` with the verdict `paid-elsewhere`, unless bitcoin are there
+//   POST /v1/payout/invoices/<token>/reopen → 200, `open` again after that, never after a cancel
 //   GET  /zahlen/<token>                    a page, for a link that is followed
 //   GET  /v1/payout/withdrawals             what waits to be paid out, what is on its way
 //       → 200 { mode, stopped, waiting: { cents, sales }, underway: [...], last }
@@ -25,7 +28,8 @@
 // For the specs: `allow(address)` does what PAYOUT_ISSUER_ADDRESSES does and
 // `permit(address)` what PAYOUT_OPERATOR_ADDRESSES does, `see(token)` what a
 // payment not yet in a block does, `pay(token)` what a confirmed payment does, `sold(cents)` what a finished sale does (its euros
-// wait), `settle()` what the bank does, `stop()` what the emergency brake
+// wait), `review(token)` what too little bitcoin does, `outdated()` makes it a
+// service from before `paid-elsewhere`, `settle()` what the bank does, `stop()` what the emergency brake
 // does, `requests` keeps every body that was posted, and `down()` / `up()`
 // make it unreachable and back.
 import http from 'node:http';
@@ -96,13 +100,14 @@ export async function startFakePayout({
 	const seen = new Map();
 	/**
 	 * @type {Map<string, { token: string, number: string, amountCents: number, dueDate: string | null,
-	 *   issuer: string, state: string, address: string, settledAt: string | null,
+	 *   issuer: string, state: string, verdict: string | null, address: string, settledAt: string | null,
 	 *   payments: { txid: string, vout: number, sats: number, confirmations: number }[] }>}
 	 */
 	const invoices = new Map();
 	/** @type {{ method: string, path: string, body: any }[]} */
 	const requests = [];
 	let reachable = true;
+	let elsewhereKnown = true;
 	let index = 0;
 	/** @type {string} */
 	let origin = '';
@@ -224,7 +229,7 @@ export async function startFakePayout({
 		amountCents: invoice.amountCents,
 		dueDate: invoice.dueDate,
 		state: invoice.state,
-		verdict: null,
+		verdict: invoice.verdict,
 		settledAt: invoice.settledAt,
 		url: `${origin}/zahlen/${invoice.token}`,
 		address: invoice.address
@@ -256,7 +261,9 @@ export async function startFakePayout({
 				const known = invoices.get(page[1]);
 				res.writeHead(known ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
 				res.end(
-					known ? `<!doctype html><title>Bezahlseite</title><p>${known.state}</p>` : 'unknown'
+					known
+						? `<!doctype html><title>Bezahlseite</title><p>${known.verdict ?? known.state}</p>`
+						: 'unknown'
 				);
 				return;
 			}
@@ -295,6 +302,7 @@ export async function startFakePayout({
 					dueDate,
 					issuer: address,
 					state: 'open',
+					verdict: null,
 					settledAt: null,
 					payments: [],
 					// A placeholder in the shape of a receiving address; no wallet behind it.
@@ -314,17 +322,40 @@ export async function startFakePayout({
 				const { status, body } = payOut(address);
 				return json(status, { ...body, ...view() });
 			}
-			const one = /^\/v1\/payout\/invoices\/([^/]+)(\/cancel)?$/.exec(path);
+			const one = (
+				elsewhereKnown
+					? /^\/v1\/payout\/invoices\/([^/]+)(?:\/(cancel|paid-elsewhere|reopen))?$/
+					: /^\/v1\/payout\/invoices\/([^/]+)(?:\/(cancel))?$/
+			).exec(path);
 			if (one && TOKEN.test(one[1])) {
 				if ((method === 'POST' && one[2]) || (method === 'GET' && !one[2])) {
 					const address = issuer(req, path);
 					if (method === 'POST') requests.push({ method, path, body: await readJson(req) });
 					const invoice = invoices.get(one[1]);
 					if (!invoice || invoice.issuer !== address) throw new Refusal(404, 'UNKNOWN');
-					if (method === 'GET')
-						return json(200, { ...describe(invoice), quote: null, payments: invoice.payments });
+					const whole = () => ({ ...describe(invoice), quote: null, payments: invoice.payments });
+					if (method === 'GET') return json(200, whole());
+					if (one[2] === 'paid-elsewhere') {
+						// Bitcoin that are there keep the page as it is, or with a person.
+						if (invoice.state === 'open' && invoice.payments.length === 0) {
+							invoice.state = 'cancelled';
+							invoice.settledAt = iso();
+							invoice.verdict = 'paid-elsewhere';
+						} else if (invoice.state === 'review') invoice.verdict = 'paid-elsewhere';
+						return json(200, whole());
+					}
+					if (one[2] === 'reopen') {
+						if (invoice.verdict === 'paid-elsewhere') {
+							const seen = invoice.payments.length > 0;
+							invoice.state = seen ? 'review' : 'open';
+							invoice.verdict = seen ? 'reopened' : null;
+							if (!seen) invoice.settledAt = null;
+						}
+						return json(200, whole());
+					}
 					if (invoice.state === 'paid') throw new Refusal(409, 'PAID');
 					invoice.state = 'cancelled';
+					invoice.verdict = null;
 					invoice.settledAt = iso();
 					return json(200, describe(invoice));
 				}
@@ -390,6 +421,17 @@ export async function startFakePayout({
 			invoice.state = 'paid';
 			invoice.settledAt = iso();
 			for (const payment of invoice.payments) payment.confirmations = 1;
+		},
+		/** Too little came, or too late: a person looks at it. @param {string} token */
+		review(token) {
+			const invoice = invoices.get(token);
+			if (!invoice) throw new Error(`no invoice ${token}`);
+			invoice.state = 'review';
+			invoice.verdict = 'short';
+		},
+		/** A service that does not know `paid-elsewhere` and `reopen` yet. @param {boolean} [on] */
+		outdated(on = true) {
+			elsewhereKnown = !on;
 		},
 		down() {
 			reachable = false;

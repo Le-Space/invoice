@@ -1,20 +1,33 @@
 // Whether an invoice's payment page was paid: the payout service knows and tells
 // nobody by itself, so the app asks it. What it confirmed is kept beside the
 // invoice like a payment another app reported, with its transactions.
+//
+// The other way round, the service does not know that an invoice was paid by
+// bank transfer: the app tells it, so that the page closes and nobody pays a
+// second time. Which pages these books had closed is kept in the sealed
+// settings, not on the invoice, which is never rewritten.
 
 import { PAYOUT_SERVICE, applyPayment, fromPayoutService } from '@le-space/invoice/payments';
 
 import { paymentOf, today, updatePayments } from './invoices.js';
 import { PayoutError, paymentPageRequest } from './payout.js';
+import { getSetting, setSetting } from './store/settings.js';
 
 /**
  * @typedef {{ network: 'bitcoin', id: string, units: string, confirmed: boolean }} SeenTransaction
  * @typedef {{
  *   state: 'open' | 'review' | 'paid' | 'cancelled',
  *   settledAt: string | null,
- *   transactions: SeenTransaction[]
- * }} PaymentPageState
+ *   transactions: SeenTransaction[],
+ *   elsewhere?: true
+ * }} PaymentPageState `elsewhere`: the service was told that the invoice was
+ *   paid another way, and closed the page (`cancelled`) or has a person look
+ *   at the bitcoin that are there as well (`review`)
+ * @typedef {'paidElsewhere' | 'reopen'} PaymentPageStep
  */
+
+/** The settings key under which a page these books had closed is kept, by the invoice's id. */
+export const CLOSED_PAGE_PREFIX = 'payout/closed-page/';
 
 const STATES = ['open', 'review', 'paid', 'cancelled'];
 const TXID = /^[0-9a-f]{64}$/;
@@ -44,7 +57,8 @@ export function paymentPageState(answer) {
 			id: p.txid,
 			units: String(p.sats),
 			confirmed: Number(p.confirmations) > 0
-		}))
+		})),
+		...(answer.verdict === 'paid-elsewhere' ? { elsewhere: true } : {})
 	};
 }
 
@@ -79,8 +93,21 @@ export function isAwaitingPaymentPage(invoice, { cancelled = false, day = today(
  * @param {{ now?: () => Date }} [options]
  * @returns {Promise<PaymentPageState>}
  */
-export async function askPaymentPage(store, invoice, client, { now = () => new Date() } = {}) {
-	const page = paymentPageState(await client.status(invoice.paymentPage.token));
+export async function askPaymentPage(store, invoice, client, options) {
+	return keepAnswer(store, invoice, await client.status(invoice.paymentPage.token), options);
+}
+
+/**
+ * What the service said about an invoice's page, checked; a payment it
+ * confirms is kept.
+ *
+ * @param {{ invoices: any }} store
+ * @param {any} invoice
+ * @param {any} answer
+ * @param {{ now?: () => Date }} [options]
+ */
+async function keepAnswer(store, invoice, answer, { now = () => new Date() } = {}) {
+	const page = paymentPageState(answer);
 	const amount = paymentPageRequest(invoice, invoice.number)?.amountCents;
 	if (page.state !== 'paid' || !amount) return page;
 	const at = now();
@@ -100,6 +127,64 @@ export async function askPaymentPage(store, invoice, client, { now = () => new D
 		)
 	);
 	return page;
+}
+
+/**
+ * What the service has to be told about an invoice's page, after what other
+ * apps reported: nothing (null), that the invoice was paid another way
+ * (`paidElsewhere`), or that this no longer holds (`reopen`). Only the whole
+ * amount closes a page, and only a page these books had closed is opened
+ * again: books restored from an older backup may not know the payment yet.
+ *
+ * @param {any} invoice upgraded, with `cancelledBy` folded in
+ * @param {boolean} closed whether these books had the page closed
+ * @param {string} [day]
+ * @returns {PaymentPageStep | null}
+ */
+export function paymentPageStep(invoice, closed, day = today()) {
+	if (invoice?.state !== 'issued' || !invoice.paymentPage?.token) return null;
+	if (servicePaymentOf(invoice)) return null;
+	const payment = paymentOf(invoice, day);
+	if (!payment) return null;
+	if (payment.status === 'paid') return closed ? null : 'paidElsewhere';
+	return closed ? 'reopen' : null;
+}
+
+/**
+ * Take one such step at the service, and keep what came of it. A page that is
+ * not closed because bitcoin are there is asked about again later; `closed`
+ * says how it stands after this.
+ *
+ * @param {{ invoices: any, settings: any }} store
+ * @param {any} invoice issued, with `paymentPage`
+ * @param {Pick<import('./payout.js').PayoutClient, PaymentPageStep>} client of the service the page is at
+ * @param {PaymentPageStep} step
+ * @param {{ now?: () => Date }} [options]
+ * @returns {Promise<{ page: PaymentPageState, closed: boolean }>}
+ */
+export async function takePaymentPageStep(store, invoice, client, step, options = {}) {
+	const answer = await client[step](invoice.paymentPage.token);
+	const page = await keepAnswer(store, invoice, answer, options);
+	const closed = step === 'paidElsewhere' && page.state === 'cancelled';
+	const key = `${CLOSED_PAGE_PREFIX}${invoice.id}`;
+	if (closed || (await getSetting(store.settings, key))) {
+		const at = (options.now?.() ?? new Date()).toISOString();
+		await setSetting(store.settings, key, closed ? { at } : null);
+	}
+	return { page, closed };
+}
+
+/**
+ * The ids of the invoices whose pages these books had closed.
+ *
+ * @param {import('./store/repository.js').Collection} settings
+ * @returns {Promise<Record<string, true>>}
+ */
+export async function closedPages(settings) {
+	const records = await settings.list({
+		where: (r) => typeof r.key === 'string' && r.key.startsWith(CLOSED_PAGE_PREFIX) && r.value
+	});
+	return Object.fromEntries(records.map((r) => [r.key.slice(CLOSED_PAGE_PREFIX.length), true]));
 }
 
 /** Where anybody can look a transaction up. @param {string} id */

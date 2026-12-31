@@ -334,6 +334,32 @@ export function payoutClient({
 		},
 
 		/**
+		 * Close the payment page of an invoice that was paid another way, by
+		 * bank transfer say. The service closes no page bitcoin have arrived
+		 * for: the answer is the page's state as `status` gives it, whatever
+		 * came of it. A service from before this answers `NOT_FOUND`; it is not
+		 * asked to `cancel` instead, because its page would call the invoice
+		 * cancelled.
+		 *
+		 * @param {string} token
+		 */
+		async paidElsewhere(token) {
+			if (!TOKEN.test(token)) throw new PayoutError('TOKEN', 'not a payment token');
+			return call('POST', `/v1/payout/invoices/${token}/paid-elsewhere`);
+		},
+
+		/**
+		 * That payment was taken back: open the page again. Answers as
+		 * `paidElsewhere` does; a page a Storno closed stays closed.
+		 *
+		 * @param {string} token
+		 */
+		async reopen(token) {
+			if (!TOKEN.test(token)) throw new PayoutError('TOKEN', 'not a payment token');
+			return call('POST', `/v1/payout/invoices/${token}/reopen`);
+		},
+
+		/**
 		 * The payment page's state, as the service keeps it.
 		 *
 		 * @param {string} token

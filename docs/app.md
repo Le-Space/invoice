@@ -54,6 +54,16 @@ The service tells nobody that a page was paid, so the app asks (`GET /v1/payout/
 
 A bank transfer is told by Belege alone: once the booking is linked to the invoice there, it reports it with `record-payment`.
 
+### When it was paid another way
+
+An invoice paid by bank transfer must not be paid once more in Bitcoin. When the payments other apps reported come to the whole amount, the app has the page closed (`POST /v1/payout/invoices/<token>/paid-elsewhere`); the page then says that the invoice is settled and that nothing should be sent to the address any more. A part of the amount closes nothing.
+
+- **Recording the payment never waits for it.** When the service cannot be reached, the list says "Bezahlseite noch offen", the invoice says why and has a button, and the app tries again: every five minutes while it is open, and after the next unlocking.
+- **Bitcoin that are there already stay in view.** The service looks at the address first. With a payment on its way it leaves the page as it is, because Belege may have reported that very payment; with too little, its operator looks at it. The invoice shows the transactions either way. Bitcoin that come after the page was closed are told to the service's operator, as after a Storno.
+- **When Belege takes the payment back** (`paidOn: null`), the page opens again (`…/reopen`), unless Bitcoin have arrived meanwhile: then the operator decides. The app does this by itself only for a page these books had closed. Books restored from an older backup may not know the payment yet; there the invoice has a button.
+- **A service from before this** does not know the request. The page stays open, and the invoice says so. The app does not cancel instead: the page would call the invoice cancelled.
+- Which pages were closed is kept in the sealed settings (`payout/closed-page/<id>`). The invoice and its PDF stay as they were issued.
+
 ### Paying out on request
 
 What was paid in Bitcoin the service holds in euros. Its operator sets whether it sends them to the bank account it has on file by itself (after every payment, or once a day) or only when asked. Below the key, the box has two buttons for that:

@@ -6,7 +6,7 @@
 	import { formatDay } from '@le-space/invoice/document';
 	import { isEigenbeleg } from '@le-space/invoice/eigenbeleg';
 	import { t } from '#lib/i18n/index.js';
-	import { app, currentStore } from '#lib/session.svelte.js';
+	import { app, currentStore, pageStepOf } from '#lib/session.svelte.js';
 	import { createDraft } from '#lib/invoices.js';
 	import PaymentBadge from '#lib/PaymentBadge.svelte';
 
@@ -88,6 +88,11 @@
 								{#if invoice.number}
 									<span class="ml-1 text-xs text-faint">{stateLabel(invoice)}</span>
 									<PaymentBadge {invoice} />
+									{#if app.paymentPages[invoice.id]?.error && pageStepOf(invoice) === 'paidElsewhere'}
+										<span class="ml-1 text-xs text-danger" data-testid="payment-page-still-open"
+											>{t('invoice.app.list.pageStillOpen')}</span
+										>
+									{/if}
 								{/if}
 								{#if !invoice.number && invoice.proposal}
 									<span class="ml-1 text-xs text-data-800" data-testid="proposed"

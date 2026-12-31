@@ -584,6 +584,7 @@ export default {
 				paid: 'bezahlt',
 				paidOn: 'bezahlt am {date}',
 				paidInBitcoinOn: 'bezahlt am {date} in Bitcoin',
+				pageStillOpen: 'Bezahlseite noch offen',
 				partiallyPaid: 'teilweise bezahlt',
 				open: 'offen',
 				overdue: 'überfällig',
@@ -696,6 +697,17 @@ export default {
 					'Die Rechnung {number} ist schon in Bitcoin bezahlt. Die Erstattung geht in Euro per Überweisung hinaus.',
 				paymentPageClose: 'Bezahlseite schließen',
 				paymentPageClosed: 'Die Bezahlseite ist geschlossen.',
+				paymentPageElsewhere: {
+					closing: 'Schließe die Bezahlseite …',
+					closed:
+						'Die Rechnung ist anders bezahlt, darum ist ihre Bezahlseite geschlossen. Niemand zahlt dort aus Versehen ein zweites Mal.',
+					open: 'Die Rechnung ist bezahlt, aber ihre Bezahlseite ist noch offen: Dort könnte jemand ein zweites Mal zahlen.',
+					again: 'Die App versucht es von selbst wieder.',
+					bitcoinToo:
+						'Eine andere App hat die Rechnung schon als bezahlt gemeldet. Meist ist es dieselbe Zahlung; hat der Kunde wirklich zweimal bezahlt, steht ihm die zweite zu.',
+					shut: 'Die Bezahlseite ist geschlossen, weil die Rechnung als anders bezahlt gemeldet war. Die Rechnung ist aber offen.',
+					reopen: 'Bezahlseite wieder öffnen'
+				},
 				paymentPageAsk: 'Stand abrufen',
 				paymentPageAsking: 'Frage den Auszahlungsdienst …',
 				paymentPageStates: {
@@ -712,6 +724,8 @@ export default {
 						'Der Auszahlungsdienst kennt den Schlüssel dieser Bücher nicht; der Betreiber muss ihn erst freischalten.',
 					TAKEN:
 						'Der Auszahlungsdienst kennt diese Rechnungsnummer schon mit einem anderen Betrag.',
+					NOT_FOUND:
+						'Der Auszahlungsdienst kann das noch nicht; sein Betreiber muss ihn erst aktualisieren.',
 					other: 'Der Auszahlungsdienst hat abgelehnt ({code}).'
 				}
 			},

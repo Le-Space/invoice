@@ -54,6 +54,16 @@ Der Dienst meldet niemandem, dass eine Bezahlseite bezahlt ist; die App fragt ih
 
 Eine Überweisung meldet allein Belege: Sobald die Buchung dort mit der Rechnung verknüpft ist, kommt sie mit `record-payment`.
 
+### Wenn sie anders bezahlt wurde
+
+Eine überwiesene Rechnung soll niemand noch einmal in Bitcoin bezahlen. Ergeben die Zahlungen, die andere Apps gemeldet haben, den ganzen Betrag, lässt die App die Seite schließen (`POST /v1/payout/invoices/<Kennzeichen>/paid-elsewhere`); die Seite sagt dann, dass die Rechnung beglichen ist und nichts mehr an die Adresse gesendet werden soll. Eine Teilzahlung schließt nichts.
+
+- **Die Zahlung wird in jedem Fall eingetragen.** Ist der Dienst nicht erreichbar, steht in der Liste „Bezahlseite noch offen“, die Rechnung sagt, warum, und hat einen Knopf, und die App versucht es wieder: alle fünf Minuten, solange sie offen ist, und nach dem nächsten Entsperren.
+- **Bitcoin, die schon da sind, bleiben sichtbar.** Der Dienst sieht zuerst auf der Adresse nach. Ist eine Zahlung unterwegs, lässt er die Seite, wie sie ist, denn Belege kann genau diese Zahlung gemeldet haben; ist es zu wenig, sieht sein Betreiber es sich an. Die Rechnung zeigt in beiden Fällen die Transaktionen. Bitcoin, die nach dem Schließen kommen, erfährt der Betreiber des Dienstes, wie nach einer Storno.
+- **Nimmt Belege die Zahlung zurück** (`paidOn: null`), öffnet sich die Seite wieder (`…/reopen`), außer es sind inzwischen Bitcoin angekommen: Dann entscheidet der Betreiber. Von selbst tut die App das nur bei einer Seite, die diese Bücher haben schließen lassen. Aus einer älteren Sicherung wiederhergestellte Bücher kennen die Zahlung vielleicht noch nicht; dort hat die Rechnung einen Knopf.
+- **Ein älterer Dienst** kennt die Anfrage nicht. Die Seite bleibt offen, und die Rechnung sagt das. Die App storniert dort nicht stattdessen: Die Seite würde die Rechnung storniert nennen.
+- Welche Seiten geschlossen wurden, steht in den versiegelten Einstellungen (`payout/closed-page/<id>`). Die Rechnung und ihr PDF bleiben, wie sie ausgestellt wurden.
+
 ### Auszahlung auf Anforderung
 
 Was in Bitcoin bezahlt wurde, hält der Dienst in Euro. Sein Betreiber legt fest, ob er sie von selbst auf das bei ihm hinterlegte Bankkonto überweist (nach jeder Zahlung oder einmal am Tag) oder erst auf Anforderung. Unter dem Schlüssel hat der Kasten dafür zwei Knöpfe:
