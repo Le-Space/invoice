@@ -6,6 +6,9 @@ that section as its notes.
 
 ## [Unreleased]
 
+- **An issued invoice can be read in the app.** Its page shows the whole invoice as its PDF has it, as the preview of a draft does, with its number and the link to pay in Bitcoin. No download needed.
+- **An address typed in one line keeps its street in the e-invoice.** "Musterstraße 1, 12345 Musterstadt" was complete in the PDF, but the XML of an XRechnung or ZUGFeRD named only the post code, the city and the country, and nothing said so. The street is now read from it when the invoice is issued. Invoices issued before stay as they went out.
+
 ## [0.9.0] – 2026-12-30
 
 - **An AI agent on your own computer can propose an invoice.** `agent/` has a command-line tool, `invoice-agent`: paired once with six digits, it sends a proposal through the relay, end-to-end encrypted, and the app keeps it as a draft marked with who proposed it. You check and issue it as always. The tool holds no copy of the books, and asks for two rights only: to propose drafts, and to see what became of them. That way needs nothing new in the app ([docs/agent.md](docs/agent.md)).

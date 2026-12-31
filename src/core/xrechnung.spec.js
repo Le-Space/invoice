@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fixtures } from '../../scripts/xrechnung-fixtures.js';
+import { FIXTURE_ISSUER, fixtures } from '../../scripts/xrechnung-fixtures.js';
 import { computeTotals } from './money.js';
-import { emptyDraft } from './records.js';
+import { cancellationFor, emptyDraft, issue } from './records.js';
 import { hasXRechnung, unitCode, xrechnungFileName, xrechnungXml } from './xrechnung.js';
 
 const byName = Object.fromEntries(fixtures().map(({ name, invoice }) => [name, invoice]));
@@ -116,6 +116,40 @@ describe('an XRechnung', () => {
 			'KMT'
 		]);
 		expect(unitCode('Lizenz')).toBe('C62');
+	});
+
+	it('names the street of an address typed in one line, as it does in a letter’s', () => {
+		const inOneLine = xrechnungXml(byName['14-address-in-one-line']);
+		expect(texts(inOneLine, 'ram:LineOne')).toEqual(['Musterstraße 1', 'Kundenweg 7']);
+		expect(texts(inOneLine, 'ram:LineTwo')).toEqual([]);
+		expect(texts(xrechnungXml(byName['01-standard-19']), 'ram:LineOne')).toEqual([
+			'Musterstraße 1',
+			'Kundenweg 7'
+		]);
+	});
+
+	it('stays what it was for an invoice issued before the street was kept', () => {
+		const before = structuredClone(byName['14-address-in-one-line']);
+		delete before.issuer.streetLines;
+		delete before.customer.streetLines;
+		expect(texts(xrechnungXml(before), 'ram:LineOne')).toEqual([]);
+		// Where the address is written as in a letter, it makes no difference.
+		const letter = structuredClone(byName['01-standard-19']);
+		delete letter.issuer.streetLines;
+		delete letter.customer.streetLines;
+		expect(xrechnungXml(letter)).toBe(xrechnungXml(byName['01-standard-19']));
+	});
+
+	it('reads the street anew at issue, not from the invoice a draft was made of', () => {
+		const from = byName['14-address-in-one-line'];
+		const storno = issue(
+			{
+				...cancellationFor(from, { issueDate: '2026-10-21' }),
+				customer: { ...from.customer, address: 'Neuer Weg 2, 54321 Beispielstadt' }
+			},
+			{ number: '2026-00000-015', issuer: FIXTURE_ISSUER, issuedBy: 'did:key:z6MkExample' }
+		);
+		expect(texts(xrechnungXml(storno), 'ram:LineOne')).toEqual(['Musterstraße 1', 'Neuer Weg 2']);
 	});
 
 	it('exists only for an issued invoice that has what it needs', () => {

@@ -38,7 +38,7 @@ What is not here yet: sending by Peppol or to public portals.
    - an XRechnung with `get-xml`;
    - a ZUGFeRD invoice with `get-pdf`, as the hybrid PDF.
 
-**The address stays the free text the PDF prints.** Post code, city and country are kept beside it, and the check refuses a post code or city that the free text does not name. So the PDF and the XML cannot name two places.
+**The address stays the free text the PDF prints.** Post code, city and country are kept beside it, and the check refuses a post code or city that the free text does not name. So the PDF and the XML cannot name two places. The street is read from the free text when the invoice is issued, also from an address in one line (`Musterstraße 1, 12345 Musterstadt`), and kept with the invoice (`streetLines`), so its XML is the same at every download.
 
 **A period of service** ("Leistung von") goes out as a sentence in the note (BT-22), with its last day as the delivery date (BT-72): `@le-space/einvoice` does not write the billing period (BG-14) yet.
 

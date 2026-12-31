@@ -23,6 +23,8 @@ test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the f
 	await unfold(page, 'xrechnung');
 	await page.getByTestId('issuer-postcode').focus();
 	await expect(page.getByTestId('issuer-country')).toHaveValue('DE');
+	// Typed in one line after all: the XML names the street all the same.
+	await page.getByTestId('issuer-address').fill('Musterstraße 1, 12345 Musterstadt, Deutschland');
 	await page.getByTestId('issuer-contact').fill('Erika Mustermann');
 	await page.getByLabel('USt-IdNr.').fill('DE123456789');
 	await page.getByLabel('E-Mail').fill('rechnung@example.com');
@@ -56,6 +58,14 @@ test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the f
 	await page.getByTestId('issue').click();
 	await expect(page.getByTestId('issued-invoice')).toBeVisible();
 
+	// The whole invoice is there to read, without a download.
+	const view = page.getByTestId('issued-view').getByTestId('invoice-preview');
+	await expect(view).toContainText(/Rechnung Nr\. \d{4}-\d{5}-001/);
+	await expect(view).toContainText('Kundenweg 7');
+	await expect(view).toContainText('Beratung');
+	await expect(view.getByTestId('preview-due')).toContainText('1.130,50');
+	await expect(view.getByTestId('preview-draft-mark')).toHaveCount(0);
+
 	// One file: the XML is inside the PDF, not beside it.
 	await expect(page.getByTestId('download-xml')).toHaveCount(0);
 	await expect(page.getByTestId('download-pdf')).toHaveText('ZUGFeRD-PDF herunterladen');
@@ -69,6 +79,8 @@ test('a ZUGFeRD invoice: one PDF with the XML inside, and the Storno keeps the f
 	expect(xml).toContain('<ram:BuyerReference>Bestellung 4711</ram:BuyerReference>');
 	// 950,00 € + 19 % = 1.130,50 €
 	expect(xml).toContain('<ram:DuePayableAmount>1130.50</ram:DuePayableAmount>');
+	expect(xml).toContain('<ram:LineOne>Musterstraße 1</ram:LineOne>');
+	expect(xml).toContain('<ram:LineOne>Kundenweg 7</ram:LineOne>');
 
 	// The Storno keeps the customer's format.
 	await page.getByTestId('cancel-invoice').click();
