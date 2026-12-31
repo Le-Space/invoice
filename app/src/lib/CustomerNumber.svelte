@@ -75,12 +75,11 @@
 	<div
 		id="customer-number-hint"
 		class="mt-1 space-y-1 text-xs text-faint"
-		role="status"
 		data-testid="customer-number-hint"
 	>
 		{#if !fixed}
 			{#if taken}
-				<p class="text-data-800" data-testid="customer-number-taken">
+				<p class="text-data-800" role="status" data-testid="customer-number-taken">
 					{t('invoice.app.editor.customerNumberTaken', {
 						number: typed,
 						name: taken.customer.name || t('invoice.app.editor.customerNumberUnnamed')
