@@ -10,15 +10,18 @@ import { startFakePayout } from '../../e2e/fake-payout.js';
 import { alephAddressOf } from './aleph-signer.js';
 import { payoutClient } from './payout.js';
 import {
+	canMarkPaid,
 	closeCancelledPaymentPage,
 	createDraft,
 	draftCancellation,
 	draftPreview,
 	issueDraft,
+	markPaid,
 	paymentOf,
-	saveDraft,
 	sampleInvoice,
+	saveDraft,
 	saveSettings,
+	takeBackMark,
 	today,
 	updatePayments
 } from './invoices.js';
@@ -289,6 +292,61 @@ describe('the invoice actions', () => {
 		await expect(updatePayments(store, other.id, (p) => p)).rejects.toThrow(/issued invoices only/);
 		expect(paymentOf(other, '2026-09-10')).toBeNull();
 		expect(today(new Date(2026, 8, 28, 23, 30))).toBe('2026-09-28');
+	});
+
+	it('are marked as paid by hand, beside the invoice, and the mark is taken back', async () => {
+		const now = new Date('2026-12-20T12:00:00Z');
+		const day = today(now);
+		const draft = {
+			...(await createDraft(store, settings)),
+			customer: { name: 'Beispiel & Partner GmbH', address: 'Beispielweg 2\n54321 Beispielstadt' },
+			lines: [emptyLine({ description: 'Serverbetrieb', unitPrice: '10000' })]
+		};
+		await saveDraft(store, draft);
+		expect(canMarkPaid(draft, day)).toBe(false);
+		const invoices = await store.invoices.list();
+		const issued = await issueDraft(store, { draft, settings, did: DID, invoices });
+		expect(canMarkPaid(issued, day)).toBe(true);
+
+		// No day, no such day, or one that is still to come.
+		for (const bad of ['', '2026-02-30', '2026-12-21']) {
+			await expect(markPaid(store, issued, bad, { now })).rejects.toThrow(/up to today/);
+		}
+		const marked = await markPaid(store, issued, '2026-12-18', { now });
+		const { payments, ...rest } = marked;
+		expect(rest).toEqual(issued);
+		expect(payments).toEqual([
+			{
+				paidOn: '2026-12-18',
+				units: '10000',
+				reference: { system: 'by-hand', id: 'paid' },
+				recordedAt: now.toISOString()
+			}
+		]);
+		expect(paymentOf(marked, day)).toMatchObject({ status: 'paid', paidOn: '2026-12-18' });
+		expect(canMarkPaid(marked, day)).toBe(false);
+		await expect(markPaid(store, marked, '2026-12-19', { now })).rejects.toThrow(/still open/);
+
+		// Belege reports the same transfer: once. Taking the mark back leaves it.
+		const both = await updatePayments(store, issued.id, (all) => [
+			...all,
+			{ paidOn: '2026-12-18', units: '10000', reference: { system: 'belege', id: 'A' } }
+		]);
+		expect(paymentOf(both, day)).toMatchObject({ status: 'paid', paid: 10000n });
+		const back = await takeBackMark(store, issued.id);
+		expect(back.payments.map((/** @type {any} */ p) => p.reference.system)).toEqual(['belege']);
+
+		// Nothing to mark: cancelled, a Storno, an Eigenbeleg, paid when it was issued.
+		const open = /** @type {any} */ ({ ...issued, payments: [] });
+		for (const other of [
+			{ ...open, cancelledBy: 'X' },
+			{ ...open, cancels: 'X' },
+			{ ...open, kind: 'eigenbeleg' },
+			{ ...open, paidOn: open.issueDate, paidVia: 'Überweisung' }
+		]) {
+			expect(canMarkPaid(other, day)).toBe(false);
+			await expect(markPaid(store, other, '2026-12-18', { now })).rejects.toThrow(/still open/);
+		}
 	});
 
 	it('keep the settings under one key', async () => {

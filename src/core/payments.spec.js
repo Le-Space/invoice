@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	BY_HAND,
 	PAYOUT_SERVICE,
 	applyPayment,
 	decimalToUnits,
 	dueOn,
+	fromHand,
 	isDay,
 	paidUnits,
 	paymentState,
@@ -134,5 +136,45 @@ describe('payments on an issued invoice', () => {
 		expect(paidUnits(more)).toBe(11950n);
 		expect(toldTwice([])).toBe(false);
 		expect(toldTwice([{ paidOn: '2026-09-09', units: '1', reference: ref('A') }])).toBe(false);
+	});
+
+	it('count an entry made by hand once beside what the others tell', () => {
+		// A part reported, and then the person marks the invoice as paid.
+		const part = applyPayment([], { paidOn: '2026-09-05', units: '5000', reference: ref('A') });
+		const marked = applyPayment(part, {
+			paidOn: '2026-09-08',
+			units: '11900',
+			reference: BY_HAND,
+			recordedAt: '2026-09-09T10:00:00.000Z'
+		});
+		expect(marked.map(fromHand)).toEqual([false, true]);
+		expect(paidUnits(marked)).toBe(11900n);
+		expect(toldTwice(marked)).toBe(true);
+		const invoice = { issueDate: '2026-09-01', paymentTermsDays: 14, payments: marked };
+		expect(paymentStatus(invoice, '11900', '2026-10-01')).toEqual({
+			status: 'paid',
+			paidOn: '2026-09-08'
+		});
+
+		// The rest is reported too, and the payment page was paid as well: three
+		// sources, and still the largest counts.
+		const all = [
+			{ paidOn: '2026-09-08', units: '6900', reference: ref('B') },
+			{
+				paidOn: '2026-09-09',
+				units: '11900',
+				reference: { system: PAYOUT_SERVICE, id: 'ab'.repeat(32) }
+			}
+		].reduce(applyPayment, marked);
+		expect(all).toHaveLength(4);
+		expect(paidUnits(all)).toBe(11900n);
+
+		// One entry: a second one replaces it, and taking it back leaves the others.
+		const moved = applyPayment(all, { paidOn: '2026-09-07', units: '11900', reference: BY_HAND });
+		expect(moved.filter(fromHand)).toEqual([
+			{ paidOn: '2026-09-07', units: '11900', reference: { system: 'by-hand', id: 'paid' } }
+		]);
+		expect(applyPayment(marked, { paidOn: null, reference: BY_HAND })).toEqual(part);
+		expect(toldTwice([moved.find(fromHand)])).toBe(false);
 	});
 });

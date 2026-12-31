@@ -52,7 +52,13 @@ import {
 } from './backup.js';
 import { normaliseInvoiceSettings } from '@le-space/invoice/settings';
 import { PayoutError, payoutClient } from './payout.js';
-import { askPaymentPage, isAwaitingPaymentPage } from './payment-page.js';
+import {
+	askPaymentPage,
+	closedPages,
+	isAwaitingPaymentPage,
+	paymentPageStep,
+	takePaymentPageStep
+} from './payment-page.js';
 import { foldCancellations, upgradeInvoice } from '@le-space/invoice/records';
 import { t } from './i18n/index.js';
 import { agentPlaceOf, parseAgentLine } from '@le-space/invoice/agent-link';
@@ -84,6 +90,12 @@ export const app = $state({
 	 * }>}
 	 */
 	paymentPages: {},
+	/**
+	 * The invoices whose payment pages these books had closed, by id: another
+	 * app reported that they were paid (payment-page.js).
+	 * @type {Record<string, true>}
+	 */
+	closedPages: {},
 	/**
 	 * The passkeys that open these books: one per slot in the vault, labelled
 	 * from what this browser keeps. `current` unlocked this session; `kid` is
@@ -545,6 +557,8 @@ export async function checkPaymentPage(id) {
 		const code = error instanceof PayoutError ? error.code : 'UNREACHABLE';
 		if (session === asked) app.paymentPages[id] = { asking: false, error: code, page };
 	}
+	// A payment reported while it was being asked waited for this.
+	if (session === asked) settlePaymentPages();
 }
 
 /**
@@ -564,6 +578,109 @@ async function checkPaymentPages() {
 		await checkPaymentPage(id);
 		if (app.paymentPages[id]?.error === 'UNREACHABLE') away.push(paymentPage.service);
 	}
+}
+
+/** How long a page the service could not close waits until the app asks again by itself. */
+const PAGE_RETRY_MS = 5 * 60_000;
+/**
+ * The steps that were taken and did not get there, as `<invoice id>:<step>`:
+ * they wait for the timer, the button or the next unlocking, not for the next
+ * change of the books.
+ * @type {Record<string, true>}
+ */
+let stepsWaiting = {};
+/** @type {ReturnType<typeof setTimeout> | null} */
+let pageRetry = null;
+/** The session whose pages are being gone through. @type {Session | null} */
+let takingSteps = null;
+
+/** What the service has to be told about this invoice's page, or null. @param {any} invoice */
+export const pageStepOf = (invoice) =>
+	paymentPageStep(invoice, Boolean(app.closedPages[invoice?.id]));
+
+/**
+ * Tell the payout service that an invoice was paid another way, so that its
+ * page closes, or that it was not after all. Never throws, like
+ * `checkPaymentPage`; the invoice and its payments stay as they are.
+ *
+ * @param {string} id
+ * @param {import('./payment-page.js').PaymentPageStep | null} [step] what the books call for, unless given
+ */
+export async function settlePaymentPage(id, step) {
+	const asked = session;
+	const invoice = app.invoices.find((i) => i.id === id);
+	const next = step ?? pageStepOf(invoice);
+	if (!asked || !invoice?.paymentPage || !next || app.paymentPages[id]?.asking) return;
+	const waiting = `${id}:${next}`;
+	stepsWaiting[waiting] = true;
+	const client = payoutClientFor(invoice.paymentPage.service);
+	if (!client) return;
+	const page = app.paymentPages[id]?.page ?? null;
+	app.paymentPages[id] = { asking: true, error: null, page };
+	try {
+		const done = await takePaymentPageStep(asked.store, $state.snapshot(invoice), client, next);
+		if (session !== asked) return;
+		app.paymentPages[id] = { asking: false, error: null, page: done.page };
+		if (done.closed) app.closedPages[id] = true;
+		else delete app.closedPages[id];
+		if (done.closed || next === 'reopen') delete stepsWaiting[waiting];
+		else retryPagesLater();
+	} catch (error) {
+		if (session !== asked) return;
+		const code = error instanceof PayoutError ? error.code : 'UNREACHABLE';
+		app.paymentPages[id] = { asking: false, error: code, page };
+		retryPagesLater();
+	}
+}
+
+/**
+ * Every page the books say should be closed or open again, one after the
+ * other. A service that is away, or too old to know the step, is not asked
+ * about the rest.
+ */
+async function settlePaymentPages() {
+	const asked = session;
+	if (!asked || takingSteps === asked) return;
+	takingSteps = asked;
+	/** @type {Record<string, string>} service → why it is not asked again */
+	const away = {};
+	try {
+		for (;;) {
+			const invoice = app.invoices.find((i) => {
+				const step = pageStepOf(i);
+				return step && !stepsWaiting[`${i.id}:${step}`] && !app.paymentPages[i.id]?.asking;
+			});
+			if (!invoice || session !== asked) break;
+			const { id, paymentPage } = invoice;
+			const why = away[paymentPage.service];
+			if (why) {
+				stepsWaiting[`${id}:${pageStepOf(invoice)}`] = true;
+				app.paymentPages[id] = {
+					asking: false,
+					error: why,
+					page: app.paymentPages[id]?.page ?? null
+				};
+				continue;
+			}
+			await settlePaymentPage(id);
+			const error = app.paymentPages[id]?.error;
+			if (error === 'UNREACHABLE' || error === 'NOT_FOUND') away[paymentPage.service] = error;
+		}
+	} finally {
+		if (takingSteps === asked) takingSteps = null;
+	}
+}
+
+/** Try what did not get there again in a while, as long as these books are open. */
+function retryPagesLater() {
+	if (pageRetry) return;
+	const asked = session;
+	pageRetry = setTimeout(() => {
+		pageRetry = null;
+		if (session !== asked) return;
+		stepsWaiting = {};
+		settlePaymentPages();
+	}, PAGE_RETRY_MS);
 }
 
 /**
@@ -804,11 +921,13 @@ export async function backUpNow() {
 
 export async function refresh() {
 	if (!session || !app.did) return;
-	const [invoices, customers, stored] = await Promise.all([
+	const [invoices, customers, stored, closed] = await Promise.all([
 		session.store.invoices.list(),
 		session.store.customers.list(),
-		getSetting(session.store.settings, SETTINGS_KEY)
+		getSetting(session.store.settings, SETTINGS_KEY),
+		closedPages(session.store.settings)
 	]);
+	app.closedPages = closed;
 	app.invoices = foldCancellations(
 		invoices.map((invoice) => /** @type {any} */ (upgradeInvoice(invoice)))
 	);
@@ -824,7 +943,9 @@ function scheduleRefresh() {
 	if (pending) return;
 	pending = setTimeout(() => {
 		pending = null;
-		refresh();
+		// A payment reported or entered by hand may be what changed. Not awaited by
+		// anybody: recording it is done, whatever the payout service does.
+		refresh().then(settlePaymentPages);
 	}, 50);
 }
 
@@ -836,6 +957,7 @@ async function unlockWith(credential) {
 	session = await startSession(credential);
 	app.did = session.did;
 	app.paymentPages = {};
+	stepsWaiting = {};
 	// The passkey that unlocked is the one the button uses next time.
 	makeDefaultPasskey(session.credentialId);
 	await refreshKeys();
@@ -844,7 +966,7 @@ async function unlockWith(credential) {
 	installE2EHooks();
 	// Not awaited: the books are open, whatever the relay does.
 	startUcepIfPaired();
-	checkPaymentPages();
+	settlePaymentPages().then(checkPaymentPages);
 }
 
 /** Refresh the pages when the books change — again after a restore reopened the store. */
@@ -1028,6 +1150,8 @@ export async function lock() {
 	session = null;
 	ucep = null;
 	agentLink = null;
+	if (pageRetry) clearTimeout(pageRetry);
+	pageRetry = null;
 	app.agent = { place: null, grants: [], status: 'off', needsLine: false, error: null };
 	app.ucep = {
 		status: 'off',
@@ -1062,6 +1186,7 @@ export async function lock() {
 	app.status = 'locked';
 	app.did = null;
 	app.invoices = [];
+	app.closedPages = {};
 	app.customers = [];
 	app.settings = null;
 	app.keys = [];

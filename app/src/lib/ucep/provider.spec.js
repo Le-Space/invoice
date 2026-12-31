@@ -761,14 +761,21 @@ describe('issued invoices and their payments (0.2.0, VAT since 0.3.0)', () => {
 				paidOn: '2026-02-30'
 			})
 		).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS', message: /^paidOn/ });
-		// The payout service's own name: only the app writes what the service told it.
-		await expect(
-			books.call(providerId, 'invoice', 'record-payment', {
-				...payment,
-				documentId: ids.second,
-				reference: { system: 'payout-service', id: 'A' }
-			})
-		).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS', message: /^reference\.system/ });
+		// The payout service's own name, and that of the entry made by hand: only
+		// the app writes these, and only the app takes them back.
+		for (const change of [
+			{ reference: { system: 'payout-service', id: 'A' } },
+			{ reference: { system: 'by-hand', id: 'paid' } },
+			{ reference: { system: ' by-hand ', id: 'paid' }, paidOn: null }
+		]) {
+			await expect(
+				books.call(providerId, 'invoice', 'record-payment', {
+					...payment,
+					documentId: ids.second,
+					...change
+				})
+			).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS', message: /^reference\.system/ });
+		}
 
 		// Cancelled, a Storno, a draft, an Eigenbeleg, unknown: one and the same answer.
 		/** @type {string[]} */

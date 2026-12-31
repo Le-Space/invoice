@@ -11,7 +11,14 @@ import {
 	requiredNoteCode,
 	upgradeInvoice
 } from '@le-space/invoice/records';
-import { paidUnits, paymentStatus, settledPayments } from '@le-space/invoice/payments';
+import {
+	BY_HAND,
+	applyPayment,
+	isDay,
+	paidUnits,
+	paymentStatus,
+	settledPayments
+} from '@le-space/invoice/payments';
 import { defaultTemplate, withNetworkNotice } from '@le-space/invoice/template';
 import { CLASSIC, invoiceLanguage, layoutChoice } from '@le-space/invoice/presentation';
 import { nextNumberFor } from '@le-space/invoice/settings';
@@ -73,10 +80,11 @@ export async function saveDraft(store, draft) {
 }
 
 /**
- * Keep the payments another app reported for an issued invoice (UCEP
- * `record-payment`). The one write an issued invoice takes after issuing, and
- * it writes nothing but `payments`: every other field stays as it was issued.
- * A draft, an Eigenbeleg or an unknown id is refused.
+ * Keep the payments of an issued invoice: what another app reported (UCEP
+ * `record-payment`), the payout service confirmed, or a person entered. The one
+ * write an issued invoice takes after issuing, and it writes nothing but
+ * `payments`: every other field stays as it was issued. A draft, an Eigenbeleg
+ * or an unknown id is refused.
  *
  * One at a time, whoever writes: a paired app and the payout service's answer
  * can come together, and each reads the payments before it writes them back.
@@ -133,6 +141,57 @@ export function paymentOf(invoice, today) {
 		total,
 		paid: paidUnits(settledPayments(invoice))
 	};
+}
+
+/**
+ * Whether a person can mark an invoice as paid: it is issued, somebody owes
+ * something on it, and nothing says yet that it is paid.
+ *
+ * @param {any} invoice upgraded, with `cancelledBy` folded in
+ * @param {string} [day]
+ */
+export function canMarkPaid(invoice, day = today()) {
+	const payment = paymentOf(invoice, day);
+	return payment !== null && payment.status !== 'paid';
+}
+
+/**
+ * Mark an invoice as paid by hand, all of it, on the day the money came. Kept
+ * beside the invoice like a payment another app reported, and not added to one
+ * (`paidUnits`): Belege may report the same transfer later.
+ *
+ * @param {{ invoices: Collection }} store
+ * @param {any} invoice upgraded, with `cancelledBy` folded in
+ * @param {string} paidOn YYYY-MM-DD, not in the future
+ * @param {{ now?: Date }} [options]
+ */
+export async function markPaid(store, invoice, paidOn, { now = new Date() } = {}) {
+	const day = today(now);
+	if (!isDay(paidOn) || paidOn > day) throw new Error('The day paid is a day up to today.');
+	const payment = paymentOf(invoice, day);
+	if (!payment || payment.status === 'paid') {
+		throw new Error('Only an invoice that is still open is marked as paid.');
+	}
+	return updatePayments(store, invoice.id, (payments) =>
+		applyPayment(payments, {
+			paidOn,
+			units: String(payment.total),
+			reference: BY_HAND,
+			recordedAt: now.toISOString()
+		})
+	);
+}
+
+/**
+ * Take the entry made by hand back; what others told of stays.
+ *
+ * @param {{ invoices: Collection }} store
+ * @param {string} id
+ */
+export function takeBackMark(store, id) {
+	return updatePayments(store, id, (payments) =>
+		applyPayment(payments, { paidOn: null, reference: BY_HAND })
+	);
 }
 
 /** Today as YYYY-MM-DD, in the local time zone. */

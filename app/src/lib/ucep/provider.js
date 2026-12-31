@@ -36,11 +36,12 @@ import { hasZugferd } from '@le-space/invoice/facturx';
 import { invoicePdfBytes } from '@le-space/invoice/pdf';
 import { hasXRechnung, xrechnungXml } from '@le-space/invoice/xrechnung';
 import {
+	BY_HAND,
+	PAYOUT_SERVICE,
 	applyPayment,
 	decimalToUnits,
 	dueOn,
 	isDay,
-	PAYOUT_SERVICE,
 	paidUnits,
 	paymentState,
 	settledPayments,
@@ -648,8 +649,11 @@ export function invoiceCommands({ store, settings, t, now = () => new Date(), gr
 					if (!system || !refId || system.length > 64 || refId.length > 128) {
 						throw invalid('reference');
 					}
-					// What the payout service confirmed is the app's own to write.
-					if (system === PAYOUT_SERVICE) throw invalid('reference.system', 'reserved');
+					// What the payout service confirmed, and what a person entered by hand,
+					// is the app's own to write.
+					if (system === PAYOUT_SERVICE || system === BY_HAND.system) {
+						throw invalid('reference.system', 'reserved');
+					}
 					if (paidOn !== null && !isDay(paidOn)) throw invalid('paidOn');
 
 					/** @type {string | null} */

@@ -49,10 +49,29 @@ Der Dienst meldet niemandem, dass eine Bezahlseite bezahlt ist; die App fragt ih
 
 - **Eine Zahlung, die unterwegs ist**, zeigt die Rechnung mit ihrer Transaktion. Als bezahlt gilt erst, was der Dienst bezahlt nennt.
 - **Eine bezahlte Seite** steht neben der Rechnung wie eine Zahlung, die eine andere App gemeldet hat: Betrag, Tag und Transaktionen (`app/src/lib/payment-page.js`). Die Liste sagt „bezahlt am … in Bitcoin“, die Rechnung verlinkt jede Transaktion zu einem öffentlichen Block-Explorer, `mempool.space`. Die App selbst fragt den Explorer nie.
-- **Dasselbe Geld zählt einmal.** Auch Belege kann die Zahlung mit `record-payment` melden, aus der Wallet oder aus den Euro, die später ankommen. Keine Meldung nennt die andere, darum zählt die App sie nicht zusammen: Der höhere Betrag gilt, und die Rechnung sagt, dass es zwei Meldungen gibt (`paidUnits` in `src/core/payments.js`).
+- **Dasselbe Geld zählt einmal.** Auch Belege kann die Zahlung mit `record-payment` melden, aus der Wallet oder aus den Euro, die später ankommen, und sie lässt sich von Hand eintragen. Keine dieser Quellen nennt die andere, darum zählt die App sie nicht zusammen: Der höchste Betrag gilt, und die Rechnung sagt, dass es mehrere Quellen gibt (`paidUnits` in `src/core/payments.js`).
 - **Zu einer stornierten Rechnung** fragt die App nur, wenn sie geöffnet wird. War ihre Seite bezahlt, gibt es nichts mehr zu schließen, und sie sagt, dass die Erstattung in Euro hinausgeht.
 
-Eine Überweisung meldet allein Belege: Sobald die Buchung dort mit der Rechnung verknüpft ist, kommt sie mit `record-payment`.
+Eine Überweisung meldet Belege: Sobald die Buchung dort mit der Rechnung verknüpft ist, kommt sie mit `record-payment`. Ohne Belege, oder bevor es davon weiß, trägst du sie von Hand ein.
+
+### Eine Rechnung von Hand als bezahlt markieren
+
+Eine ausgestellte Rechnung, die nicht bezahlt ist, hat einen Knopf **„Als bezahlt markieren“**. Er fragt nach dem Tag, an dem das Geld kam, spätestens heute, und trägt den ganzen Betrag ein: Für Teilzahlungen gibt es Belege. Eine stornierte Rechnung, eine Storno und eine Rechnung, die beim Ausstellen schon bezahlt war, haben den Knopf nicht.
+
+- **Der Eintrag liegt neben der Rechnung**, wie eine Zahlung, die eine andere App gemeldet hat (`BY_HAND` in `src/core/payments.js`). Die Rechnung und ihr PDF bleiben, wie sie ausgestellt wurden.
+- **„Zurücknehmen“** neben dem Eintrag entfernt ihn. Was Belege oder der Auszahlungsdienst gemeldet haben, bleibt.
+- **Meldet Belege dieselbe Überweisung später**, zählt sie einmal. Keine gekoppelte App kann unter dem Namen des Eintrags von Hand melden, also kann ihn auch keine ändern oder entfernen.
+- **`list-issued` nennt ihn den gekoppelten Apps** als Zahlung mit dem Referenzsystem `by-hand`. Belege verknüpft die Buchung trotzdem.
+
+### Wenn sie anders bezahlt wurde
+
+Eine überwiesene Rechnung soll niemand noch einmal in Bitcoin bezahlen. Ergeben die Zahlungen, die andere Apps gemeldet haben, den ganzen Betrag, oder ist die Rechnung von Hand als bezahlt markiert, lässt die App die Seite schließen (`POST /v1/payout/invoices/<Kennzeichen>/paid-elsewhere`); die Seite sagt dann, dass die Rechnung beglichen ist und nichts mehr an die Adresse gesendet werden soll. Eine Teilzahlung schließt nichts.
+
+- **Die Zahlung wird in jedem Fall eingetragen.** Ist der Dienst nicht erreichbar, steht in der Liste „Bezahlseite noch offen“, die Rechnung sagt, warum, und hat einen Knopf, und die App versucht es wieder: alle fünf Minuten, solange sie offen ist, und nach dem nächsten Entsperren.
+- **Bitcoin, die schon da sind, bleiben sichtbar.** Der Dienst sieht zuerst auf der Adresse nach. Ist eine Zahlung unterwegs, lässt er die Seite, wie sie ist, denn genau diese Zahlung kann die gemeldete oder eingetragene sein; ist es zu wenig, sieht sein Betreiber es sich an. Die Rechnung zeigt in beiden Fällen die Transaktionen. Bitcoin, die nach dem Schließen kommen, erfährt der Betreiber des Dienstes, wie nach einer Storno.
+- **Wird die Zahlung zurückgenommen**, von Belege (`paidOn: null`) oder von Hand, öffnet sich die Seite wieder (`…/reopen`), außer es sind inzwischen Bitcoin angekommen: Dann entscheidet der Betreiber. Von selbst tut die App das nur bei einer Seite, die diese Bücher haben schließen lassen. Aus einer älteren Sicherung wiederhergestellte Bücher kennen die Zahlung vielleicht noch nicht; dort hat die Rechnung einen Knopf.
+- **Ein älterer Dienst** kennt die Anfrage nicht. Die Seite bleibt offen, und die Rechnung sagt das. Die App storniert dort nicht stattdessen: Die Seite würde die Rechnung storniert nennen.
+- Welche Seiten geschlossen wurden, steht in den versiegelten Einstellungen (`payout/closed-page/<id>`). Die Rechnung und ihr PDF bleiben, wie sie ausgestellt wurden.
 
 ### Auszahlung auf Anforderung
 
