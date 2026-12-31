@@ -41,7 +41,18 @@ Mit **„Auch in Bitcoin zahlbar“** (Einstellungen → Zahlung in Bitcoin) kan
 - **Ist der Dienst nicht erreichbar oder lehnt er ab**, wird ohne Link ausgestellt, und die Seite sagt, warum. Die Überweisung funktioniert immer.
 - **Eine Storno** einer Rechnung mit Link schließt ihre Bezahlseite, bei dem Dienst, bei dem die Rechnung angemeldet wurde. War sie schon bezahlt, sagt die Seite, dass die Erstattung in Euro hinausgeht; war der Dienst nicht da, hat die stornierte Rechnung einen Knopf, um sie später zu schließen.
 
-Jede Anfrage ist unterschrieben wie die Anfragen der Apps an credits: EIP-191 `personal_sign` über `ls-credits/v1`, Methode, Pfad, Produkt `payout`, Adresse und Zeit in Sekunden, mit dem secp256k1-Schlüssel der Bücher aus dem Tresor (dem, der auch eine Sicherung unterschreibt). Die Einstellungen zeigen seine Adresse; der Betreiber des Dienstes schaltet sie frei. Die Unterschrift deckt den Inhalt nicht, und der Dienst nimmt je Adresse und Sekunde nur eine Unterschrift; die App schickt deshalb nie zwei Anfragen in derselben Sekunde (`app/src/lib/payout.js`). Zahlungen kommen wie bisher: Belege sieht die Bitcoin-Zahlung und meldet sie mit `record-payment`.
+Jede Anfrage ist unterschrieben wie die Anfragen der Apps an credits: EIP-191 `personal_sign` über `ls-credits/v1`, Methode, Pfad, Produkt `payout`, Adresse und Zeit in Sekunden, mit dem secp256k1-Schlüssel der Bücher aus dem Tresor (dem, der auch eine Sicherung unterschreibt). Die Einstellungen zeigen seine Adresse; der Betreiber des Dienstes schaltet sie frei. Die Unterschrift deckt den Inhalt nicht, und der Dienst nimmt je Adresse und Sekunde nur eine Unterschrift; die App schickt deshalb nie zwei Anfragen in derselben Sekunde (`app/src/lib/payout.js`).
+
+### Ob bezahlt wurde
+
+Der Dienst meldet niemandem, dass eine Bezahlseite bezahlt ist; die App fragt ihn (`GET /v1/payout/invoices/<Kennzeichen>`, unterschrieben wie die anderen): nach dem Entsperren nacheinander zu jeder ausgestellten Rechnung mit Link, die nicht bezahlt ist, und wenn eine solche Rechnung geöffnet oder **„Stand abrufen“** gedrückt wird. Die Anfrage nennt das Kennzeichen und sonst nichts.
+
+- **Eine Zahlung, die unterwegs ist**, zeigt die Rechnung mit ihrer Transaktion. Als bezahlt gilt erst, was der Dienst bezahlt nennt.
+- **Eine bezahlte Seite** steht neben der Rechnung wie eine Zahlung, die eine andere App gemeldet hat: Betrag, Tag und Transaktionen (`app/src/lib/payment-page.js`). Die Liste sagt „bezahlt am … in Bitcoin“, die Rechnung verlinkt jede Transaktion zu einem öffentlichen Block-Explorer, `mempool.space`. Die App selbst fragt den Explorer nie.
+- **Dasselbe Geld zählt einmal.** Auch Belege kann die Zahlung mit `record-payment` melden, aus der Wallet oder aus den Euro, die später ankommen. Keine Meldung nennt die andere, darum zählt die App sie nicht zusammen: Der höhere Betrag gilt, und die Rechnung sagt, dass es zwei Meldungen gibt (`paidUnits` in `src/core/payments.js`).
+- **Zu einer stornierten Rechnung** fragt die App nur, wenn sie geöffnet wird. War ihre Seite bezahlt, gibt es nichts mehr zu schließen, und sie sagt, dass die Erstattung in Euro hinausgeht.
+
+Eine Überweisung meldet allein Belege: Sobald die Buchung dort mit der Rechnung verknüpft ist, kommt sie mit `record-payment`.
 
 ### Auszahlung auf Anforderung
 

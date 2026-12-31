@@ -583,6 +583,7 @@ export default {
 				cancelled: 'Storniert',
 				paid: 'bezahlt',
 				paidOn: 'bezahlt am {date}',
+				paidInBitcoinOn: 'bezahlt am {date} in Bitcoin',
 				partiallyPaid: 'teilweise bezahlt',
 				open: 'offen',
 				overdue: 'überfällig',
@@ -678,6 +679,10 @@ export default {
 				paymentsHeading: 'Gemeldete Zahlungen',
 				paymentLine: '{amount} am {date}',
 				reportedBy: 'gemeldet von {app} am {date}',
+				reportedByPayout: 'in Bitcoin, bestätigt vom Auszahlungsdienst',
+				toldTwice:
+					'Der Auszahlungsdienst und eine andere App melden je eine Zahlung. Meist ist es dieselbe, darum zählt nur der höhere Betrag. Hat der Kunde wirklich zweimal bezahlt, steht ihm die zweite Zahlung zu.',
+				transaction: 'Transaktion {id}',
 				paidSum: 'Bezahlt',
 				openSum: 'Offen',
 				dueOn: 'Fällig am',
@@ -691,6 +696,16 @@ export default {
 					'Die Rechnung {number} ist schon in Bitcoin bezahlt. Die Erstattung geht in Euro per Überweisung hinaus.',
 				paymentPageClose: 'Bezahlseite schließen',
 				paymentPageClosed: 'Die Bezahlseite ist geschlossen.',
+				paymentPageAsk: 'Stand abrufen',
+				paymentPageAsking: 'Frage den Auszahlungsdienst …',
+				paymentPageStates: {
+					open: 'Hier ist noch nichts eingegangen.',
+					seen: 'Eine Zahlung ist unterwegs, aber noch nicht bestätigt.',
+					review:
+						'Es ist etwas eingegangen, das nicht zur Rechnung passt. Der Betreiber des Auszahlungsdienstes sieht es sich an.',
+					paid: 'Bezahlt am {date}.',
+					refund: 'Die Rechnung ist storniert; eine Erstattung geht in Euro per Überweisung hinaus.'
+				},
 				payoutReasons: {
 					UNREACHABLE: 'Der Auszahlungsdienst war nicht erreichbar.',
 					NOT_ISSUER:
@@ -748,7 +763,7 @@ export default {
 				invalidAddress: 'Keine gültige Adresse für dieses Netzwerk',
 				payout: 'Zahlung in Bitcoin',
 				payoutHint:
-					'Eine Euro-Rechnung kann zusätzlich in Bitcoin bezahlt werden. Beim Ausstellen meldet die App sie beim Auszahlungsdienst an – nur Nummer, Betrag, Fälligkeit und ein zufälliges Kennzeichen, keine Namen, keine Anschrift, keine Positionen. Das PDF bekommt dann einen Link und einen QR-Code zu einer Bezahlseite. Die Überweisung bleibt immer möglich; ist der Dienst nicht erreichbar, wird ohne Link ausgestellt.',
+					'Eine Euro-Rechnung kann zusätzlich in Bitcoin bezahlt werden. Beim Ausstellen meldet die App sie beim Auszahlungsdienst an – nur Nummer, Betrag, Fälligkeit und ein zufälliges Kennzeichen, keine Namen, keine Anschrift, keine Positionen. Das PDF bekommt dann einen Link und einen QR-Code zu einer Bezahlseite. Die Überweisung bleibt immer möglich; ist der Dienst nicht erreichbar, wird ohne Link ausgestellt. Ob eine Rechnung mit Link bezahlt ist, fragt die App dort nach dem Entsperren und wenn du die Rechnung öffnest.',
 				payoutBitcoin: 'Auch in Bitcoin zahlbar',
 				payoutOrigin: 'Adresse des Auszahlungsdienstes',
 				payoutOriginInvalid: 'Keine gültige Adresse (https://…)',

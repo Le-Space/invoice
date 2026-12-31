@@ -78,11 +78,24 @@ export async function saveDraft(store, draft) {
  * it writes nothing but `payments`: every other field stays as it was issued.
  * A draft, an Eigenbeleg or an unknown id is refused.
  *
+ * One at a time, whoever writes: a paired app and the payout service's answer
+ * can come together, and each reads the payments before it writes them back.
+ *
  * @param {{ invoices: Collection }} store
  * @param {string} id
  * @param {(payments: any[]) => any[]} change the payments so far → the payments now
  */
-export async function updatePayments(store, id, change) {
+export function updatePayments(store, id, change) {
+	const written = writingPayments.then(() => writePayments(store, id, change));
+	writingPayments = written.catch(() => {});
+	return written;
+}
+
+/** @type {Promise<unknown>} */
+let writingPayments = Promise.resolve();
+
+/** @param {{ invoices: Collection }} store @param {string} id @param {(payments: any[]) => any[]} change */
+async function writePayments(store, id, change) {
 	const stored = await store.invoices.get(id);
 	if (!stored || stored.deleted || stored.state !== 'issued' || stored.kind === 'eigenbeleg') {
 		throw new Error('Payments are kept for issued invoices only.');

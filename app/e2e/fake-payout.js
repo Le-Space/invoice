@@ -9,7 +9,8 @@
 //   POST /v1/payout/invoices                { token, number, amountCents, dueDate, currency }
 //       → 201 { token, url, address, state }; the same number with the same
 //       amount again → 200 with the page it has; other data → 409 TAKEN
-//   GET  /v1/payout/invoices/<token>        its state
+//   GET  /v1/payout/invoices/<token>        its state, and the payments seen
+//       → 200 { …, settledAt, verdict, quote, payments: [{ txid, vout, sats, confirmations }] }
 //   POST /v1/payout/invoices/<token>/cancel → 200 (`cancelled`), 409 PAID once paid
 //   GET  /zahlen/<token>                    a page, for a link that is followed
 //   GET  /v1/payout/withdrawals             what waits to be paid out, what is on its way
@@ -22,8 +23,8 @@
 // a key that registers invoices is refused there as NOT_OPERATOR.
 //
 // For the specs: `allow(address)` does what PAYOUT_ISSUER_ADDRESSES does and
-// `permit(address)` what PAYOUT_OPERATOR_ADDRESSES does, `pay(token)` what a
-// confirmed payment does, `sold(cents)` what a finished sale does (its euros
+// `permit(address)` what PAYOUT_OPERATOR_ADDRESSES does, `see(token)` what a
+// payment not yet in a block does, `pay(token)` what a confirmed payment does, `sold(cents)` what a finished sale does (its euros
 // wait), `settle()` what the bank does, `stop()` what the emergency brake
 // does, `requests` keeps every body that was posted, and `down()` / `up()`
 // make it unreachable and back.
@@ -95,7 +96,8 @@ export async function startFakePayout({
 	const seen = new Map();
 	/**
 	 * @type {Map<string, { token: string, number: string, amountCents: number, dueDate: string | null,
-	 *   issuer: string, state: string, address: string }>}
+	 *   issuer: string, state: string, address: string, settledAt: string | null,
+	 *   payments: { txid: string, vout: number, sats: number, confirmations: number }[] }>}
 	 */
 	const invoices = new Map();
 	/** @type {{ method: string, path: string, body: any }[]} */
@@ -222,6 +224,8 @@ export async function startFakePayout({
 		amountCents: invoice.amountCents,
 		dueDate: invoice.dueDate,
 		state: invoice.state,
+		verdict: null,
+		settledAt: invoice.settledAt,
 		url: `${origin}/zahlen/${invoice.token}`,
 		address: invoice.address
 	});
@@ -291,6 +295,8 @@ export async function startFakePayout({
 					dueDate,
 					issuer: address,
 					state: 'open',
+					settledAt: null,
+					payments: [],
 					// A placeholder in the shape of a receiving address; no wallet behind it.
 					address: `bc1qfake${String(index++).padStart(34, '0')}`
 				};
@@ -315,9 +321,11 @@ export async function startFakePayout({
 					if (method === 'POST') requests.push({ method, path, body: await readJson(req) });
 					const invoice = invoices.get(one[1]);
 					if (!invoice || invoice.issuer !== address) throw new Refusal(404, 'UNKNOWN');
-					if (method === 'GET') return json(200, describe(invoice));
+					if (method === 'GET')
+						return json(200, { ...describe(invoice), quote: null, payments: invoice.payments });
 					if (invoice.state === 'paid') throw new Refusal(409, 'PAID');
 					invoice.state = 'cancelled';
+					invoice.settledAt = iso();
 					return json(200, describe(invoice));
 				}
 			}
@@ -369,11 +377,19 @@ export async function startFakePayout({
 		invoices() {
 			return [...invoices.values()].map((invoice) => ({ ...invoice }));
 		},
-		/** @param {string} token */
+		/** A payment is on its way, in no block yet. @param {string} token @param {{ txid: string, sats: number }} payment */
+		see(token, { txid, sats }) {
+			const invoice = invoices.get(token);
+			if (!invoice) throw new Error(`no invoice ${token}`);
+			invoice.payments = [{ txid, vout: 0, sats, confirmations: 0 }];
+		},
+		/** The payment is in a block: the invoice is paid. @param {string} token */
 		pay(token) {
 			const invoice = invoices.get(token);
 			if (!invoice) throw new Error(`no invoice ${token}`);
 			invoice.state = 'paid';
+			invoice.settledAt = iso();
+			for (const payment of invoice.payments) payment.confirmations = 1;
 		},
 		down() {
 			reachable = false;

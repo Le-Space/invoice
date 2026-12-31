@@ -8,6 +8,9 @@
  * the reporting app's own reference (`system` + `id`), so reporting the same
  * payment again replaces it and a payment the app unlinked goes away.
  *
+ * One reporter is no app: the payout service, which the app asks whether an
+ * invoice's payment page was paid (`PAYOUT_SERVICE`).
+ *
  * Amounts are integers of the invoice's smallest unit in strings, as on the
  * invoice (`money.js`); only what goes over the wire is a decimal string.
  */
@@ -17,15 +20,24 @@ import { invoiceTotals, paidAtIssue } from './records.js';
 
 /**
  * @typedef {{ system: string, id: string }} PaymentReference
+ * @typedef {{ network: 'bitcoin', id: string, units: string }} PaymentTransaction
+ *   where the money moved on a chain; `units` in the chain's smallest unit
  * @typedef {{
  *   paidOn: string,
  *   units: string,
  *   reference: PaymentReference,
  *   recordedAt?: string,
- *   recordedBy?: { label?: string, did?: string }
+ *   recordedBy?: { label?: string, did?: string },
+ *   transactions?: PaymentTransaction[]
  * }} Payment
  * @typedef {'open' | 'partially-paid' | 'paid' | 'overpaid'} PaymentState
  */
+
+/**
+ * The reference system of a payment the payout service confirmed: the invoice's
+ * payment page was paid. No paired app may report under this name.
+ */
+export const PAYOUT_SERVICE = 'payout-service';
 
 const DECIMAL = /^\d+(\.\d+)?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -95,20 +107,45 @@ export function applyPayment(payments, report) {
 		units: String(report.units),
 		reference: { system: report.reference.system, id: report.reference.id },
 		...(report.recordedAt ? { recordedAt: report.recordedAt } : {}),
-		...(report.recordedBy ? { recordedBy: report.recordedBy } : {})
+		...(report.recordedBy ? { recordedBy: report.recordedBy } : {}),
+		...(report.transactions?.length ? { transactions: report.transactions } : {})
 	};
 	return [...others, payment].sort((a, b) =>
 		a.paidOn === b.paidOn ? 0 : a.paidOn < b.paidOn ? -1 : 1
 	);
 }
 
+/** @param {Payment} payment */
+export const fromPayoutService = (payment) => payment.reference?.system === PAYOUT_SERVICE;
+
 /**
- * The sum of the payments, in the smallest unit.
+ * What the payments come to, in the smallest unit.
+ *
+ * The same money can be told twice: the payout service says the payment page
+ * was paid, and the bookkeeping app reports the same payment from the wallet,
+ * or the euros it became from the bank statement. Neither names the other, so
+ * the two are not added up: the larger counts.
  *
  * @param {Payment[] | undefined} payments
  */
 export function paidUnits(payments) {
-	return (payments ?? []).reduce((sum, p) => sum + BigInt(p.units), 0n);
+	const sum = (/** @type {Payment[]} */ some) => some.reduce((s, p) => s + BigInt(p.units), 0n);
+	const all = payments ?? [];
+	const service = sum(all.filter(fromPayoutService));
+	const reported = sum(all.filter((p) => !fromPayoutService(p)));
+	return service > reported ? service : reported;
+}
+
+/**
+ * Whether the payout service and another app both told of a payment, so that
+ * `paidUnits` left one of them out. Most often it is the same payment; it can
+ * also be a customer who paid twice.
+ *
+ * @param {Payment[] | undefined} payments
+ */
+export function toldTwice(payments) {
+	const all = payments ?? [];
+	return all.some(fromPayoutService) && !all.every(fromPayoutService);
 }
 
 /**
@@ -159,7 +196,7 @@ export function dueOn(invoice) {
 
 /**
  * What the screens say about an issued invoice's payment: `paid` (with the day
- * of the last payment), `partially-paid`, `overdue` (the due day has passed and
+ * the payments first came to the total), `partially-paid`, `overdue` (the due day has passed and
  * it is not fully paid) or `open`. Overpaid counts as paid here; the figures
  * say by how much.
  *
@@ -175,7 +212,11 @@ export function paymentStatus(invoice, total, today) {
 	const payments = settledPayments(invoice);
 	const state = paymentState(total, paidUnits(payments));
 	if (state === 'paid' || state === 'overpaid') {
-		return { status: 'paid', paidOn: payments[payments.length - 1]?.paidOn ?? null };
+		const covered = payments.findIndex((_, i) => {
+			const soFar = paymentState(total, paidUnits(payments.slice(0, i + 1)));
+			return soFar === 'paid' || soFar === 'overpaid';
+		});
+		return { status: 'paid', paidOn: payments[covered]?.paidOn ?? null };
 	}
 	const due = dueOn(invoice);
 	if (due && today > due) return { status: 'overdue', paidOn: null };
