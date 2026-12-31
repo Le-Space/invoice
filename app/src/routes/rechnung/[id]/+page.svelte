@@ -33,6 +33,11 @@
 	} from '@le-space/invoice/xrechnung-rules';
 	import { hasXRechnung, xrechnungFileName, xrechnungXml } from '@le-space/invoice/xrechnung';
 	import { TAX_MODES, taxModeNeedsCountry } from '@le-space/invoice/tax-modes';
+	import {
+		knownNumber,
+		numberForCustomer,
+		numberedCustomers
+	} from '@le-space/invoice/customer-numbers';
 	import { INVOICE_LANGUAGES, invoiceLanguage } from '@le-space/invoice/presentation';
 	import {
 		eigenbelegFileName,
@@ -80,7 +85,8 @@
 	import FormLinkRequest from '#lib/contacts/FormLinkRequest.svelte';
 	import NewCustomer from '#lib/contacts/NewCustomer.svelte';
 	import WaitingCards from '#lib/contacts/WaitingCards.svelte';
-	import { fillCustomer } from '#lib/contacts/cards.js';
+	import { customerNumberOf, fillCustomer } from '#lib/contacts/cards.js';
+	import CustomerNumber from '#lib/CustomerNumber.svelte';
 
 	let id = $derived(page.params.id);
 	let stored = $derived(app.invoices.find((invoice) => invoice.id === id) ?? null);
@@ -103,6 +109,13 @@
 	let previewOpen = $state(false);
 	/** The card picked in the address book, with what it does not say. */
 	let picked = $state(/** @type {{ noCountry: boolean, truncated: boolean } | null} */ (null));
+	/** Who has which customer number, by the other invoices. */
+	let numbered = $derived(numberedCustomers(app.invoices, id));
+	/**
+	 * The customer number the app put in the draft itself, '' for one that a
+	 * person typed or chose: only the app's own goes when the customer changes.
+	 */
+	let filledNumber = '';
 	/** The draft as issuing it now would show it; nothing of it is stored. */
 	let preview = $derived.by(() => {
 		if (draft?.state !== 'draft') return null;
@@ -123,6 +136,8 @@
 			loadedId = stored.id;
 			draft = structuredClone($state.snapshot(stored));
 			picked = null;
+			const known = knownNumber(draft.customer ?? {}, numberedCustomers(app.invoices, stored.id));
+			filledNumber = known?.sure && known.number === draft.customer?.number ? known.number : '';
 			ensureRate();
 			priceText = (draft.lines ?? []).map((/** @type {any} */ line) =>
 				formatAmount(line.unitPrice, moneyUnit(draft))
@@ -354,11 +369,33 @@
 	 * @param {import('#lib/contacts/consumer.js').ContactsBook} book
 	 */
 	function takeCard(card, book) {
-		draft.customer = fillCustomer($state.snapshot(draft.customer), card, {
+		const before = $state.snapshot(draft.customer);
+		draft.customer = fillCustomer(before, card, {
 			book: book.peerId,
 			homeCountry: app.settings?.issuer?.country || 'DE'
 		});
 		picked = { noCountry: !draft.customer.country, truncated: Boolean(card.truncated) };
+		renumber(card, before);
+	}
+
+	/**
+	 * The customer changed, and the number goes with the customer
+	 * (`numberForCustomer`). While the fields are typed, a number somebody typed
+	 * is left alone: the field says when it is another customer's. A Storno
+	 * keeps the customer of the invoice it takes back.
+	 *
+	 * @param {Pick<import('#lib/contacts/cards.js').Card, 'extras'>} [card] the card just taken
+	 * @param {any} [before] the draft's customer before the card
+	 */
+	function renumber(card, before) {
+		const number = draft.customer.number ?? '';
+		const typed = number !== '' && number !== filledNumber;
+		if (draft.cancels || (typed && !card)) return;
+		const theirs = numberForCustomer($state.snapshot(draft.customer), numbered, {
+			card: card ? customerNumberOf(card) : '',
+			before: typed ? before : undefined
+		});
+		if (theirs !== number) draft.customer.number = filledNumber = theirs;
 	}
 
 	function unlinkCard() {
@@ -377,12 +414,14 @@
 	 * @param {string | null} waitingId
 	 */
 	function takeTyped(card, book, waitingId) {
-		draft.customer = fillCustomer($state.snapshot(draft.customer), card, {
+		const before = $state.snapshot(draft.customer);
+		draft.customer = fillCustomer(before, card, {
 			book: book.peerId,
 			homeCountry: app.settings?.issuer?.country || 'DE'
 		});
 		if (waitingId) draft.customer.contactPending = waitingId;
 		picked = null;
+		renumber(card, before);
 	}
 
 	// The card typed in this draft went out while it is open: its ref, as a picked card's.
@@ -924,13 +963,19 @@
 			{/if}
 			<label class="text-sm"
 				><span class={label}>{t('invoice.form.customerName')}</span>
-				<input class={input} bind:value={draft.customer.name} data-testid="customer-name" /></label
+				<input
+					class={input}
+					bind:value={draft.customer.name}
+					onchange={() => renumber()}
+					data-testid="customer-name"
+				/></label
 			>
 			<label class="text-sm"
 				><span class={label}>{t('invoice.form.customerVatId')}</span>
 				<input
 					class={input}
 					bind:value={draft.customer.vatId}
+					onchange={() => renumber()}
 					data-testid="customer-vat-id"
 				/></label
 			>
@@ -940,9 +985,19 @@
 					class={input}
 					rows="3"
 					bind:value={draft.customer.address}
+					onchange={() => renumber()}
 					onblur={fillPostal}
 					data-testid="customer-address"></textarea></label
 			>
+			<CustomerNumber
+				bind:number={draft.customer.number}
+				customer={draft.customer}
+				{numbered}
+				fixed={Boolean(draft.cancels)}
+				ontyped={() => (filledNumber = '')}
+				{input}
+				{label}
+			/>
 			<label class="text-sm"
 				><span class={label}>{t('invoice.app.editor.eInvoice')}</span>
 				<select

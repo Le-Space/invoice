@@ -646,6 +646,17 @@ export default {
 					'Guten Tag,\n\nanbei erhalten Sie die Rechnung {number} als Datei im Anhang.\n\nMit freundlichen Grüßen\n{issuer}',
 				shareMailed:
 					'Die Dateien sind heruntergeladen. Eine E-Mail kann sie nicht von selbst mitnehmen: bitte im Mailprogramm anhängen.',
+				customerNumber: 'Kundennummer (freiwillig)',
+				customerNumberFirst:
+					'Trag eine erste ein, zum Beispiel 10001. Die App merkt sich zu jedem Kunden seine Nummer und schlägt danach die nächste freie vor.',
+				customerNumberKept: 'Diese Nummer hat der Kunde schon auf Rechnung {invoice}.',
+				customerNumberKeptDraft: 'Diese Nummer hat der Kunde schon in einem anderen Entwurf.',
+				customerNumberKnown: '{name} hat auf Rechnung {invoice} die Nummer {number}.',
+				customerNumberKnownDraft: '{name} hat in einem anderen Entwurf die Nummer {number}.',
+				customerNumberNext: 'Die nächste freie Nummer:',
+				customerNumberTake: '{number} übernehmen',
+				customerNumberTaken: 'Die Nummer {number} hat schon {name}.',
+				customerNumberUnnamed: 'ein anderer Kunde',
 				eInvoice: 'Rechnungsformat',
 				eInvoiceFormats: {
 					pdf: 'PDF',
