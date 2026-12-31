@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.10.0] – 2026-12-31
+
 - **An invoice paid in Bitcoin says so.** The payout service told nobody that a payment page was paid; the invoice stayed "offen" until Belege reported the money. The app now asks the service itself, after unlocking and when the invoice is opened: the list says "bezahlt am … in Bitcoin", and the invoice shows the transaction with a link to a block explorer. A payment that is on its way shows too, but is not called paid ([docs/app.md](docs/app.md)).
 - **The same payment is not counted twice.** When the payout service and Belege both tell of a payment, the larger counts, and the invoice says that there are two reports.
 - **A cancelled invoice whose payment page was paid no longer offers to close it.** It says that the refund goes out in euros.
