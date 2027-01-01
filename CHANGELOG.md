@@ -6,6 +6,8 @@ that section as its notes.
 
 ## [Unreleased]
 
+## [0.11.0] – 2027-01-01
+
 - **An invoice can be marked as paid by hand.** Only Belege and the payout service could say that an invoice was paid; without them it stayed "offen". An issued invoice now has a button "Als bezahlt markieren", which asks for the day the money came. The entry lies beside the invoice, which stays as it was issued, and can be taken back. When Belege reports the same transfer later, it counts once ([docs/app.md](docs/app.md#marking-an-invoice-as-paid-by-hand)).
 - **An invoice paid by bank transfer can no longer be paid a second time in Bitcoin by mistake.** Its payment page stayed open until a Storno. Now, when Belege reports that the whole amount came in, or the invoice is marked as paid by hand, the app has the payout service close the page, which then says that the invoice is settled. A part of the amount closes nothing. When the service cannot be reached, the payment is recorded all the same; the list and the invoice say "Bezahlseite noch offen", and the app tries again by itself. Bitcoin that are on their way already stay in view, and the page stays as it is. When the payment is taken back, the page opens again. This needs a payout service that knows it; with an older one the page stays open, and the invoice says why ([docs/app.md](docs/app.md#when-it-was-paid-another-way)).
 
