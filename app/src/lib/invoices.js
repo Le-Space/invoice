@@ -22,6 +22,7 @@ import {
 import { defaultTemplate, withNetworkNotice } from '@le-space/invoice/template';
 import { CLASSIC, invoiceLanguage, layoutChoice } from '@le-space/invoice/presentation';
 import { nextNumberFor } from '@le-space/invoice/settings';
+import { wantsXRechnung } from '@le-space/invoice/xrechnung-rules';
 import { setSetting } from './store/settings.js';
 import { PayoutError, paymentPageRequest } from './payout.js';
 
@@ -220,9 +221,9 @@ export function today(date = new Date()) {
  *
  * With `payout` (Le-Space/invoice#88), a euro invoice with an amount due is
  * registered with the payout service first, and the link to its payment page
- * is frozen with everything else. A service that cannot be reached, or that
- * refuses, costs the invoice its link and nothing else: it is issued without,
- * and `onPayoutWarning` hears why. A Storno of an invoice with a link closes
+ * is frozen with everything else; an e-invoice names it in its XML too. A
+ * service that cannot be reached, or that refuses, costs the invoice its link
+ * and nothing else: it is issued without, and `onPayoutWarning` hears why. A Storno of an invoice with a link closes
  * that page once the Storno is stored, with the client `closePaymentPage`
  * gives for the service the invoice was registered with.
  *
@@ -263,11 +264,13 @@ export async function issueDraft(
 		layout: layoutChoice(settings?.layout)
 	});
 	const request = payout ? paymentPageRequest(issued, number) : null;
-	/** @type {{ url: string, token: string, service: string } | null} */
+	/** @type {{ url: string, token: string, service: string, inEInvoice?: true } | null} */
 	let paymentPage = null;
 	if (payout && request) {
 		try {
 			paymentPage = await payout.register(request);
+			// Said on the invoice, so that the XML of one issued before this stays as it is.
+			if (wantsXRechnung(issued)) paymentPage = { ...paymentPage, inEInvoice: true };
 		} catch (error) {
 			onPayoutWarning(payoutWarning('register', number, error));
 		}

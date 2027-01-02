@@ -67,7 +67,8 @@ KoSIT ist die Referenz: Es ist die Prüfung, die das Portal eines Empfängers f�
 - Reverse-Charge nach Österreich und ein Kleinunternehmer nach § 19 UStG;
 - ein Storno;
 - eine Behörde mit Leitweg-ID;
-- eine Rechnung in US-Dollar mit der USt. in Euro.
+- eine Rechnung in US-Dollar mit der USt. in Euro;
+- eine Rechnung mit Link zu ihrer Bezahlseite.
 
 Das Skript lädt den Validator (1.6.3) und die Konfiguration (Release 2026-08-31, XRechnung 3.0.2), beide per SHA-256 festgelegt. Es schlägt fehl, wenn KoSIT eine Testrechnung nicht annimmt. Lokal, mit Java 11 oder neuer:
 
@@ -83,6 +84,7 @@ pnpm xrechnung:validate
 - Reverse-Charge;
 - ein Storno;
 - eine Behörde mit Leitweg-ID, die das Profil XRECHNUNG macht;
+- 19 % mit Bezahlseite, deren Link im PDF und im XML steht;
 - die klassische Gestaltung mit Logo, Zeitraum und Bezahlseite in Bitcoin neben dem GiroCode, für einen Kunden ohne Käuferreferenz und E-Mail.
 
 Dann prüft es jede zweimal:
@@ -105,6 +107,7 @@ pnpm zugferd:validate
 - **Storno:** eine Credit Note (Typcode 381, in der XRechnung „Gutschrift“ genannt, aber keine Gutschrift nach § 14 Abs. 2 UStG). Die Mengen sind wieder positiv, sie nennt die stornierte Rechnung (BT-25), und ihr Zahlungsweg ist „nicht festgelegt“, weil sie nichts einzieht.
 - **Besteuerung:** Reverse-Charge ist Kategorie AE mit `VATEX-EU-AE`, § 19 UStG ist Kategorie E. Beide nennen ihren Grund (BT-120).
 - **Zahlung:** Eine Rechnung in Euro wird per SEPA-Überweisung (58) bezahlt, eine in anderer Währung per Überweisung (30), beide an die IBAN.
+- **Bezahlseite:** Eine Rechnung mit Link zu einer ([app.de.md](app.de.md#eine-euro-rechnung-in-bitcoin-zahlen)) nennt ihn im Text neben dem Konto (BT-82), als `Online bezahlen: https://…`. EN 16931 hat für so einen Link kein eigenes Feld. Das XML entsteht bei jedem Herunterladen neu; darum hält die Rechnung fest, ob sie mit dem Link darin ausgestellt wurde (`paymentPage.inEInvoice`). Das XML einer früher ausgestellten bleibt, wie es war.
 - **Andere Währung:** Sie nennt ihre USt. auch in Euro (BT-6, BT-111), zum Kurs auf der Rechnung.
 - **Einheiten:** Sie gehen als Codes nach UN/ECE-Empfehlung 20 hinaus: Stück H87, Stunde HUR, Tag DAY, Monat MON, Pauschale LS. Eine von Hand getippte Einheit, die nicht bekannt ist, geht als C62 („Eins“) hinaus.
 

@@ -89,6 +89,29 @@ describe('an XRechnung', () => {
 		expect(usd).toContain('<ram:TaxTotalAmount currencyID="EUR">172.64</ram:TaxTotalAmount>');
 	});
 
+	it('names the payment page beside the IBAN, for an invoice issued with it there', () => {
+		const linked = byName['15-payment-link'];
+		const { paymentPage, ...plain } = linked;
+		const xml = xrechnungXml(linked);
+		expect(texts(xml, 'ram:Information')).toEqual([`Online bezahlen: ${paymentPage.url}`]);
+		expect(texts(xml, 'ram:IBANID')).toEqual(['DE79000000001234567890']);
+
+		// Issued before: the PDF has the link, and the XML stays what the customer has.
+		const { inEInvoice, ...page } = paymentPage;
+		expect(inEInvoice).toBe(true);
+		expect(xrechnungXml({ ...plain, paymentPage: page })).toBe(xrechnungXml(plain));
+		// A link no e-invoice may name costs the invoice the link, not its XML.
+		const http = { ...paymentPage, url: 'http://pay.example.org/zahlen/A' };
+		expect(xrechnungXml({ ...plain, paymentPage: http })).toBe(xrechnungXml(plain));
+		expect(hasXRechnung({ ...plain, paymentPage: http })).toBe(true);
+		// A payment that came later changes nothing it says.
+		const paid = {
+			...linked,
+			payments: [{ paidOn: '2026-10-25', units: '14280', reference: { system: 'belege', id: 'A' } }]
+		};
+		expect(xrechnungXml(paid)).toBe(xml);
+	});
+
 	it('makes a Storno a credit note naming the invoice it cancels', () => {
 		const xml = xrechnungXml(byName['06-storno']);
 		expect(texts(xml, 'ram:TypeCode')[0]).toBe('381');

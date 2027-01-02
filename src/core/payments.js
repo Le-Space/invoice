@@ -21,8 +21,9 @@ import { invoiceTotals, paidAtIssue } from './records.js';
 
 /**
  * @typedef {{ system: string, id: string }} PaymentReference
- * @typedef {{ network: 'bitcoin', id: string, units: string }} PaymentTransaction
- *   where the money moved on a chain; `units` in the chain's smallest unit
+ * @typedef {{ network: string, asset?: string, id: string, units: string }} PaymentTransaction
+ *   where the money moved on a chain: `network` as in `networks.js`, `asset` what
+ *   it was unless that is the chain's own, `units` in its smallest unit
  * @typedef {{
  *   paidOn: string,
  *   units: string,

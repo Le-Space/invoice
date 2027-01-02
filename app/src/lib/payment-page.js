@@ -7,6 +7,7 @@
 // second time. Which pages these books had closed is kept in the sealed
 // settings, not on the invoice, which is never rewritten.
 
+import { networkOf } from '@le-space/invoice/networks';
 import { PAYOUT_SERVICE, applyPayment, fromPayoutService } from '@le-space/invoice/payments';
 
 import { paymentOf, today, updatePayments } from './invoices.js';
@@ -14,7 +15,8 @@ import { PayoutError, paymentPageRequest } from './payout.js';
 import { getSetting, setSetting } from './store/settings.js';
 
 /**
- * @typedef {{ network: 'bitcoin', id: string, units: string, confirmed: boolean }} SeenTransaction
+ * @typedef {{ network: string, asset?: string, id: string | null, units: string, confirmed: boolean }} SeenTransaction
+ *   `id` is null while the service has sent a payment off and not seen it on the chain yet
  * @typedef {{
  *   state: 'open' | 'review' | 'paid' | 'cancelled',
  *   settledAt: string | null,
@@ -31,6 +33,38 @@ export const CLOSED_PAGE_PREFIX = 'payout/closed-page/';
 
 const STATES = ['open', 'review', 'paid', 'cancelled'];
 const TXID = /^[0-9a-f]{64}$/;
+const HASH = /^0x[0-9a-f]{64}$/;
+const UNITS = /^[1-9]\d*$/;
+
+/**
+ * What the service takes beside bitcoin, by the network and the asset it names
+ * (`assetPayments`), as this app names them.
+ */
+const ASSETS = /** @type {Record<string, { network: string, asset: string }>} */ ({
+	'eip155:8453/USDC': { network: 'base', asset: 'USDC' }
+});
+
+/**
+ * The payments in another asset than bitcoin, checked. One that failed moved
+ * nothing and is left out, as is one in an asset this app does not know yet:
+ * that the page is paid is the service's word, not theirs.
+ *
+ * @param {any} payments
+ * @returns {SeenTransaction[] | null} null when they have another shape
+ */
+function assetTransactions(payments) {
+	if (!Array.isArray(payments)) return null;
+	const seen = [];
+	for (const p of payments) {
+		const key = `${p?.network}/${p?.asset}`;
+		if (!Object.hasOwn(ASSETS, key) || p.state === 'failed') continue;
+		const id = p.txid ?? null;
+		const units = String(p.units);
+		if (!UNITS.test(units) || (id !== null && !HASH.test(id))) return null;
+		seen.push({ ...ASSETS[key], id, units, confirmed: id !== null });
+	}
+	return seen;
+}
 
 /**
  * The service's answer about one invoice, checked. An answer of another shape
@@ -41,7 +75,9 @@ const TXID = /^[0-9a-f]{64}$/;
  */
 export function paymentPageState(answer) {
 	const payments = answer?.payments;
+	const others = assetTransactions(answer?.assetPayments ?? []);
 	if (
+		!others ||
 		!STATES.includes(answer?.state) ||
 		!Array.isArray(payments) ||
 		!payments.every((p) => TXID.test(p?.txid) && Number.isSafeInteger(p?.sats) && p.sats > 0)
@@ -52,12 +88,15 @@ export function paymentPageState(answer) {
 	return {
 		state: answer.state,
 		settledAt: settled && !Number.isNaN(settled.getTime()) ? settled.toISOString() : null,
-		transactions: payments.map((p) => ({
-			network: 'bitcoin',
-			id: p.txid,
-			units: String(p.sats),
-			confirmed: Number(p.confirmations) > 0
-		})),
+		transactions: [
+			...payments.map((p) => ({
+				network: 'bitcoin',
+				id: p.txid,
+				units: String(p.sats),
+				confirmed: Number(p.confirmations) > 0
+			})),
+			...others
+		],
 		...(answer.verdict === 'paid-elsewhere' ? { elsewhere: true } : {})
 	};
 }
@@ -65,6 +104,19 @@ export function paymentPageState(answer) {
 /** The payment the service confirmed for this invoice, as kept beside it. @param {any} invoice */
 export const servicePaymentOf = (invoice) =>
 	(Array.isArray(invoice?.payments) ? invoice.payments : []).find(fromPayoutService) ?? null;
+
+/**
+ * What a payment the service confirmed was made in, or '' when its
+ * transactions do not say, or say two things.
+ *
+ * @param {import('@le-space/invoice/payments').Payment | null} payment
+ */
+export function paidIn(payment) {
+	const assets = new Set(
+		(payment?.transactions ?? []).map((t) => t.asset ?? networkOf(t.network)?.name ?? '')
+	);
+	return assets.size === 1 ? [...assets][0] : '';
+}
 
 /**
  * Whether there is something to ask the service about an invoice: it has a
@@ -111,6 +163,9 @@ async function keepAnswer(store, invoice, answer, { now = () => new Date() } = {
 	const amount = paymentPageRequest(invoice, invoice.number)?.amountCents;
 	if (page.state !== 'paid' || !amount) return page;
 	const at = now();
+	const transactions = page.transactions.flatMap(({ network, asset, id, units }) =>
+		id === null ? [] : [{ network, ...(asset ? { asset } : {}), id, units }]
+	);
 	await updatePayments(store, invoice.id, (payments) =>
 		applyPayment(
 			payments.filter((payment) => !fromPayoutService(payment)),
@@ -119,10 +174,10 @@ async function keepAnswer(store, invoice, answer, { now = () => new Date() } = {
 				units: String(amount),
 				reference: {
 					system: PAYOUT_SERVICE,
-					id: page.transactions[0]?.id ?? invoice.paymentPage.token
+					id: transactions[0]?.id ?? invoice.paymentPage.token
 				},
 				recordedAt: at.toISOString(),
-				transactions: page.transactions.map(({ network, id, units }) => ({ network, id, units }))
+				transactions
 			}
 		)
 	);
@@ -187,8 +242,20 @@ export async function closedPages(settings) {
 	return Object.fromEntries(records.map((r) => [r.key.slice(CLOSED_PAGE_PREFIX.length), true]));
 }
 
-/** Where anybody can look a transaction up. @param {string} id */
-export const transactionUrl = (id) => `https://mempool.space/tx/${id}`;
+/** The public block explorers, by network. */
+const EXPLORERS = /** @type {Record<string, string>} */ ({
+	bitcoin: 'https://mempool.space/tx/',
+	base: 'https://basescan.org/tx/'
+});
+
+/**
+ * Where anybody can look a transaction up, or null for a network this app
+ * knows no explorer for.
+ *
+ * @param {{ network: string, id: string }} transaction
+ */
+export const transactionUrl = ({ network, id }) =>
+	Object.hasOwn(EXPLORERS, network) ? `${EXPLORERS[network]}${id}` : null;
 
 /** A transaction's id, short enough for a line. @param {string} id */
 export const shortTransaction = (id) => `${id.slice(0, 8)}…${id.slice(-8)}`;

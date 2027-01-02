@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@le-space/einvoice':
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.2.0
+        version: 0.2.0
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
@@ -746,8 +746,8 @@ packages:
   '@le-space/aleph-bootstrap@0.13.4':
     resolution: {integrity: sha512-YEOFIn7vDJ9CTsPO8GpUCtW9NZyYfLkJhFNWUdtOIPP9mDFz3PNIq9MKw2sPAOR7YGm6kktQ4zDD33mp4TUXZg==}
 
-  '@le-space/einvoice@0.1.0':
-    resolution: {integrity: sha512-foqGVE7C7Gzz6cgegEhLQIBiMWt/iOvLbBNizqgHrUxPalnVwdigjj78ihou6TGTnVZQ5tMhFBppteVnE19Z+w==}
+  '@le-space/einvoice@0.2.0':
+    resolution: {integrity: sha512-knEDSo3zU/wO/9zI6hJvIs1O0iD3QVdmVKISGXIabzbKpVYJ/jN3/SZxvaI2uYVGJUG7o/2mUApx47FJtgJB/A==}
     engines: {node: '>=22'}
 
   '@le-space/iso-base@4.3.0':
@@ -5386,7 +5386,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@le-space/einvoice@0.1.0':
+  '@le-space/einvoice@0.2.0':
     dependencies:
       '@noble/hashes': 2.4.0
       pdf-lib: 1.17.1

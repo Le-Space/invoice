@@ -10,10 +10,11 @@
 //       → 201 { token, url, address, state }; the same number with the same
 //       amount again → 200 with the page it has; other data → 409 TAKEN
 //   GET  /v1/payout/invoices/<token>        its state, and the payments seen
-//       → 200 { …, settledAt, verdict, quote, payments: [{ txid, vout, sats, confirmations }] }
+//       → 200 { …, settledAt, verdict, quote, payments: [{ txid, vout, sats, confirmations }] },
+//       and `assetPayments` only once somebody paid in USDC (an agent, over x402)
 //   POST /v1/payout/invoices/<token>/cancel → 200 (`cancelled`), 409 PAID once paid
 //   POST /v1/payout/invoices/<token>/paid-elsewhere → 200 with the state as GET
-//       gives it: `cancelled` with the verdict `paid-elsewhere`, unless bitcoin are there
+//       gives it: `cancelled` with the verdict `paid-elsewhere`, unless a payment is there
 //   POST /v1/payout/invoices/<token>/reopen → 200, `open` again after that, never after a cancel
 //   GET  /zahlen/<token>                    a page, for a link that is followed
 //   GET  /v1/payout/withdrawals             what waits to be paid out, what is on its way
@@ -27,7 +28,8 @@
 //
 // For the specs: `allow(address)` does what PAYOUT_ISSUER_ADDRESSES does and
 // `permit(address)` what PAYOUT_OPERATOR_ADDRESSES does, `see(token)` what a
-// payment not yet in a block does, `pay(token)` what a confirmed payment does, `sold(cents)` what a finished sale does (its euros
+// payment not yet in a block does, `pay(token)` what a confirmed payment does,
+// `usdc(token)` what a payment in USDC does, sent off first and then paid, `sold(cents)` what a finished sale does (its euros
 // wait), `review(token)` what too little bitcoin does, `outdated()` makes it a
 // service from before `paid-elsewhere`, `settle()` what the bank does, `stop()` what the emergency brake
 // does, `requests` keeps every body that was posted, and `down()` / `up()`
@@ -101,7 +103,8 @@ export async function startFakePayout({
 	/**
 	 * @type {Map<string, { token: string, number: string, amountCents: number, dueDate: string | null,
 	 *   issuer: string, state: string, verdict: string | null, address: string, settledAt: string | null,
-	 *   payments: { txid: string, vout: number, sats: number, confirmations: number }[] }>}
+	 *   payments: { txid: string, vout: number, sats: number, confirmations: number }[],
+	 *   assetPayments: Record<string, unknown>[] }>}
 	 */
 	const invoices = new Map();
 	/** @type {{ method: string, path: string, body: any }[]} */
@@ -305,6 +308,7 @@ export async function startFakePayout({
 					verdict: null,
 					settledAt: null,
 					payments: [],
+					assetPayments: [],
 					// A placeholder in the shape of a receiving address; no wallet behind it.
 					address: `bc1qfake${String(index++).padStart(34, '0')}`
 				};
@@ -333,11 +337,20 @@ export async function startFakePayout({
 					if (method === 'POST') requests.push({ method, path, body: await readJson(req) });
 					const invoice = invoices.get(one[1]);
 					if (!invoice || invoice.issuer !== address) throw new Refusal(404, 'UNKNOWN');
-					const whole = () => ({ ...describe(invoice), quote: null, payments: invoice.payments });
+					const { payments, assetPayments } = invoice;
+					const whole = () => ({
+						...describe(invoice),
+						...(assetPayments.length > 0 ? { assetPayments } : {}),
+						quote: null,
+						payments
+					});
+					/** Whether money is there, or on its way; what failed moved none. */
+					const arrived =
+						payments.length > 0 || assetPayments.some(({ state }) => state !== 'failed');
 					if (method === 'GET') return json(200, whole());
 					if (one[2] === 'paid-elsewhere') {
-						// Bitcoin that are there keep the page as it is, or with a person.
-						if (invoice.state === 'open' && invoice.payments.length === 0) {
+						// A payment that is there keeps the page as it is, or with a person.
+						if (invoice.state === 'open' && !arrived) {
 							invoice.state = 'cancelled';
 							invoice.settledAt = iso();
 							invoice.verdict = 'paid-elsewhere';
@@ -346,10 +359,9 @@ export async function startFakePayout({
 					}
 					if (one[2] === 'reopen') {
 						if (invoice.verdict === 'paid-elsewhere') {
-							const seen = invoice.payments.length > 0;
-							invoice.state = seen ? 'review' : 'open';
-							invoice.verdict = seen ? 'reopened' : null;
-							if (!seen) invoice.settledAt = null;
+							invoice.state = arrived ? 'review' : 'open';
+							invoice.verdict = arrived ? 'reopened' : null;
+							if (!arrived) invoice.settledAt = null;
 						}
 						return json(200, whole());
 					}
@@ -421,6 +433,34 @@ export async function startFakePayout({
 			invoice.state = 'paid';
 			invoice.settledAt = iso();
 			for (const payment of invoice.payments) payment.confirmations = 1;
+		},
+		/**
+		 * A payment in USDC on Base: without a `txid` it is only just sent off
+		 * (`taken`), with one it is safe on the chain and the invoice is paid;
+		 * `failed` moved nothing. Each call says how the one payment stands.
+		 *
+		 * @param {string} token @param {{ txid?: string | null, units?: string, failed?: boolean }} [payment]
+		 */
+		usdc(token, { txid = null, units = '125307000', failed = false } = {}) {
+			const invoice = invoices.get(token);
+			if (!invoice) throw new Error(`no invoice ${token}`);
+			invoice.assetPayments = [
+				{
+					asset: 'USDC',
+					network: 'eip155:8453',
+					units,
+					valueCents: invoice.amountCents,
+					rate: '0.94965',
+					rateSource: 'Example',
+					ratedAt: iso(),
+					state: failed ? 'failed' : txid ? 'paid' : 'taken',
+					txid,
+					paidAt: txid ? iso() : null
+				}
+			];
+			if (!txid) return;
+			invoice.state = 'paid';
+			invoice.settledAt = iso();
 		},
 		/** Too little came, or too late: a person looks at it. @param {string} token */
 		review(token) {

@@ -38,6 +38,7 @@ With **"Auch in Bitcoin zahlbar"** on (Einstellungen → Zahlung in Bitcoin), a 
 
 - **Issuing** a euro invoice with an amount due and a due date (not a Storno) registers it with the service first. The app sends the number, the amount due in cents, the due date and a token it draws at random (16 bytes, base64url), nothing about the customer. The link the service answers with (`…/zahlen/<token>`) is frozen into the invoice with everything else.
 - **The PDF** gets a second QR code to the right of the GiroCode, and between them the sentence "Sie können auch in Bitcoin zahlen:" with the link, clickable. A draft's preview and PDF say that issuing adds the link. An invoice without a link, and every invoice issued before, prints byte for byte as it did.
+- **The XML of an e-invoice** (XRechnung or ZUGFeRD) names the link too, in the text beside the account, so that a program finds it ([e-invoices.md](e-invoices.md#how-the-xml-is-made)). Only an invoice issued since the app does this has it there.
 - **If the service cannot be reached or refuses**, the invoice is issued without the link and the page says why. The bank transfer always works.
 - **A Storno** of an invoice with a link closes its payment page, at the service the invoice was registered with. If the page was paid already, the page says that the refund goes out in euros; if the service was away, the cancelled invoice has a button to close it later.
 
@@ -47,8 +48,9 @@ Every request is signed like the apps' requests to credits: EIP-191 `personal_si
 
 The service tells nobody that a page was paid, so the app asks (`GET /v1/payout/invoices/<token>`, signed like the others): after unlocking, one invoice after the other, about every issued invoice with a link that is not paid; and when such an invoice is opened, or **"Stand abrufen"** is pressed. The request names the token and nothing else.
 
-- **A payment on its way** shows on the invoice with its transaction. Only a page the service calls paid is.
+- **A payment on its way** shows on the invoice, with its transaction once there is one. Only a page the service calls paid is.
 - **A paid page** is kept beside the invoice like a payment another app reported: the amount, the day, and the transactions (`app/src/lib/payment-page.js`). The list says "bezahlt am … in Bitcoin", the invoice links each transaction to a public block explorer, `mempool.space`. The app itself never asks the explorer.
+- **A page can be paid in USDC too**, on Base, where the service offers it to programs that pay. The list then says "bezahlt am … in USDC", and the transaction links to `basescan.org`. The invoice stays in euros, and so does the amount that is kept. Where the transactions do not say one thing, the list says "bezahlt am …" alone.
 - **The same money is counted once.** Belege may report the payment too, from the wallet or from the euros that arrive later, with `record-payment`, and it can be entered by hand. None of these names the other, so the app does not add them up: the largest counts, and the invoice says that there is more than one source (`paidUnits` in `src/core/payments.js`).
 - **A cancelled invoice** is asked about only when it is opened. If its page was paid, there is nothing left to close, and it says that the refund goes out in euros.
 
@@ -68,7 +70,7 @@ An issued invoice that is not paid has a button **"Als bezahlt markieren"**. It 
 An invoice paid by bank transfer must not be paid once more in Bitcoin. When the payments other apps reported come to the whole amount, or the invoice is marked as paid by hand, the app has the page closed (`POST /v1/payout/invoices/<token>/paid-elsewhere`); the page then says that the invoice is settled and that nothing should be sent to the address any more. A part of the amount closes nothing.
 
 - **Recording the payment never waits for it.** When the service cannot be reached, the list says "Bezahlseite noch offen", the invoice says why and has a button, and the app tries again: every five minutes while it is open, and after the next unlocking.
-- **Bitcoin that are there already stay in view.** The service looks at the address first. With a payment on its way it leaves the page as it is, because that very payment may be the one reported or entered; with too little, its operator looks at it. The invoice shows the transactions either way. Bitcoin that come after the page was closed are told to the service's operator, as after a Storno.
+- **Bitcoin that are there already stay in view.** The service looks at the address first. With a payment on its way, in Bitcoin or in USDC, it leaves the page as it is, because that very payment may be the one reported or entered; with too little, its operator looks at it. The invoice shows the transactions either way. Bitcoin that come after the page was closed are told to the service's operator, as after a Storno.
 - **When the payment is taken back**, by Belege (`paidOn: null`) or by hand, the page opens again (`…/reopen`), unless Bitcoin have arrived meanwhile: then the operator decides. The app does this by itself only for a page these books had closed. Books restored from an older backup may not know the payment yet; there the invoice has a button.
 - **A service from before this** does not know the request. The page stays open, and the invoice says so. The app does not cancel instead: the page would call the invoice cancelled.
 - Which pages were closed is kept in the sealed settings (`payout/closed-page/<id>`). The invoice and its PDF stay as they were issued.

@@ -67,7 +67,8 @@ KoSIT is the reference: it is the check a recipient's portal runs. It needs Java
 - reverse charge to Austria, and a small business under § 19 UStG;
 - a Storno;
 - a public body with a Leitweg-ID;
-- an invoice in US dollars with its VAT in euros.
+- an invoice in US dollars with its VAT in euros;
+- an invoice with a link to its payment page.
 
 It downloads the validator (1.6.3) and the configuration (release 2026-08-31, XRechnung 3.0.2), both pinned by SHA-256. It fails when KoSIT does not accept a fixture. Locally, with Java 11 or later:
 
@@ -83,6 +84,7 @@ pnpm xrechnung:validate
 - reverse charge;
 - a Storno;
 - a public body with its Leitweg-ID, which makes the profile XRECHNUNG;
+- 19 % with a payment page, whose link stands in the PDF and in the XML;
 - the classic layout with a logo, a period and a payment page in Bitcoin beside the GiroCode, for a customer without buyer reference and e-mail address.
 
 Then it checks each one twice:
@@ -105,6 +107,7 @@ pnpm zugferd:validate
 - **Storno:** a credit note (type code 381). The quantities are positive again, it names the invoice it cancels (BT-25), and its payment means is "not defined", since it pays nothing in.
 - **Tax modes:** reverse charge is category AE with `VATEX-EU-AE`; § 19 UStG is category E. Both give their reason (BT-120).
 - **Payment:** a euro invoice is paid by SEPA credit transfer (58), another currency by credit transfer (30), both to the IBAN.
+- **Payment page:** an invoice with a link to one ([app.md](app.md#paying-a-euro-invoice-in-bitcoin)) names it in the text beside the account (BT-82), as `Online bezahlen: https://…`. EN 16931 has no field of its own for such a link. The XML is written anew at every download, so the invoice keeps whether it was issued with the link there (`paymentPage.inEInvoice`); the XML of one issued before stays as it was.
 - **Another currency:** it states its VAT in euros too (BT-6, BT-111), at the rate on the invoice.
 - **Units:** they go out as UN/ECE Recommendation 20 codes: Stück H87, Stunde HUR, Tag DAY, Monat MON, Pauschale LS. A unit typed by hand that is not known goes out as C62 ("one").
 

@@ -253,3 +253,39 @@ test('a paid payment page: the invoice says so, with its transaction, also after
 	await expect(state).toContainText('Erstattung geht in Euro');
 	await expect(page.getByTestId('payment-page-close')).toHaveCount(0);
 });
+
+test('a payment page paid in USDC: the invoice says so, and links the transaction on Base', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	await payableInBitcoin(page);
+	await euroDraft(page, 'Dritter Kunde AG');
+	const number = await issue(page);
+	const { token } = /** @type {any} */ (payout.invoices().find((i) => i.number === number));
+	const state = page.getByTestId('payment-page-state');
+	await expect(state).toHaveText('Hier ist noch nichts eingegangen.');
+
+	// Sent off, and not seen on the chain yet: no transaction to link, and not called paid.
+	payout.usdc(token);
+	await page.getByTestId('payment-page-ask').click();
+	await expect(state).toContainText('noch nicht bestätigt');
+	await expect(state.getByTestId('payment-transaction')).toHaveCount(0);
+	await expect(page.getByTestId('payment-status')).toHaveAttribute('data-status', 'open');
+
+	const txid = `0x${'cd'.repeat(32)}`;
+	payout.usdc(token, { txid });
+	await page.getByTestId('payment-page-ask').click();
+	await expect(state).toContainText(/Bezahlt am \d\d\.\d\d\.\d{4}\./);
+	const payment = page.getByTestId('payment');
+	await expect(payment).toHaveCount(1);
+	await expect(payment).toContainText('119,00');
+	await expect(payment).toContainText('in USDC, bestätigt vom Auszahlungsdienst');
+	await expect(payment.getByTestId('payment-transaction')).toHaveAttribute(
+		'href',
+		`https://basescan.org/tx/${txid}`
+	);
+
+	await page.getByRole('link', { name: 'Rechnungen', exact: true }).click();
+	const row = page.getByTestId('invoice-row').filter({ hasText: number });
+	await expect(row.getByTestId('payment-status')).toHaveText(/^bezahlt am \S+ in USDC$/);
+});

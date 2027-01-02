@@ -6,8 +6,9 @@
  * reverse charge, a Storno, and a public body, whose Leitweg-ID makes the
  * profile XRECHNUNG instead of EN 16931. And the 19 % case once more with a
  * payment page in Bitcoin (Le-Space/invoice#88), whose clickable link has to
- * leave the PDF a PDF/A-3B, and once in the classic layout with a logo. Every name, address, number, account and link is
- * invented.
+ * leave the PDF a PDF/A-3B and stands in the XML too, and once in the classic
+ * layout with a logo, issued before the XML named the link. Every name,
+ * address, number, account and link is invented.
  *
  * Writes `<name>.pdf` into `<directory>/pdf`, and the XML read back out of
  * each PDF into `<directory>/xml/<profile>/<name>.xml`, so KoSIT checks what
@@ -76,7 +77,7 @@ export function fixtures() {
 			name: '08-standard-19-bitcoin-link',
 			invoice: {
 				...standard.invoice,
-				paymentPage
+				paymentPage: { ...paymentPage, inEInvoice: true }
 			}
 		}
 	];

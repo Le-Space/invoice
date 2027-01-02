@@ -12,6 +12,7 @@ import {
 	askPaymentPage,
 	closedPages,
 	isAwaitingPaymentPage,
+	paidIn,
 	paymentPageState,
 	paymentPageStep,
 	servicePaymentOf,
@@ -25,6 +26,8 @@ import { memoryCollection } from './store/memory-collection.spec-helpers.js';
 /** A made-up key: 31 zero bytes and an 11. */
 const KEY = Uint8Array.from({ length: 32 }, (_, i) => (i === 31 ? 11 : 0));
 const TX = 'ab'.repeat(32);
+/** A made-up transaction on Base. */
+const HASH = `0x${'cd'.repeat(32)}`;
 
 /** @type {Awaited<ReturnType<typeof startFakePayout>>} */ let fake;
 beforeAll(async () => {
@@ -164,6 +167,92 @@ describe('the payment page of an issued invoice', () => {
 		}
 	});
 
+	it('paid in USDC: seen without a transaction first, then kept with it, and told apart from bitcoin', async () => {
+		const { client, invoice } = await registered('2026-00001-005');
+		const store = storeWith(invoice);
+		const { token } = invoice.paymentPage;
+
+		// A try that failed moved nothing.
+		fake.usdc(token, { failed: true });
+		expect((await askPaymentPage(store, invoice, client)).transactions).toEqual([]);
+		fake.usdc(token);
+		const seen = await askPaymentPage(store, invoice, client);
+		expect(seen).toMatchObject({
+			state: 'open',
+			transactions: [{ network: 'base', asset: 'USDC', id: null, confirmed: false }]
+		});
+		expect(store.current()).toEqual(invoice);
+
+		fake.usdc(token, { txid: HASH, units: '125307000' });
+		await askPaymentPage(store, invoice, client);
+		const payment = servicePaymentOf(store.current());
+		expect(payment).toMatchObject({
+			units: '11900',
+			reference: { system: PAYOUT_SERVICE, id: HASH },
+			transactions: [{ network: 'base', asset: 'USDC', id: HASH, units: '125307000' }]
+		});
+		expect(payment.transactions[0]).not.toHaveProperty('confirmed');
+		expect(paymentOf(store.current(), '2999-01-01')).toMatchObject({ status: 'paid' });
+		expect(paidIn(payment)).toBe('USDC');
+	});
+
+	it('paid in bitcoin with USDC only just sent off: what has no transaction yet is not kept', async () => {
+		const { client, invoice } = await registered('2026-00001-006');
+		const store = storeWith(invoice);
+		const { token } = invoice.paymentPage;
+		fake.see(token, { txid: TX, sats: 150_000 });
+		fake.usdc(token);
+		fake.pay(token);
+		expect((await askPaymentPage(store, invoice, client)).transactions).toHaveLength(2);
+		const payment = servicePaymentOf(store.current());
+		expect(payment.transactions).toEqual([{ network: 'bitcoin', id: TX, units: '150000' }]);
+		expect(paidIn(payment)).toBe('Bitcoin');
+	});
+
+	it('names what a payment was made in only where its transactions say one thing', () => {
+		const bitcoin = { network: 'bitcoin', id: TX, units: '1' };
+		const usdc = { network: 'base', asset: 'USDC', id: HASH, units: '1' };
+		const paid = (/** @type {any[] | undefined} */ transactions) =>
+			paidIn(/** @type {any} */ ({ transactions }));
+		expect(paid([bitcoin, bitcoin])).toBe('Bitcoin');
+		expect(paid([usdc])).toBe('USDC');
+		expect(paid([bitcoin, usdc])).toBe('');
+		expect(paid([{ ...bitcoin, network: 'elsewhere' }])).toBe('');
+		expect(paid(undefined)).toBe('');
+		expect(paidIn(null)).toBe('');
+	});
+
+	it('checks the payments in another asset, and passes over one it does not know', () => {
+		const usdc = { asset: 'USDC', network: 'eip155:8453', units: '5', state: 'paid', txid: HASH };
+		const answer = (/** @type {any} */ assetPayments) => ({
+			state: 'paid',
+			settledAt: '2026-12-05T10:00:00.000Z',
+			payments: [],
+			assetPayments
+		});
+		expect(paymentPageState(answer([usdc])).transactions).toEqual([
+			{ network: 'base', asset: 'USDC', id: HASH, units: '5', confirmed: true }
+		]);
+		for (const unknown of [
+			{ ...usdc, asset: 'EURC' },
+			{ ...usdc, network: 'eip155:1' }
+		]) {
+			expect(paymentPageState(answer([unknown]))).toMatchObject({
+				state: 'paid',
+				transactions: []
+			});
+		}
+		for (const bad of [
+			'USDC',
+			[{ ...usdc, txid: 'javascript:alert(1)' }],
+			[{ ...usdc, txid: TX }],
+			[{ ...usdc, units: '1.5' }],
+			[{ ...usdc, units: undefined }]
+		]) {
+			expect(() => paymentPageState(answer(bad))).toThrow(/names no state/);
+		}
+	});
+
 	it('loses no payment when two arrive at once', async () => {
 		const { invoice } = await registered('2026-00001-004');
 		const store = storeWith(invoice);
@@ -180,7 +269,9 @@ describe('the payment page of an issued invoice', () => {
 	});
 
 	it('links a transaction to a public explorer', () => {
-		expect(transactionUrl(TX)).toBe(`https://mempool.space/tx/${TX}`);
+		expect(transactionUrl({ network: 'bitcoin', id: TX })).toBe(`https://mempool.space/tx/${TX}`);
+		expect(transactionUrl({ network: 'base', id: HASH })).toBe(`https://basescan.org/tx/${HASH}`);
+		expect(transactionUrl({ network: 'toString', id: TX })).toBeNull();
 		expect(shortTransaction(TX)).toBe('abababab…abababab');
 	});
 });
@@ -275,6 +366,17 @@ describe('an invoice paid another way', () => {
 		expect(store.current().payments).toHaveLength(2);
 		expect(paymentOf(store.current(), day)).toMatchObject({ status: 'paid', paid: 11900n });
 		expect(paymentPageStep(store.current(), false, day)).toBeNull();
+	});
+
+	it('USDC on their way stay in view as well, and close nothing', async () => {
+		const { client, invoice } = await registered('2026-00002-005');
+		const paid = reported(invoice, '11900');
+		const store = storeWith(paid);
+		fake.usdc(invoice.paymentPage.token);
+		const seen = await takePaymentPageStep(store, paid, client, 'paidElsewhere');
+		expect(seen).toMatchObject({ closed: false, page: { state: 'open' } });
+		expect(seen.page.transactions).toHaveLength(1);
+		expect(store.current()).toEqual(paid);
 	});
 
 	it('a service that is away, or from before this, changes nothing and is not told to cancel', async () => {

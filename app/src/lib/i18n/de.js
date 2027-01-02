@@ -583,7 +583,7 @@ export default {
 				cancelled: 'Storniert',
 				paid: 'bezahlt',
 				paidOn: 'bezahlt am {date}',
-				paidInBitcoinOn: 'bezahlt am {date} in Bitcoin',
+				paidInOn: 'bezahlt am {date} in {asset}',
 				pageStillOpen: 'Bezahlseite noch offen',
 				partiallyPaid: 'teilweise bezahlt',
 				open: 'offen',
@@ -689,7 +689,8 @@ export default {
 				paymentsHeading: 'Zahlungen',
 				paymentLine: '{amount} am {date}',
 				reportedBy: 'gemeldet von {app} am {date}',
-				reportedByPayout: 'in Bitcoin, bestätigt vom Auszahlungsdienst',
+				reportedByPayout: 'bestätigt vom Auszahlungsdienst',
+				reportedByPayoutIn: 'in {asset}, bestätigt vom Auszahlungsdienst',
 				toldTwice:
 					'Diese Einträge kommen aus verschiedenen Quellen. Meist ist es dasselbe Geld, darum zählt nur der höhere Betrag. Hat der Kunde wirklich zweimal bezahlt, steht ihm die zweite Zahlung zu.',
 				transaction: 'Transaktion {id}',
@@ -703,7 +704,7 @@ export default {
 					'Ohne Bitcoin-Link ausgestellt: {reason} Die Überweisung funktioniert wie immer.',
 				paymentPageOpen: 'Die Bezahlseite der Rechnung {number} ist noch offen: {reason}',
 				paymentPagePaid:
-					'Die Rechnung {number} ist schon in Bitcoin bezahlt. Die Erstattung geht in Euro per Überweisung hinaus.',
+					'Die Rechnung {number} ist schon auf ihrer Bezahlseite bezahlt. Die Erstattung geht in Euro per Überweisung hinaus.',
 				paymentPageClose: 'Bezahlseite schließen',
 				paymentPageClosed: 'Die Bezahlseite ist geschlossen.',
 				paymentPageElsewhere: {
