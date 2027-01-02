@@ -38,6 +38,7 @@ With **"Auch in Bitcoin zahlbar"** on (Einstellungen → Zahlung in Bitcoin), a 
 
 - **Issuing** a euro invoice with an amount due and a due date (not a Storno) registers it with the service first. The app sends the number, the amount due in cents, the due date and a token it draws at random (16 bytes, base64url), nothing about the customer. The link the service answers with (`…/zahlen/<token>`) is frozen into the invoice with everything else.
 - **The PDF** gets a second QR code to the right of the GiroCode, and between them the sentence "Sie können auch in Bitcoin zahlen:" with the link, clickable. A draft's preview and PDF say that issuing adds the link. An invoice without a link, and every invoice issued before, prints byte for byte as it did.
+- **The XML of an e-invoice** (XRechnung or ZUGFeRD) names the link too, in the text beside the account, so that a program finds it ([e-invoices.md](e-invoices.md#how-the-xml-is-made)). Only an invoice issued since the app does this has it there.
 - **If the service cannot be reached or refuses**, the invoice is issued without the link and the page says why. The bank transfer always works.
 - **A Storno** of an invoice with a link closes its payment page, at the service the invoice was registered with. If the page was paid already, the page says that the refund goes out in euros; if the service was away, the cancelled invoice has a button to close it later.
 

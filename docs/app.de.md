@@ -38,6 +38,7 @@ Mit **„Auch in Bitcoin zahlbar“** (Einstellungen → Zahlung in Bitcoin) kan
 
 - **Beim Ausstellen** einer Euro-Rechnung mit offenem Betrag und Fälligkeit (keine Storno) meldet die App sie zuerst beim Dienst an. Sie schickt die Nummer, den offenen Betrag in Cent, die Fälligkeit und ein zufälliges Kennzeichen (16 Byte, base64url), nichts über den Kunden. Der Link, mit dem der Dienst antwortet (`…/zahlen/<Kennzeichen>`), wird mit allem anderen in die Rechnung eingefroren.
 - **Das PDF** bekommt rechts neben dem GiroCode einen zweiten QR-Code und dazwischen den Satz „Sie können auch in Bitcoin zahlen:“ mit dem Link, anklickbar. Voransicht und PDF eines Entwurfs sagen, dass das Ausstellen den Link einsetzt. Eine Rechnung ohne Link, und jede bisher ausgestellte, druckt Byte für Byte wie zuvor.
+- **Das XML einer E-Rechnung** (XRechnung oder ZUGFeRD) nennt den Link auch, im Text neben dem Konto, damit ihn ein Programm findet ([e-invoices.de.md](e-invoices.de.md#wie-das-xml-entsteht)). Dort steht er nur bei Rechnungen, die ausgestellt wurden, seit die App das tut.
 - **Ist der Dienst nicht erreichbar oder lehnt er ab**, wird ohne Link ausgestellt, und die Seite sagt, warum. Die Überweisung funktioniert immer.
 - **Eine Storno** einer Rechnung mit Link schließt ihre Bezahlseite, bei dem Dienst, bei dem die Rechnung angemeldet wurde. War sie schon bezahlt, sagt die Seite, dass die Erstattung in Euro hinausgeht; war der Dienst nicht da, hat die stornierte Rechnung einen Knopf, um sie später zu schließen.
 

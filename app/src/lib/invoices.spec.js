@@ -5,6 +5,7 @@ import { documentModel } from '@le-space/invoice/document';
 import { documentLabels } from '@le-space/invoice/labels';
 import { CLASSIC, LAYOUTS } from '@le-space/invoice/presentation';
 import { dueDay } from '@le-space/invoice/document';
+import { facturxXml } from '@le-space/invoice/facturx';
 import de from '@le-space/invoice/i18n/de.json';
 import { startFakePayout } from '../../e2e/fake-payout.js';
 import { alephAddressOf } from './aleph-signer.js';
@@ -444,6 +445,39 @@ describe('issuing with the payout service (Le-Space/invoice#88)', () => {
 			pending: ''
 		});
 		expect(model.giro).not.toBeNull();
+	});
+
+	it('puts the link into the XML of an e-invoice, with the number and the amount it was registered with', async () => {
+		const own = /** @type {any} */ ({ invoices: memoryCollection(), settings: memoryCollection() });
+		const issued = await issueDraft(own, {
+			draft: await saveDraft(own, {
+				...(await euroDraft(own)),
+				customer: { ...customer, country: 'DE', eInvoice: 'zugferd' }
+			}),
+			settings: {
+				...euro,
+				issuer: { ...euro.issuer, country: 'DE', taxNumber: '12/345/67890' }
+			},
+			did: DID,
+			invoices: [],
+			payout
+		});
+		expect(issued.paymentPage).toMatchObject({ inEInvoice: true });
+		const registered = fake.invoices().find((i) => i.token === issued.paymentPage.token);
+		const stored = await own.invoices.get(issued.id);
+		const xml = facturxXml(stored);
+		const text = /<ram:Information>([^<]*)</.exec(xml)?.[1];
+		expect(text).toBe(`Online bezahlen: ${issued.paymentPage.url}`);
+		expect(xml).toContain(`<ram:ID>${registered?.number}</ram:ID>`);
+		const due = /<ram:DuePayableAmount>([\d.]+)</.exec(xml)?.[1];
+		expect(Number(due?.replace('.', ''))).toBe(registered?.amountCents);
+
+		// One issued before the app wrote it there: the XML the customer has.
+		const { inEInvoice, ...page } = stored.paymentPage;
+		expect(inEInvoice).toBe(true);
+		const before = facturxXml({ ...stored, paymentPage: page });
+		expect(before).not.toContain('ram:Information');
+		expect(before).toBe(xml.replace(/<ram:Information>[^<]*<\/ram:Information>/, ''));
 	});
 
 	it('issues without the link, and says why, when the service cannot be reached or refuses', async () => {

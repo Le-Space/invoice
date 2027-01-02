@@ -304,6 +304,22 @@ export function fixtures() {
 				},
 				{ ...FIXTURE_ISSUER, address: 'Musterstraße 1, 12345 Musterstadt, Deutschland' }
 			)
+		},
+		{
+			// Payable by transfer, or at its payment page, whose link the XML names (BT-82).
+			name: '15-payment-link',
+			invoice: {
+				...issued('2026-00000-016', {
+					paymentTermsDays: 14,
+					lines: [emptyLine({ description: 'Wartung', quantity: 1, unitPrice: '12000' })]
+				}),
+				paymentPage: {
+					url: 'https://pay.example.org/zahlen/AAAAAAAAAAAAAAAAAAAAAA',
+					token: 'AAAAAAAAAAAAAAAAAAAAAA',
+					service: 'https://pay.example.org',
+					inEInvoice: true
+				}
+			}
 		}
 	];
 }

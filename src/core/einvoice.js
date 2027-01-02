@@ -5,10 +5,12 @@
  * (Le-Space/eigenbeleg-agent#124). What stays here is how this app's record
  * reads as one: its issuer and customer are the seller and the buyer, a
  * Storno's lines come back with positive quantities, a payment before issue
- * is all of the gross prepaid, and an invoice in dollars carries its VAT in
- * euros (BT-111).
+ * is all of the gross prepaid, an invoice in dollars carries its VAT in
+ * euros (BT-111), and the link to its payment page goes into the XML only of an
+ * invoice that was issued with it there.
  */
 
+import { isPaymentLink } from '@le-space/einvoice/rules';
 import { computeTotals } from '@le-space/einvoice/totals';
 import { dueDay, formatDay } from './document.js';
 import { invoiceLanguage, localeOf } from './presentation.js';
@@ -55,6 +57,19 @@ function withStreet(party) {
 }
 
 /**
+ * The link to the invoice's payment page, for the text beside the account
+ * (BT-82). Only where issuing said that the XML has it (`inEInvoice`): the XML
+ * is written anew at every download, and that of an invoice issued before must
+ * stay what the customer has. A link the package would refuse is left out, as
+ * the invoice is issued and its XML has to come.
+ *
+ * @param {any} invoice
+ */
+function paymentLinkOf({ paymentPage }) {
+	return paymentPage?.inEInvoice && isPaymentLink(paymentPage.url) ? paymentPage.url : undefined;
+}
+
+/**
  * @param {any} record a draft or an issued invoice
  * @param {{ issuer?: any }} [context] the issuer of a draft (the settings'); an
  *   issued invoice carries its own
@@ -95,6 +110,7 @@ export function toEInvoice(record, { issuer } = {}) {
 		paid: paid ?? (!credit && paidOn ? { on: paidOn } : null),
 		dueDate: dueDay(invoice.issueDate, invoice.paymentTermsDays ?? 0),
 		paymentTermsDays: invoice.paymentTermsDays ?? 0,
+		paymentLink: paymentLinkOf(invoice),
 		vatInEuroCents: vatInEuro,
 		seller: issuer ?? party(invoice.issuer) ?? {},
 		buyer: party(invoice.customer) ?? null,
