@@ -7,6 +7,7 @@ that section as its notes.
 ## [Unreleased]
 
 - **An e-invoice names the link to its payment page in its XML.** The link stood in the PDF only, so a program that reads the XML of an XRechnung or a ZUGFeRD invoice did not find it. It now stands beside the bank account, as "Online bezahlen: https://…"; the transfer works as always. Only invoices issued from now on have it: one issued before keeps the XML its customer has ([docs/e-invoices.md](docs/e-invoices.md)).
+- **An invoice paid in USDC says so.** Where the payout service takes USDC on its payment page, the list says "bezahlt am … in USDC", and the invoice links the transaction on basescan.org. Without this it would have said Bitcoin, and shown no transaction ([docs/app.md](docs/app.md#whether-it-was-paid)).
 
 ## [0.11.0] – 2027-01-01
 

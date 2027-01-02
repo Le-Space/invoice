@@ -5,12 +5,14 @@
 	import { formatDay } from '@le-space/invoice/document';
 	import { t } from '#lib/i18n/index.js';
 	import { paymentOf, today } from '#lib/invoices.js';
-	import { servicePaymentOf } from '#lib/payment-page.js';
+	import { paidIn, servicePaymentOf } from '#lib/payment-page.js';
 
 	/** @type {{ invoice: any }} */
 	let { invoice } = $props();
 
 	let payment = $derived(paymentOf(invoice, today()));
+	/** What it was paid in, as far as the payout service told. */
+	let asset = $derived(paidIn(servicePaymentOf(invoice)));
 
 	const tone = {
 		paid: 'bg-success/15 text-success',
@@ -34,12 +36,10 @@
 		data-testid="payment-status"
 		data-status={payment.status}
 		>{payment.status === 'paid' && payment.paidOn
-			? t(
-					servicePaymentOf(invoice)
-						? 'invoice.app.list.paidInBitcoinOn'
-						: 'invoice.app.list.paidOn',
-					{ date: formatDay(payment.paidOn) }
-				)
+			? t(asset ? 'invoice.app.list.paidInOn' : 'invoice.app.list.paidOn', {
+					date: formatDay(payment.paidOn),
+					asset
+				})
 			: t(words[payment.status])}</span
 	>
 {/if}

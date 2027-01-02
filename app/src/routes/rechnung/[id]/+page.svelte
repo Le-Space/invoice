@@ -64,6 +64,7 @@
 	} from '#lib/session.svelte.js';
 	import {
 		isAwaitingPaymentPage,
+		paidIn,
 		servicePaymentOf,
 		shortTransaction,
 		transactionUrl
@@ -728,19 +729,36 @@
 
 <a href={resolve('/')} class="text-sm text-link hover:underline">{t('invoice.app.editor.back')}</a>
 
-{#snippet transactionLink(/** @type {string} */ id)}
-	<!-- A public block explorer, asked only when somebody follows the link. -->
-	<!-- eslint-disable svelte/no-navigation-without-resolve -->
-	<a
-		class="font-mono text-xs text-link hover:underline"
-		href={transactionUrl(id)}
-		title={id}
-		target="_blank"
-		rel="noopener noreferrer"
-		data-testid="payment-transaction"
-		>{t('invoice.app.editor.transaction', { id: shortTransaction(id) })}</a
-	>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{#snippet transactionLink(/** @type {{ network: string, id: string }} */ transaction)}
+	{@const { id } = transaction}
+	{@const url = transactionUrl(transaction)}
+	{#if url}
+		<!-- A public block explorer, asked only when somebody follows the link. -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		<a
+			class="font-mono text-xs text-link hover:underline"
+			href={url}
+			title={id}
+			target="_blank"
+			rel="noopener noreferrer"
+			data-testid="payment-transaction"
+			>{t('invoice.app.editor.transaction', { id: shortTransaction(id) })}</a
+		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{:else}
+		<span class="font-mono text-xs" title={id} data-testid="payment-transaction"
+			>{t('invoice.app.editor.transaction', { id: shortTransaction(id) })}</span
+		>
+	{/if}
+{/snippet}
+
+<!-- What the service saw for the page; a payment it has only just sent off has no id yet. -->
+{#snippet seenTransactions(
+	/** @type {import('#lib/payment-page.js').SeenTransaction[]} */ transactions
+)}
+	{#each transactions as { network, id }, i (i)}
+		{#if id}<p>{@render transactionLink({ network, id })}</p>{/if}
+	{/each}
 {/snippet}
 
 <!-- The page stays when a Storno opens from the invoice it takes back. Until the
@@ -817,11 +835,9 @@
 						{#if pageAsked?.asking}
 							<p class="text-faint">{t('invoice.app.editor.paymentPageElsewhere.closing')}</p>
 						{:else if pageAsked?.page?.transactions.length}
-							<!-- Bitcoin are there: the service closes no page over them. -->
+							<!-- A payment is there: the service closes no page over them. -->
 							<p>{pageStateText(pageAsked.page)}</p>
-							{#each pageAsked.page.transactions as transaction, i (i)}
-								<p>{@render transactionLink(transaction.id)}</p>
-							{/each}
+							{@render seenTransactions(pageAsked.page.transactions)}
 							<p>{t('invoice.app.editor.paymentPageElsewhere.bitcoinToo')}</p>
 						{:else}
 							<p class="text-danger">{t('invoice.app.editor.paymentPageElsewhere.open')}</p>
@@ -845,9 +861,7 @@
 						<p>{payoutReason(pageAsked.error)}</p>
 					{:else if pageAsked?.page}
 						<p>{pageStateText(pageAsked.page)}</p>
-						{#each pageAsked.page.transactions as transaction, i (i)}
-							<p>{@render transactionLink(transaction.id)}</p>
-						{/each}
+						{@render seenTransactions(pageAsked.page.transactions)}
 					{/if}
 				</div>
 				{#if pageStep === 'paidElsewhere' || pageShut}
@@ -948,9 +962,11 @@
 							>
 							{#if fromPayoutService(p)}
 								<span class="flex flex-wrap items-baseline gap-2 text-xs text-faint">
-									{t('invoice.app.editor.reportedByPayout')}
+									{paidIn(p)
+										? t('invoice.app.editor.reportedByPayoutIn', { asset: paidIn(p) })
+										: t('invoice.app.editor.reportedByPayout')}
 									{#each p.transactions ?? [] as transaction, i (i)}
-										{@render transactionLink(transaction.id)}
+										{@render transactionLink(transaction)}
 									{/each}
 								</span>
 							{:else if fromHand(p)}
